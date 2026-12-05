@@ -81,7 +81,7 @@ def load_state(path):
         if not dt.timedelta(0) < gap <= MAX_GAP:
             raise ValueError("bad gap")
         return value
-    except (OSError, ValueError, TypeError, KeyError, OverflowError, json.JSONDecodeError):
+    except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError, json.JSONDecodeError):
         return None
 
 
@@ -185,7 +185,7 @@ def command_stats(directory, flags, at):
                 counts["due_calls"] += 1
                 if entry.get("due") is False:
                     counts["skipped"] += 1
-        except (ValueError, TypeError, KeyError, json.JSONDecodeError):
+        except (ValueError, TypeError, KeyError, RecursionError, json.JSONDecodeError):
             continue
     emit(hours=hours, since=fmt_time(since), **counts)
     return 0
