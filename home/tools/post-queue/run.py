@@ -149,7 +149,10 @@ def load_queue(path):
             continue
         try:
             row = json.loads(line)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
+            # A line nested deeper than this interpreter can parse (json
+            # recurses per level) is unreadable the same way a line that is
+            # not JSON is — the same defect class as thread-walk #975.
             print(f"post-queue: unreadable line in {path}: {line[:80]!r}", file=sys.stderr)
             raise SystemExit(2)
         if not _is_entry(row):
