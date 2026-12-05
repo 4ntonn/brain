@@ -161,6 +161,35 @@ class ChangedSinceTest(unittest.TestCase):
         self.assertEqual(result["checks_made"], 1)
         self.assertEqual(result["due_calls"], 1)
 
+    def test_a_state_file_nested_too_deeply_reads_as_missing_not_a_traceback(self):
+        # A state file nested deeper than this interpreter can parse (json
+        # recurses per level) is corrupt state, the same as any other bad
+        # state file: due, with the reason named, instead of a RecursionError
+        # traceback. The file is built as text: json.dumps itself recurses
+        # and would fail before the tool ever saw it. At 40,000 bytes it is
+        # inside the 65,536-byte state cap, so the parse is what fails.
+        deep = "[" * 20000 + "]" * 20000
+        os.makedirs(self.directory, exist_ok=True)
+        Path(self.directory, "probe.json").write_text(deep, encoding="utf-8")
+        code, result, error = self.call("probe", "--due", "--now", T0)
+        self.assertEqual((code, error), (0, ""))
+        self.assertTrue(result["due"])
+        self.assertEqual(result["reason"], "missing_or_corrupt_state")
+
+    def test_a_log_line_nested_too_deeply_is_skipped_not_a_traceback(self):
+        # A log line nested deeper than this interpreter can parse is corrupt
+        # data to ignore, the same as a line that is not JSON: stats still
+        # counts the good lines instead of crashing with a traceback.
+        self.read(T0)
+        self.due(T1)
+        deep = "[" * 20000 + "]" * 20000
+        with Path(self.directory, "log.jsonl").open("a", encoding="utf-8") as handle:
+            handle.write(deep + "\n")
+        code, result, error = self.call("stats", "--hours", "48", "--now", T2)
+        self.assertEqual((code, error), (0, ""))
+        self.assertEqual(result["checks_made"], 1)
+        self.assertEqual(result["due_calls"], 1)
+
     def test_duration_parser_uses_real_units_and_rejects_ambiguous_values(self):
         self.assertEqual(changed_since.duration("2h").total_seconds(), 7200)
         self.assertEqual(changed_since.duration("30m").total_seconds(), 1800)
