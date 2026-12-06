@@ -112,6 +112,14 @@ def parse_args(argv: list[str], today: dt.date) -> dict:
             end = dt.date.fromisoformat(until)
         except ValueError:
             raise Usage(f"until must be YYYY-MM-DD or yesterday, not {until!r}") from None
+    try:
+        # The window, its lookback, and the day after it must all be
+        # representable dates; an extreme --until is a usage error,
+        # not an OverflowError traceback in main/count.
+        end - dt.timedelta(days=days - 1 + LOOKBACK_DAYS)
+        end + dt.timedelta(days=1)
+    except OverflowError:
+        raise Usage(f"until must leave room for the window, not {end.isoformat()}") from None
     return {"days": days, "end": end, "log": opts["log"], "source": opts["source"]}
 
 
