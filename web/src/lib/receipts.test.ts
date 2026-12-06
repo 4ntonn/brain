@@ -212,4 +212,18 @@ describe("loadReceipts", () => {
     expect(result.latest).toEqual([])
     expect(result.tally).toEqual([])
   })
+
+  it("says unavailable when the receipts directory is missing but the head says receipts exist", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async (url: string) => {
+        if (url.includes("head.json")) return Response.json({ seq: 5 })
+        return new Response(null, { status: 404 })
+      },
+    )
+    const result = await loadReceipts()
+    expect(result.source).toBe("unavailable")
+    expect(result.latest).toEqual([])
+    expect(result.tally).toEqual([])
+  })
 })
