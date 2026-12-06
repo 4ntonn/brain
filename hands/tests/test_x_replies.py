@@ -309,7 +309,7 @@ class Answering(Scratch):
     def test_an_answer_that_is_not_the_json_never_posts(self):
         for raw in ("sure! here's a reply: gm", "", "NO_REPLY", '{"reply": ""}'):
             self.assertIn("skip", x_replies.answer_of(raw), raw)
-        self.assertEqual(x_replies.answer_of('ok {"reply": " gm "} done'), {"reply": "gm"}
+        self.assertEqual(x_replies.answer_of('ok {"reply": " gm "} done'), {"reply": "gm"})
 
     def test_a_turn_nested_too_deeply_is_a_skip_not_a_crash(self):
         # json recurses per level: a turn nested past the limit is a
