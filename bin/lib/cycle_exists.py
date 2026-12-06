@@ -383,18 +383,22 @@ def carried(c: Json, title: str) -> Json:
     return {**keep, "title": title, "exists": exists, "carried_from": c.get("title")}
 
 
-def final(checked: Json, revised: Json, rechecked: Json) -> list[Json]:
+def final(checked: Json, revised: Json, rechecked: Json, plan: Any = None) -> list[Json]:
     """One check per item of REVISED: its recheck when it was checked again,
     else the first check of the same item, or of the item it was rewritten
-    from (carried)."""
+    from (carried). An item called rewritten that is word for word the first
+    plan's keeps its first check as it was: a `yes` stays `yes`."""
     first = {c.get("title"): c for c in checked.get("items") or []}
     again = {c.get("title"): c for c in rechecked.get("items") or []}
+    old = [o for o in (plan or {}).get("items") or [] if isinstance(o, dict)]
     was = _rewritten(revised)
     out = []
     for n, i in enumerate(revised["items"], 1):
         title = i["title"]
         if title in again:
             c = again[title]
+        elif title in first and any(_same(i, o) for o in old):
+            c = first[title]
         elif was.get(title) in first:
             # Rewritten, its title kept or not: it builds on what the first check found.
             c = carried(first[was[title]], title)

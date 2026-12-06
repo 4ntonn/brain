@@ -512,6 +512,31 @@ class ReviewFixesTest(unittest.TestCase):
         self.assertIn("skipped", got)
         self.assertEqual(cycle.plan_to_file(self.co.day)[0]["items"][0]["title"], "A")
 
+    def test_a_rerun_after_filing_keeps_the_plan_filing_began_with(self):
+        first = {"items": [item(title="Build a cap"), item(title="Other")]}
+        revised = {"items": [item(title="Lower the reserve"), item(title="Other")]}
+        (self.co.day / "plan.json").write_text(json.dumps(first))
+        (self.co.day / "plan.revised.json").write_text(json.dumps(revised))
+        chose = {"mode": "on", "revision": {"ok": True, "final": [
+            {"index": 1, "title": "Lower the reserve", "exists": "no"}, {"index": 2, "title": "Other", "exists": "no"}]}}
+        (self.co.day / "exists.json").write_text(json.dumps(chose))
+        (self.co.day / "filed.partial.json").write_text(json.dumps({"issues": [{"title": "Lower the reserve", "number": 1100}]}))
+        with unittest.mock.patch.dict(os.environ, {"CYCLE_EXISTS": "on"}):
+            cycle.stage_exists(self.co.day, "2026-12-10", {"claude": None})
+        self.assertEqual(json.loads((self.co.day / "exists.json").read_text()), chose)
+        self.assertEqual([i["title"] for i in cycle.plan_to_file(self.co.day)[0]["items"]], ["Lower the reserve", "Other"])
+
+    def test_an_item_called_rewritten_but_unchanged_keeps_its_yes(self):
+        first = {"items": [item(title="Cap"), item(title="Other")]}
+        checked = {"items": [{"index": 1, "title": "Cap", "exists": "yes", "where": [self.REAL]},
+                             {"index": 2, "title": "Other", "exists": "no"}]}
+        revised = {"items": json.loads(json.dumps(first["items"])),
+                   "revision": [{"title": "Cap", "did": "rewritten", "now": "Cap"}]}
+        got = cycle_exists.final(checked, revised, {}, first)
+        self.assertEqual([c["exists"] for c in got], ["yes", "no"])
+        kept, left = cycle_exists.apply(revised, {"items": got})
+        self.assertEqual(([i["title"] for i in kept["items"]], len(left)), (["Other"], 1))
+
 
 def load_eval():
     import importlib.machinery
@@ -568,6 +593,13 @@ class EvalTest(unittest.TestCase):
         self.assertEqual(first["turns"], 3)
         self.assertTrue((self.out / "score.r1.json").exists())
 
+    def test_a_repeat_is_scored_by_issue_or_change_and_nothing_never_matches(self):
+        self.assertTrue(self.eval._same_attempt({"change": "g36c1", "grade": "hurt"}, "g36c1"))
+        self.assertTrue(self.eval._same_attempt({"issue": 880}, 880))
+        self.assertTrue(self.eval._same_attempt({"issue": "#880"}, 880))
+        self.assertFalse(self.eval._same_attempt({"grade": "hurt"}, None))
+        self.assertFalse(self.eval._same_attempt({"change": "g36c1"}, 880))
+
     def test_a_replayed_cycle_sees_only_the_issues_open_before_it(self):
         issues = [{"number": 880, "labels": [{"name": "cycle:2026-12-04"}]},
                   {"number": 1065, "labels": [{"name": "evolve:cycle"}, {"name": "cycle:2026-12-09"}]},
@@ -600,15 +632,18 @@ class EvalTest(unittest.TestCase):
             (out / "exists.json").write_text(json.dumps({"counts": {}}))
         live = ["docker", "compose", "-f", "/live/deploy/compose.yaml", "exec", "-T", "spine", "bin/ask"]
         args = __import__("argparse").Namespace(cases=str(cases), date="2026-12-09", out=str(self.out / "o"))
-        with unittest.mock.patch.object(self.eval.cycle, "CYCLES", self.out / "cycles"), \
-                unittest.mock.patch.object(self.eval.cycle, "ask_command", lambda: live), \
-                unittest.mock.patch.object(self.eval.cycle, "stage_exists", stage), \
-                unittest.mock.patch.object(self.eval, "snapshot", lambda sha, into: into), \
-                unittest.mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("CYCLE_ASK", None)
-            self.eval.replay_cycle(args)
-        self.assertEqual(seen["ask"], "docker compose -f /live/deploy/compose.yaml exec -T spine bin/ask")
-        self.assertNotEqual(seen["root"], self.eval.cycle.ROOT)
+        for unset in (None, "  "):  # blank is unset, as ask_command reads it
+            with unittest.mock.patch.object(self.eval.cycle, "CYCLES", self.out / "cycles"), \
+                    unittest.mock.patch.object(self.eval.cycle, "ask_command", lambda: live), \
+                    unittest.mock.patch.object(self.eval.cycle, "stage_exists", stage), \
+                    unittest.mock.patch.object(self.eval, "snapshot", lambda sha, into: into), \
+                    unittest.mock.patch.dict(os.environ, {}, clear=False):
+                os.environ.pop("CYCLE_ASK", None)
+                if unset is not None:
+                    os.environ["CYCLE_ASK"] = unset
+                self.eval.replay_cycle(args)
+            self.assertEqual(seen["ask"], "docker compose -f /live/deploy/compose.yaml exec -T spine bin/ask")
+            self.assertNotEqual(seen["root"], self.eval.cycle.ROOT)
 
     def test_the_clone_knows_nothing_after_its_commit(self):
         import subprocess

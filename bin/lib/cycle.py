@@ -534,8 +534,10 @@ def stage_exists(day: Path, date: str, ctx: Json) -> None:
         return
     partial = read_json(day / "filed.partial.json") or {}
     if (day / "filed.json").exists() or any(r.get("number") for r in partial.get("issues") or []):
-        # An issue is already public from the first plan: filing finishes that plan, as it began.
-        write_json(day / "exists.json", {"mode": how, "skipped": "this cycle filed before the check ran"})
+        # Issues are already public: filing finishes the plan it began with. An exists.json
+        # from before is what chose that plan, so it stays as it is.
+        if not (day / "exists.json").exists():
+            write_json(day / "exists.json", {"mode": how, "skipped": "this cycle filed before the check ran"})
         return
     plan = read_json(day / "plan.json")
     tried = read_json(day / "facts" / "tried_before.json", {})
@@ -570,7 +572,7 @@ def revise(day: Path, date: str, ctx: Json, plan: Any, checked: Json, tried: Any
                                             claude=ctx["claude"], day=day, stage="exists-again") if again else {}
         return {"ok": True, "did": [r.get("did") for r in revised.get("revision") or [] if isinstance(r, dict)],
                 "rechecked": rechecked.get("counts") or {},
-                "final": cycle_exists.final(checked, revised, rechecked)}
+                "final": cycle_exists.final(checked, revised, rechecked, plan)}
     except Exception as exc:  # noqa: BLE001 - the first plan stands
         return {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
 

@@ -41,6 +41,7 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "lib"))
@@ -190,7 +191,8 @@ def replay_cycle(args: argparse.Namespace) -> int:
     scratch = Path(tempfile.mkdtemp(prefix="cycle-exists-eval-"))
     saved = cycle.ROOT
     # The core runner's bin/ask is the live one: the snapshot has no state/ or secrets/ to reach the core.
-    os.environ.setdefault("CYCLE_ASK", shlex.join(cycle.ask_command()))
+    if not os.environ.get("CYCLE_ASK", "").strip():  # blank means unset, as ask_command reads it
+        os.environ["CYCLE_ASK"] = shlex.join(cycle.ask_command())
     try:
         cycle.ROOT = snapshot(cases[0]["sha"], scratch / "root")
         os.environ["CYCLE_EXISTS"] = "on"  # so it revises; nothing here files
@@ -210,6 +212,20 @@ def replay_cycle(args: argparse.Namespace) -> int:
 def _hit(row: dict, paths: list[str]) -> bool:
     cited = {w["path"].lstrip("./") for w in row.get("where") or [] if w.get("real")}
     return any(c == p or c.startswith(p.rstrip("/") + "/") for c in cited for p in paths)
+
+
+def _attempt(x: Any) -> Any:
+    """An earlier attempt as one value: an issue number, or an evolve change id."""
+    if isinstance(x, dict):
+        x = x.get("issue") if x.get("issue") is not None else x.get("change")
+    if isinstance(x, str) and x.lstrip("#").isdigit():
+        return int(x.lstrip("#"))
+    return x
+
+
+def _same_attempt(got: Any, want: Any) -> bool:
+    got, want = _attempt(got), _attempt(want)
+    return got is not None and got == want
 
 
 def score(out: Path, cases_path: Path, max_run: int = 0) -> dict:
@@ -237,7 +253,7 @@ def score(out: Path, cases_path: Path, max_run: int = 0) -> dict:
                          "found": sum(g in ("yes", "partly") for g in got),
                          "right_place": sum(_hit(r, case.get("paths") or []) for r in rs),
                          "blocked": sum(bool(cycle_exists.blocks(r)) for r in rs),
-                         "repeat": [((r.get("repeat_of") or {}).get("issue")) for r in rs]}
+                         "repeat": [_attempt(r.get("repeat_of")) for r in rs]}
     found = [r["exists"] in ("yes", "partly") for c in exists for r in by_case.get(c["id"], [])]
     placed = [_hit(r, cases[r["id"]].get("paths") or []) for c in exists for r in by_case.get(c["id"], [])]
     exact = [r["exists"] == cases[r["id"]]["expect"] for r in turns]
@@ -265,10 +281,8 @@ def score(out: Path, cases_path: Path, max_run: int = 0) -> dict:
         "right_drops": share(right_drop),
         "unknown": share([r["exists"] == "unknown" for r in turns]),
         "citations": len(cites), "citations_real": share([bool(w.get("real")) for w in cites]),
-        "repeat_recall": share([((r.get("repeat_of") or {}).get("issue")) == cases[r["id"]]["repeat_of"]
-                                for r in rep_expected]),
-        "repeat_precision": share([((r.get("repeat_of") or {}).get("issue")) == cases[r["id"]].get("repeat_of")
-                                   for r in rep_said]),
+        "repeat_recall": share([_same_attempt(r.get("repeat_of"), cases[r["id"]]["repeat_of"]) for r in rep_expected]),
+        "repeat_precision": share([_same_attempt(r.get("repeat_of"), cases[r["id"]].get("repeat_of")) for r in rep_said]),
         "runs_agree": share(agree),
         "cost_usd": round(sum(cost), 2), "cost_per_item": round(sum(cost) / n, 3),
         "seconds_mean": round(sum(secs) / n), "seconds_max": max(secs), "calls_mean": round(sum(calls) / n, 1),
