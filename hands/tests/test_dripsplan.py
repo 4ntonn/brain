@@ -108,8 +108,8 @@ class DripsplanTest(unittest.TestCase):
         self.assertEqual(got["recipient"], "O'Brien")
         self.assertEqual(got["note"], 'say "hi" # kept')
 
-    def test_a_bad_double_quoted_scalar_is_refused_not_echoed(self):
-        for note in ('"bad\\qescape"', '"unterminated'):
+    def test_a_bad_quoted_scalar_is_refused_not_echoed(self):
+        for note in ('"bad\\qescape"', '"unterminated', "'unterminated"):
             with self.assertRaises(config.ConfigError):
                 config.validate(config.read_text(
                     f"note: {note}\nentries: [a/b]\nweights: [100]\n"))

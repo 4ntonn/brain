@@ -52,8 +52,8 @@ def _scalar(raw):
         except ValueError:
             raise ConfigError([f"bad double-quoted scalar: {text!r}"]) from None
         return decoded if isinstance(decoded, str) else text[1:-1]
-    if text.startswith('"'):
-        raise ConfigError([f"unterminated double-quoted scalar: {text!r}"])
+    if text.startswith(("'", '"')):
+        raise ConfigError([f"unterminated quoted scalar: {text!r}"])
     return text
 
 
