@@ -42,12 +42,12 @@ def main(argv: list[str]) -> int:
     except json.JSONDecodeError as error:
         print(f"not JSON: {error}", file=sys.stderr)
         return 2
-            except RecursionError:
-                # json recurses per level, so a body nested too deeply is a
-                # RecursionError, not a JSONDecodeError: refuse it the same clean
-                # way instead of dying with a traceback.
-                print("not JSON: nested too deeply", file=sys.stderr)
-                return 2
+    except RecursionError:
+        # json recurses per level, so a body nested too deeply is a
+        # RecursionError, not a JSONDecodeError: refuse it the same clean
+        # way instead of dying with a traceback.
+        print("not JSON: nested too deeply", file=sys.stderr)
+        return 2
     if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
         print("the body must be a JSON list of strings", file=sys.stderr)
         return 2
