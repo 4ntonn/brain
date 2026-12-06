@@ -71,6 +71,8 @@ def _http(method: str, params: list[Any]) -> Any:
         raise hand.HandError(f"{method}: the giveaway RPC answered HTTP {exc.code}") from None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
         raise hand.HandError(f"{method}: the giveaway RPC could not be reached") from None
+    if not isinstance(payload, dict):
+        raise hand.HandError(f"{method}: the giveaway RPC sent something unreadable")
     if payload.get("error"):
         error = payload["error"]
         raise solana.RpcError(f"{method}: {error.get('message', error) if isinstance(error, dict) else error}")
