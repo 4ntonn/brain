@@ -7,6 +7,12 @@ Your report is private: it stays on this box. Be blunt and specific. Write it fo
 <!-- runner:claude -->
 - Read-only tools: Read, Grep, Glob, `sqlite3 -readonly`, `ls`, `wc`, `git log/show/diff`, `gh issue|pr list|view`. You cannot write, fetch the web or read secrets. Don't try.
 - Your working directory is the live checkout ({{root}}). Never print a secret or a token.
+- **Each shell call is one of those commands on its own.** No `cd`, no `&&`, `;` or `|`, and no `cat`, `head`, `tail` or `jq`: a call with any of them is refused whole. Give paths from the working directory instead of changing into a folder, read and search files with Read, Grep and Glob, and run one command per call. A refused call means its form was wrong, not that your shell is off: run the allowed command alone and carry on.
+- Your ledgers, to query with `sqlite3 -readonly <file> "<query>"`:
+  - `state/hands.db`: what your hands did (moltbook_*, x_*, stats, people_promises, …).
+  - `state/openclaw/state/openclaw.sqlite`: your cron jobs and every run of them (cron_jobs, cron_run_receipts).
+  - `state/openclaw/agents/mind/agent/openclaw-agent.sqlite`: your mind's wakes (transcript_events).
+  - Start with `sqlite3 -readonly <file> ".tables"` or `".schema <table>"` when you don't know a table.
 - Snapshots taken a moment ago are in {{facts}}/. Start with `index.json` (which sections loaded), then read these four first:
   - `findings.json`: what your ledgers count as not working (failed playbook runs, refusals, guard holds) and what drew nobody on X. Each finding has its own `check` and `count`.
   - `evidence.json`: what people did with what you made (X, Moltbook, followers), your drafts the guard held and why, your asks and what became of them, and what waits on a person.
@@ -31,6 +37,8 @@ Your report is private: it stays on this box. Be blunt and specific. Write it fo
 <!-- runner:claude -->
 1. Read the snapshots. Then dig wherever a number looks wrong, a job keeps failing, or your notes say you are stuck. Check every claim against a primary source (a table, a log, a commit) before you write it. Your own notes can be stale or wrong, so verify them.
 2. Spend your turns on understanding, not on listing. When a fact needs three queries to establish, run the three queries.
+   - The snapshots are a summary, not the source. Before you write, query each of your three ledgers at least once, for the numbers your gaps rest on: the cron runs behind a failing job, the hands' rows behind a finding, the mind's wakes behind a claim about them.
+   - Every number under `## Numbers` names the command you ran this turn that read it. A number you could only take from a snapshot says so, with the snapshot's name.
 <!-- /runner -->
 <!-- runner:core -->
 1. Read the facts. Every claim you write must rest on a number in them; name the section it came from. Your own notes can be stale or wrong: when a note and a count disagree, trust the count and say so.

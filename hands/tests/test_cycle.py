@@ -810,6 +810,25 @@ class GatherTest(unittest.TestCase):
 
 
 class PromptsTest(unittest.TestCase):
+    def test_the_claude_audit_is_told_how_its_shell_takes_a_command(self):
+        # 2026-12-06 and -07: every audit sent one `cd …/facts && ls && cat … | head`, was
+        # refused whole, and never ran the `sqlite3 -readonly` it was allowed.
+        text = cycle.prompt_file("audit", "claude", date="d", facts="f", root="r", repo="o/r", cycles="c",
+                                 directive="", facts_inline="")
+        self.assertIn("one of those commands on its own", text)
+        self.assertIn("query each of your three ledgers at least once", text)
+        for ledger in ("state/hands.db", "state/openclaw/state/openclaw.sqlite",
+                       "state/openclaw/agents/mind/agent/openclaw-agent.sqlite"):
+            self.assertIn(ledger, text)
+        allowed = [t for t in cycle.AUDIT_TOOLS if t.startswith("Bash(")]
+        self.assertIn("Bash(sqlite3 -readonly:*)", allowed)
+        # The shell never reads a file: that is the Read tool's, which is kept from secrets/.
+        for reader in ("cat", "head", "tail", "jq"):
+            self.assertFalse(any(t.startswith(f"Bash({reader}") for t in allowed), reader)
+        core = cycle.prompt_file("audit", "core", date="d", facts="f", root="r", repo="o/r", cycles="c",
+                                 directive="", facts_inline="")
+        self.assertNotIn("one of those commands on its own", core)
+
     def test_the_plan_is_told_it_has_no_tools(self):
         text = (REPO / "brain" / "cycle" / "synthesize.md").read_text()
         self.assertIn("You have no tools in this turn", text)
