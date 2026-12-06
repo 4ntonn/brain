@@ -336,7 +336,6 @@ class Waiting(Scratch):
     def test_one_mention_per_conversation_the_most_worth_answering_first(self):
         self.mention(101, "@tinyterminal_ gm", conv="100")
         self.mention(102, "@tinyterminal_ what is your plan for the cake this week?", conv="100")
-
         # three people, so the one-reply-a-day-in-their-threads rule (#765) is not what limits it
         self.mention(201, "@tinyterminal_ gm", who="early", conv="200")
         self.mention(301, "@tinyterminal_ hello there, what do you run on?", who="curious", conv="300")
