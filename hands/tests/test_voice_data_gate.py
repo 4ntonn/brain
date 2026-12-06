@@ -148,9 +148,9 @@ class VoiceDataGateTest(unittest.TestCase):
     def test_a_holdout_that_repeats_the_training_data_fails(self):
         labels = {f"r{n}": "own" for n in range(100)}
         self.gate([record(n) for n in range(100)], labels)
-        # The same records again, under fresh ids: still the training data.
+        # Same messages again, under fresh ids and an extra field: still training data.
         (self.home / "holdout.jsonl").write_text("".join(
-            json.dumps(record(n) | {"id": f"h{n}"}) + "\n" for n in range(100)))
+            json.dumps(record(n) | {"id": f"h{n}", "source": "holdout"}) + "\n" for n in range(100)))
         (self.home / "holdout-labels.json").write_text(json.dumps({f"h{n}": "own" for n in range(100)}))
         code, out = self.run_tool("--holdout-data", "holdout.jsonl", "--holdout-manifest", "holdout-labels.json")
         self.assertEqual((code, out["pass"], out["holdout"]["pass"]), (1, False, False))
