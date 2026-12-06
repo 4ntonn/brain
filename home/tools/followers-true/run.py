@@ -114,7 +114,9 @@ def load(path):
     for line in raw_lines:
         try:
             row = json.loads(line.decode("utf-8"))
-        except ValueError:   # UnicodeDecodeError is a ValueError too
+        except (ValueError, RecursionError):   # UnicodeDecodeError is a ValueError too
+            # A line nested deeper than this interpreter can parse is a corrupt line
+            # the same way a line that is not JSON is -- skip it.
             continue
         if (isinstance(row, dict) and is_count(row.get("raw")) and is_count(row.get("accepted"))
                 and row.get("verdict") in ("accepted", "confirmed", "rejected")):

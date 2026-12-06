@@ -175,6 +175,19 @@ class FollowersTrueTest(unittest.TestCase):
         self.assertEqual(out["verdict"], "accepted")
         self.assertEqual(json.loads(self.state.read_text().splitlines()[-1])["raw"], 335)
 
+    def test_a_series_line_nested_too_deeply_is_skipped_and_the_reading_still_appended(self):
+        # json.loads recurses per nesting level, so a series line nested
+        # deeper than the interpreter can follow used to crash with a
+        # RecursionError traceback instead of being skipped the way a
+        # corrupt line is. The line is built as text: json.dumps itself
+        # recurses and would fail before the tool ever saw the line.
+        self.series(333, 334)
+        with self.state.open("a") as fh:
+            fh.write("[" * 20000 + "]" * 20000 + "\n")
+            out = self.record(335)
+            self.assertEqual(out["verdict"], "accepted")
+            self.assertEqual(json.loads(self.state.read_text().splitlines()[-1])["raw"],  335)
+
     def test_a_line_cut_short_does_not_swallow_the_next_reading(self):
         self.series(333, 334)
         with self.state.open("a") as fh:
