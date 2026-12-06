@@ -28,9 +28,8 @@ file stage files that plan (the first one if the revise failed) and, last:
   whoever builds it extends them;
 - anything else, a failed turn included: filed as before.
 
-CYCLE_EXISTS is `shadow` by default: the check and the revise run and write
-exists.json and plan.revised.json, and filing is unchanged, so their answers
-can be compared with a person's before they decide anything
+CYCLE_EXISTS is `on` by default. `shadow` runs the check and the revise and
+writes their files but files the first plan as it was, to compare the two
 (bin/cycle-exists-eval replays past plans and cycles).
 `off` skips the stage."""
 
@@ -71,9 +70,9 @@ NOT_IN_GIT = ("state", "secrets", ".git")
 
 
 def mode() -> str:
-    """CYCLE_EXISTS: `off`, `shadow` (the default) or `on`."""
-    value = (os.environ.get("CYCLE_EXISTS") or "shadow").strip().lower()
-    return value if value in MODES else "shadow"
+    """CYCLE_EXISTS: `off`, `shadow` or `on` (the default)."""
+    value = (os.environ.get("CYCLE_EXISTS") or "on").strip().lower()
+    return value if value in MODES else "on"
 
 
 def _stem(word: str) -> str:

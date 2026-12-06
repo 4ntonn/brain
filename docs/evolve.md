@@ -123,12 +123,12 @@ How each stage works:
   behaviour, not the new file, and compares it with the earlier attempts
   whose titles look like it (`tried_before`). It answers `yes`, `partly` or
   `no` with the lines it read; code checks each cited line is real, and a
-  `yes` or `partly` with none becomes `unknown`. `CYCLE_EXISTS` is `shadow`
-  by default: `exists.json` is written and filing is unchanged. With `on`,
-  a `yes` and a repeat of an attempt that hurt or did nothing, with nothing
-  different, are not filed (`filed.json` `already`), and a `partly` item's
-  issue and brief gain "Already in code", the lines to extend. `off` skips
-  it.
+  `yes` or `partly` with none becomes `unknown`. `CYCLE_EXISTS` is `on`
+  by default: a `yes` and a repeat of an attempt that hurt or did nothing,
+  with nothing different, are not filed (`filed.json` `already`), and a
+  `partly` item's issue and brief gain "Already in code", the lines to
+  extend. `shadow` writes `exists.json` and leaves filing unchanged, to
+  compare; `off` skips it.
 - **What the check finds goes back to the plan.** Dropping a duplicate
   leaves a hole in the plan, and a note on a `partly` item still leaves it
   asking for the wrong thing. So when any item is `yes`, `partly` or a

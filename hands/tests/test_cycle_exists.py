@@ -205,6 +205,14 @@ class StageTest(unittest.TestCase):
         self.assertEqual(got["mode"], "shadow")
         self.assertEqual(got["items"][0]["exists"], "no")
 
+    def test_it_is_on_unless_told_otherwise(self):
+        for value, expect in ((None, "on"), ("", "on"), ("SHADOW", "shadow"), ("off", "off"), ("maybe", "on")):
+            env = {} if value is None else {"CYCLE_EXISTS": value}
+            with unittest.mock.patch.dict(os.environ, env, clear=False):
+                if value is None:
+                    os.environ.pop("CYCLE_EXISTS", None)
+                self.assertEqual(cycle_exists.mode(), expect, value)
+
     def test_off_asks_nothing(self):
         def never(*a, **kw):
             raise AssertionError("asked")
