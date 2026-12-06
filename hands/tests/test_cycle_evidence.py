@@ -553,6 +553,12 @@ class StagesTest(Tmp):
         with self.assertRaisesRegex(RuntimeError, r"too short \(\d+ characters\)"):
             self.audit("claude", reply="# Audit 2026-12-03\nnothing")
 
+    def test_a_long_note_does_not_carry_a_stub_report_past_the_floor(self):
+        # Review of #1019: the floor measures the report from its heading on, never the note.
+        with self.assertRaisesRegex(RuntimeError, r"too short \(12 characters\)"):
+            self.audit("claude", reply="n" * 600 + "\n\n# Audit\nword")
+        self.assertFalse((self.day / "audit.md").exists())
+
     def test_a_failed_turn_says_why(self):
         def run(prompt, **kw):
             return {"text": "", "ok": False, "error": "timeout"}
