@@ -646,7 +646,7 @@ class RunTest(unittest.TestCase):
         self.ran.clear()
         cycle.STAGE_FNS["synthesize"] = self.fake("synthesize")
         self.assertTrue(cycle.run("2026-11-30", gh=FakeGh(), now=NOW)["ok"])
-        self.assertEqual(self.ran, ["synthesize", "file", "implement"])
+        self.assertEqual(self.ran, ["synthesize", "exists", "file", "implement"])
         self.assertFalse((self.cycles / "2026-11-30" / "error.json").exists())
 
     def test_one_stage_again(self):
