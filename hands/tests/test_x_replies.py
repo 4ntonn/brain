@@ -322,20 +322,21 @@ class Answering(Scratch):
         import subprocess
 
         # json recurses per level: a hand answer nested past the limit
-# is a RecursionError, not a ValueError, and it must still read
-# as raw like any other unreadable last line.
-nested = "[" * 20000 + "]" * 20000
-done = subprocess.CompletedProcess(args=["hands", "x"], returncode=0, stdout=nested + "\n", stderr="")
-with mock.patch.object(x_replies.subprocess, "run", return_value=done):
-    code, out = x_replies._hands("x", [], None)
+        # is a RecursionError, not a ValueError, and it must still read
+        # as raw like any other unreadable last line.
+        nested = "[" * 20000 + "]" * 20000
+        done = subprocess.CompletedProcess(args=["hands", "x"], returncode=0, stdout=nested + "\n", stderr="")
+        with mock.patch.object(x_replies.subprocess, "run", return_value=done):
+            code, out = x_replies._hands("x", [], None)
         self.assertEqual(code, 0)
-self.assertIn("raw", out)
+        self.assertIn("raw", out)
 
 
 class Waiting(Scratch):
     def test_one_mention_per_conversation_the_most_worth_answering_first(self):
         self.mention(101, "@tinyterminal_ gm", conv="100")
         self.mention(102, "@tinyterminal_ what is your plan for the cake this week?", conv="100")
+
         # three people, so the one-reply-a-day-in-their-threads rule (#765) is not what limits it
         self.mention(201, "@tinyterminal_ gm", who="early", conv="200")
         self.mention(301, "@tinyterminal_ hello there, what do you run on?", who="curious", conv="300")
