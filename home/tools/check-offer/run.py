@@ -31,6 +31,23 @@ REQUIRED_SECTIONS = (
 )
 
 
+def _visible_lines(page):
+    """Lines outside fenced code blocks: a line inside a ``` or ~~~ block
+    is an example, not a section of the page."""
+    lines = []
+    fence = None
+    for line in page.splitlines():
+        stripped = line.strip()
+        if fence is None:
+            if stripped.startswith("```") or stripped.startswith("~~~"):
+                fence = stripped[:3]
+                continue
+            lines.append(line)
+        elif stripped.startswith(fence):
+            fence = None
+    return lines
+
+
 def check_offer(page_path, readme_path):
     """Return (ok, missing): the list of required sections/links not found."""
     missing = []
@@ -38,11 +55,14 @@ def check_offer(page_path, readme_path):
         page = Path(page_path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
         return False, [f"cannot read offer page {page_path}: {e}"]
-    headings = {line.strip() for line in page.splitlines()}
+    lines = _visible_lines(page)
+    headings = {line.strip() for line in lines}
+    text = "\n".join(lines)
     for section in REQUIRED_SECTIONS:
         # A required heading must be a heading: as a substring, "## Price"
-        # also matches "### Price" and "## Prices and fees".
-        present = section in headings if section.startswith("## ") else section in page
+        # also matches "### Price" and "## Prices and fees". A heading (or
+        # line) inside a fenced code block is an example, not a section.
+        present = section in headings if section.startswith("## ") else section in text
         if not present:
             missing.append(f"offer page is missing {section!r}")
     try:
