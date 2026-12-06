@@ -171,7 +171,7 @@ def run_hand(name: str, args: list[str], body: Json) -> tuple[int, Json]:
     lines = done.stdout.strip().splitlines()
     try:
         out = json.loads(lines[-1]) if lines else {}
-    except ValueError:
+    except (ValueError, RecursionError):
         out = {"raw": done.stdout[-300:]}
     return done.returncode, out if isinstance(out, dict) else {"raw": out}
 
@@ -310,7 +310,7 @@ def _read_jsonl(path: Path) -> list[Json]:
             for line in fh:
                 try:
                     value = json.loads(line)
-                except ValueError:
+                except (ValueError, RecursionError):
                     continue
                 if isinstance(value, dict):
                     out.append(value)
@@ -608,7 +608,7 @@ def _hands_of(rubric: Any) -> list[str]:
     try:
         listed = json.loads(rubric)["hands"]
         names = [h["name"] for h in listed]
-    except (TypeError, ValueError, KeyError):
+    except (TypeError, ValueError, KeyError, RecursionError):
         return []
     return [n for n in names if isinstance(n, str) and HAND_NAME.fullmatch(n)]
 
@@ -720,7 +720,7 @@ def run(cfg: Settings) -> Json:
 def status(cfg: Settings) -> Json:
     try:
         last = json.loads((wants_dir() / "last.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         last = None
     return {**draw(cfg), "enabled": bool(cfg.wants), "last": last}
 
