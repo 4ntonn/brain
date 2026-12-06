@@ -53,8 +53,12 @@ export async function listTree(
     })
     if (response.status === 404) return { status: 'missing' }
     if (!response.ok) return { status: 'unavailable' }
-    const body = (await response.json()) as { tree?: Array<{ path: string }> }
-    return body.tree ? { status: 'ok', paths: body.tree.map((entry) => entry.path) } : { status: 'unavailable' }
+    const body = (await response.json()) as { tree?: Array<{ path: string }>; truncated?: boolean }
+    // A truncated tree is only part of the listing: call it unavailable rather
+    // than let the caller read the part it got as the whole directory.
+    return body.tree && !body.truncated
+      ? { status: 'ok', paths: body.tree.map((entry) => entry.path) }
+      : { status: 'unavailable' }
   } catch {
     return { status: 'unavailable' }
   }
