@@ -368,20 +368,3 @@ class ChanSparksTest(unittest.TestCase):
             sparks(1, "seed")
         self.assertIn("could not be read", str(caught.exception))
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
