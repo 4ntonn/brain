@@ -87,7 +87,8 @@ def read_raw():
         raise ReadFailed(f"pulse did not answer JSON: {(proc.stdout + proc.stderr)[:200]}") from None
     if not isinstance(answer, dict) or answer.get("status") != "ok":
         raise ReadFailed(f"pulse refused: {json.dumps(answer)[:200]}")
-    for row in answer.get("audience") or []:
+    audience = answer.get("audience")
+    for row in audience if isinstance(audience, list) else []:
         if isinstance(row, dict) and row.get("metric") == METRIC:
             value = row.get("value")
             if not is_count(value):

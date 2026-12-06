@@ -139,7 +139,8 @@ class FollowersTrueTest(unittest.TestCase):
 
     def test_a_failed_or_slow_read_exits_3_and_appends_nothing(self):
         self.series(333, 334)
-        for answer in ("not json", {"status": "refused", "reason": "down"}, {"status": "ok", "audience": []}):
+        for answer in ("not json", {"status": "refused", "reason": "down"}, {"status": "ok", "audience": []},
+                       {"status": "ok", "audience": 123}):
             self.pulse(answer)
             code, out = self.run_tool("record")
             self.assertEqual(code, 3, answer)
