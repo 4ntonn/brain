@@ -217,6 +217,10 @@ export async function loadReceipts(options: { latest?: number; days?: number } =
   }
   if (!head) return { source: 'live', url, head, latest: [], tally: [] }
   const listing = await listTree(DIARY_REPO, 'receipts', REVALIDATE)
+  // A listing that cannot be read is unavailable, never an empty live chain:
+  // the head above already says receipts exist, so showing zero of them as
+  // live would present a chain I could not read as one I did.
+  if (listing.status === 'unavailable') return unavailable
   const paths = listing.status === 'ok' ? receiptFiles(listing.paths).slice(0, options.days ?? 14) : []
   const texts = await Promise.all(paths.map(async (path) => {
     const read = await readRaw(DIARY_REPO, path, REVALIDATE)
