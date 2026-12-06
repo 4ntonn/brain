@@ -43,7 +43,7 @@ class CheckOfferTest(unittest.TestCase):
             self.assertFalse(ok)
             self.assertTrue(any("Sample report" in m for m in missing), missing)
 
-        def test_a_demoted_or_renamed_heading_is_not_the_required_section(self):
+    def test_a_demoted_or_renamed_heading_is_not_the_required_section(self):
         # "## Price" as a substring matches "### Price" and "## Prices";
         # neither is the required level-2 Price section.
         for renamed in ("### Price", "## Prices and fees"):
@@ -55,7 +55,7 @@ class CheckOfferTest(unittest.TestCase):
                 self.assertFalse(ok, renamed)
                 self.assertTrue(any("Price" in m for m in missing), missing)
 
-def test_fails_when_the_order_prefix_is_missing(self):
+    def test_fails_when_the_order_prefix_is_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             page, readme = self._copy_page(tmp, "[order]")
             ok, missing = check_offer.check_offer(page, readme)
