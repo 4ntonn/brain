@@ -184,6 +184,12 @@ class ChartTest(unittest.TestCase):
             render.render([(int(T0 * 1000), 1e-320, 1.0, 0.0, 1.0)], path)
         self.assertFalse(path.exists())
 
+    def test_render_refuses_a_zero_first_open(self) -> None:
+        path = render.path_for("tiny", 7)
+        with self.assertRaises(hand.Refused):
+            render.render([(int(T0 * 1000), 0.0, 1.0, 0.0, 1.0)], path)
+        self.assertFalse(path.exists())
+
     def test_path_for_is_unique_per_read_even_within_one_second(self) -> None:
         paths = {render.path_for("tiny", 7) for _ in range(20)}
         self.assertEqual(len(paths), 20)
