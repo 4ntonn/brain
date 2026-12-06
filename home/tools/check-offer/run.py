@@ -33,18 +33,30 @@ REQUIRED_SECTIONS = (
 
 def _visible_lines(page):
     """Lines outside fenced code blocks: a line inside a ``` or ~~~ block
-    is an example, not a section of the page."""
+    is an example, not a section of the page.
+
+    Fence rules follow CommonMark 0.31.2 section 4.5: an opening fence is
+    a run of at least three backticks or tildes, and a backtick fence's
+    info string must not contain a backtick, so an inline-code line like
+    ```example``` never opens a block. A block closes only on a line of
+    the same fence character, at least as long as the opening run, with
+    nothing after it.
+    """
     lines = []
-    fence = None
+    fence_char = None
+    fence_len = 0
     for line in page.splitlines():
         stripped = line.strip()
-        if fence is None:
-            if stripped.startswith("```") or stripped.startswith("~~~"):
-                fence = stripped[:3]
-                continue
+        if fence_char is None:
+            if stripped and stripped[0] in "`~":
+                run = len(stripped) - len(stripped.lstrip(stripped[0]))
+                if run >= 3 and not (stripped[0] == "`" and "`" in stripped[run:]):
+                    fence_char, fence_len = stripped[0], run
+                    continue
             lines.append(line)
-        elif stripped.startswith(fence):
-            fence = None
+        elif stripped and set(stripped) == {fence_char} and len(stripped) >= fence_len:
+            fence_char = None
+            fence_len = 0
     return lines
 
 
