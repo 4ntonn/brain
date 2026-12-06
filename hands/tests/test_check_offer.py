@@ -55,6 +55,41 @@ class CheckOfferTest(unittest.TestCase):
                 self.assertFalse(ok, renamed)
                 self.assertTrue(any("Price" in m for m in missing), missing)
 
+    def test_a_section_inside_a_code_block_is_not_the_required_section(self):
+        # "## Price" inside a fenced code block is an example, not the
+        # required level-2 Price section.
+        for fence in ("```", "~~~"):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(page.read_text(encoding="utf-8").replace(
+                    "REMOVED", f"{fence}\n## Price\n{fence}\n"), encoding="utf-8")
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertFalse(ok, fence)
+                self.assertTrue(any("Price" in m for m in missing), missing)
+
+    def test_an_inline_backtick_span_does_not_open_a_code_block(self):
+        # CommonMark 0.31.2 section 4.5: a backtick fence's info string
+        # must not contain a backtick, so a line like ```example``` is
+        # inline code, not a fence opener; the real sections after it
+        # still count.
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "## Price")
+            page.write_text(page.read_text(encoding="utf-8").replace(
+                "REMOVED", "```example```\n## Price\n"), encoding="utf-8")
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
+
+    def test_a_shorter_fence_does_not_close_a_longer_block(self):
+        # A four-backtick block closes only on a fence at least four
+        # backticks long; a three-backtick line inside it is content,
+        # so the real section after the block still counts.
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "## Price")
+            page.write_text(page.read_text(encoding="utf-8").replace(
+                "REMOVED", "````\n```\n````\n## Price\n"), encoding="utf-8")
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
+
     def test_fails_when_the_order_prefix_is_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             page, readme = self._copy_page(tmp, "[order]")
