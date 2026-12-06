@@ -136,10 +136,11 @@ class CheckPlanTest(unittest.TestCase):
         self.assertIn('"issue": 880', cold)
         self.assertNotIn("{{", cold)
 
-    def test_it_only_reads(self):
-        for tool in cycle_exists.TOOLS:
-            self.assertFalse(tool.startswith(("Edit", "Write", "Bash(gh", "Bash(sqlite")), tool)
-            self.assertNotEqual(tool, "Bash")
+    def test_it_only_reads_and_has_no_shell(self):
+        # A path denial binds Read, Grep and Glob, never a command: `git grep --no-index` reads
+        # secrets/, `ls` lists state/, `git log --output=` writes.
+        self.assertEqual(cycle_exists.TOOLS, ["Read", "Grep", "Glob"])
+        self.assertFalse(any(t.startswith("Bash") for t in cycle_exists.TOOLS))
 
 
 class ApplyTest(unittest.TestCase):
@@ -259,6 +260,9 @@ class StageTest(unittest.TestCase):
         self.assertNotIn("acceptEdits", args)
         for tool in ("Read", "Grep", "Glob"):
             self.assertIn(f"{tool}(/{cycle.STATE}/**)", args)
+            self.assertIn(f"{tool}(/{cycle.SECRETS}/**)", args)
+        allowed = args[args.index("--allowedTools") + 1:args.index("--permission-mode")]
+        self.assertEqual(allowed, ["Read", "Grep", "Glob"])
         self.assertFalse(any(a.startswith("Read(") and "state" in a for a in cycle.denied("audit")))
 
 

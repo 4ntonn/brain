@@ -50,8 +50,11 @@ MAX_TURNS = int(os.environ.get("CYCLE_EXISTS_TURNS", "30"))
 TIMEOUT = int(os.environ.get("CYCLE_EXISTS_TIMEOUT", "420"))
 PARALLEL = max(1, int(os.environ.get("CYCLE_EXISTS_PARALLEL", "4")))
 BUDGET_USD = float(os.environ.get("CYCLE_EXISTS_BUDGET_USD", "2"))
-#: It reads code and history only: no ledgers, no GitHub, nothing it could write.
-TOOLS = ["Read", "Grep", "Glob", "Bash(ls:*)", "Bash(git log:*)", "Bash(git show:*)", "Bash(git grep:*)"]
+#: It reads code only: no ledgers, no GitHub, nothing it could write. No shell at all: a path
+#: denial binds Read, Grep and Glob, but not a command, and `git grep --no-index` reads files git
+#: does not track (secrets/ among them), `ls` lists state/, and `git log --output=` writes. On the
+#: replays shell was 19 of about 970 calls, each one Glob or Grep could make.
+TOOLS = ["Read", "Grep", "Glob"]
 VERDICTS = ("yes", "partly", "no")
 #: An earlier attempt with one of these grades did not work: repeating it needs a reason.
 FAILED = {"hurt", "no-effect", "regressed", "rejected", "parked", "lost"}

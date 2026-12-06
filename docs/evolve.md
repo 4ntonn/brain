@@ -118,8 +118,8 @@ How each stage works:
   audit searches before the plan proposes anything, so on 2026-12-09 the
   plan still filed a cap on cold X replies while `X_REPLY_RESERVE` was one,
   and a daily count job beside the `originals-count` cron job. Now each
-  item gets one read-only Claude Code turn (Sonnet; Read, Grep, Glob, `ls`,
-  `git log`, `git show`, `git grep`; 4 at a time) that searches for the
+  item gets one read-only Claude Code turn (Sonnet; Read, Grep and Glob, no
+  shell, `state/` and `secrets/` denied; 4 at a time) that searches for the
   behaviour, not the new file, and compares it with the earlier attempts
   whose titles look like it (`tried_before`). It answers `yes`, `partly` or
   `no` with the lines it read; code checks each cited line is real, and a

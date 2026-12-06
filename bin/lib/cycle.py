@@ -139,7 +139,7 @@ def denied(stage: str = "") -> list[str]:
     runtime data is closed to it too."""
     data = [f"{tool}(/{STATE}/**)" for tool in ("Read", "Grep", "Glob")] if stage.startswith("exists") else []
     return [*data, f"Read(/{SECRETS}/**)", f"Edit(/{SECRETS}/**)", f"Write(/{SECRETS}/**)",
-            f"Grep(/{SECRETS}/**)", "WebFetch", "WebSearch", "NotebookEdit", "Bash(git push --force:*)",
+            f"Grep(/{SECRETS}/**)", f"Glob(/{SECRETS}/**)", "WebFetch", "WebSearch", "NotebookEdit", "Bash(git push --force:*)",
             "Bash(git push -f:*)", "Bash(git commit --no-verify:*)", "Bash(git commit -n:*)"]
 
 

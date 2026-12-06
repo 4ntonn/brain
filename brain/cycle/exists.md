@@ -2,9 +2,8 @@ You are checking one change that my evolve cycle's plan wants to file as a publi
 
 ## What you have
 
-- Read-only tools: Read, Grep, Glob, `ls`, `git log`, `git show` and `git grep`. You cannot write anything.
-- Your working directory is a checkout of my repository. `AGENTS.md` is its map.
-- Each shell call is one of those commands on its own: no `cd`, no `&&`, `;` or `|`. Use Grep and Read for files.
+- Three read-only tools: Read, Grep and Glob. There is no shell, and you cannot write anything. List a folder with Glob (`home/tools/*`), search with Grep, read with Read.
+- Your working directory is a checkout of my repository. `AGENTS.md` is its map. `state/` and `secrets/` are closed to you, and hold no code.
 
 ## How to search
 
