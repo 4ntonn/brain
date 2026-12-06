@@ -793,7 +793,10 @@ def memory_status(now: float) -> Json | None:
         embeddings = (checks.get("embeddings") if isinstance(checks, dict) else None) or {}
         if not isinstance(embeddings, dict):
             raise ValueError("checks.embeddings is not an object")
-    except (OSError, ValueError, urllib.error.URLError, AttributeError) as exc:
+    except (OSError, ValueError, urllib.error.URLError, AttributeError, RecursionError) as exc:
+        # json recurses per level: a readiness answer nested too deeply is
+        # a RecursionError, not a ValueError, and the embeddings are still
+        # unreachable instead of crashing the check.
         return {"embeddings": "unreachable", "error": scrub(str(exc))}
     last_ok_ms = embeddings.get("last_success_ms")
     last_ok = last_ok_ms / 1000 if isinstance(last_ok_ms, (int, float)) and last_ok_ms > 0 else None
