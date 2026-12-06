@@ -154,10 +154,12 @@ def raw_catalog(board: str, api: RestApi | None = None) -> list[Mapping[str, Any
     """A board's threads as the catalog lists them, every page."""
     got = CACHE.cached("catalog", (board,), lambda: _get(api, f"/{board}/catalog.json"))
     threads: list[Mapping[str, Any]] = []
+    seen: set[int] = set()
     for page in got if isinstance(got, list) else []:
         for thread in (page.get("threads") if isinstance(page, Mapping) else None) or []:
             no = thread.get("no") if isinstance(thread, Mapping) else None
-            if isinstance(no, int) and not isinstance(no, bool) and 0 < no < client._MAX_NO:
+            if isinstance(no, int) and not isinstance(no, bool) and 0 < no < client._MAX_NO and no not in seen:
+                seen.add(no)
                 threads.append(thread)
     return threads
 
