@@ -192,7 +192,7 @@ class FollowersTrueTest(unittest.TestCase):
         self.series(333, 334)
         with self.state.open("a") as fh:
             fh.write('{"raw": 3')
-        self.record(335)
+    self.record(335)
         self.assertEqual(self.lines_kept()[-1]["raw"], 335)
         self.assertEqual(self.record(336)["median5"], 334, "the next run sees 333, 334 and 335")
 
