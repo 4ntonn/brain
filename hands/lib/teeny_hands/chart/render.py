@@ -116,7 +116,10 @@ def render(candles: list[tuple], path: Path) -> dict[str, Any]:
             raise hand.Refused("chart: bad candle range")
     first_open = float(candles[0][1])
     last_close = float(candles[-1][4])
-    change_pct = round((last_close - first_open) / first_open * 100.0, 2) if first_open else 0.0
+    if not first_open:
+        # A zero first open has no percent change to quote; 0.0 would read as flat.
+        raise hand.Refused("chart: bad candle range")
+    change_pct = round((last_close - first_open) / first_open * 100.0, 2)
     if not math.isfinite(change_pct):
         # A subnormal first open against an ordinary close overflows the
         # percent change; quoting Infinity would not even be JSON.
