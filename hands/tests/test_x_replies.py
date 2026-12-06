@@ -331,6 +331,7 @@ with mock.patch.object(x_replies.subprocess, "run", return_value=done):
         self.assertEqual(code, 0)
 self.assertIn("raw", out)
 
+
 class Waiting(Scratch):
     def test_one_mention_per_conversation_the_most_worth_answering_first(self):
         self.mention(101, "@tinyterminal_ gm", conv="100")
