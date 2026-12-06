@@ -118,6 +118,15 @@ class MemoryAlarmTest(unittest.TestCase):
         # Three malformed checks in a row are the outage the alarm exists for: raised on the second, open on the third.
         self.assertEqual((len(self.alarms()), self.state()["memory_down"]), (1, 3))
 
+    def test_a_readiness_answer_nested_too_deeply_is_unreachable_not_a_crash(self):
+        # json recurses per level: a readiness answer nested past the limit
+        # is a RecursionError, not a ValueError, and the embeddings are
+        # still unreachable instead of crashing the check.
+        nested = "[" * 20000 + "]" * 20000
+        self.cortex.routes = []
+        self.cortex.route("GET", READY, raw=nested.encode())
+        self.assertEqual(health.check()["memory"]["embeddings"], "unreachable")
+
     def test_a_failed_close_is_retried_and_the_recovery_is_told_once(self):
         # Live shape: a refused close dropped the alarm and its issue number, so the
         # issue stayed open after memory recovered and nothing could retry it.
