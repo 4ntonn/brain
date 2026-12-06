@@ -283,6 +283,12 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(rows[0]["at"], audit.iso(NOW))
         self.assertFalse(rows[0]["fallback"])
 
+    def test_a_deeply_nested_line_is_skipped_not_a_crash(self):
+        path = self.root / "state" / "boots.jsonl"
+        path.write_text('{"at": "2026-11-16T00:00:00Z"}\n' + "[" * 20000 + "]" * 20000 + '\n{"at": "2026-11-16T01:00:00Z"}\n')
+        rows = audit._jsonl(path)
+        self.assertEqual([r["at"] for r in rows], ["2026-11-16T00:00:00Z", "2026-11-16T01:00:00Z"])
+
     def test_a_stale_fallback_marker_does_not_flag_a_boot_of_another_commit(self):
         # #634: the marker stays until the operator clears it; boots of HEAD after it are not fallbacks.
         (self.root / "state").mkdir(exist_ok=True)
