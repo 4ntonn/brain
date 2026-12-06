@@ -743,6 +743,20 @@ class ClaudeRunTest(unittest.TestCase):
         self.assertEqual(json.loads(stream[0])["type"], "cycle_try")
         self.assertEqual([json.loads(l)["type"] for l in stream[1:]], ["system", "assistant", "result"])
 
+    def test_a_stream_line_nested_too_deeply_is_skipped_not_a_traceback(self):
+        # A stream line nested deeper than this interpreter can parse (json
+        # recurses per level; 20000-deep breaks it on both 3.11 and 3.12)
+        # used to crash the stage with a RecursionError traceback. It is
+        # skipped the same way a line that is not JSON is, and the result
+        # event after it still answers the turn.
+        deep = "[" * 20000 + "]" * 20000
+        answer = self.run_fake('{"type": "assistant", "message": ' + deep + '}',
+                               '{"type": "result", "result": "the plan", "total_cost_usd": 0.5, "num_turns": 1}',
+                               tools=None, stage="synthesize")
+        self.assertTrue(answer["ok"])
+        self.assertEqual(answer["text"], "the plan")
+        self.assertEqual(answer["events"], 1)
+
     def test_the_stall_watchdog_is_on(self):
         self.run_fake('{"type": "result", "result": "x"}', tools=None)
         self.assertIn("CLAUDE_ENABLE_STREAM_WATCHDOG=1", self.env)

@@ -220,7 +220,11 @@ def claude_run(prompt: str, *, model: str, cwd: Path, tools: list[str] | None, m
 def _event(line: str) -> Json | None:
     try:
         event = json.loads(line)
-    except ValueError:
+    except (ValueError, RecursionError):
+        # A stream line nested deeper than this interpreter can parse (json
+        # recurses per level; 20000-deep breaks it on both 3.11 and 3.12)
+        # is skipped the same way a line that is not JSON is, instead of
+        # crashing the stage with a RecursionError traceback.
         return None
     return event if isinstance(event, dict) else None
 
