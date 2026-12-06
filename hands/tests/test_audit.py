@@ -292,6 +292,13 @@ class AuditTest(unittest.TestCase):
         rows = [json.loads(line) for line in (self.root / "state" / "boots.jsonl").read_text().splitlines()]
         self.assertEqual([r["fallback"] for r in rows], [False, True])
 
+    def test_a_fallback_marker_nested_too_deeply_is_read_as_no_marker(self):
+        (self.root / "state" / "spine-fallback.json").write_text("[" * 20000 + "]" * 20000)
+        row = audit.record_boot("b" * 40, at=NOW)
+        self.assertFalse(row["fallback"])
+        rows = [json.loads(line) for line in (self.root / "state" / "boots.jsonl").read_text().splitlines()]
+        self.assertEqual(len(rows), 1)
+
     def test_the_page_goes_beside_the_receipts_through_the_secret_gate(self):
         remote = self.root / "remote.git"
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
