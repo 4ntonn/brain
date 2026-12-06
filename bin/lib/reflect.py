@@ -300,7 +300,7 @@ def _next_id(page: Page) -> int:
         for line in path.read_text(encoding="utf-8").splitlines():
             try:
                 top = max(top, _number(json.loads(line).get("id")))
-            except (ValueError, AttributeError):
+            except (ValueError, AttributeError, RecursionError):
                 continue
     return top + 1
 
@@ -831,7 +831,7 @@ def _beats(since: float) -> list[Json]:
         try:
             beat = json.loads(line)
             at = dt.datetime.strptime(beat["at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc).timestamp()
-        except (ValueError, KeyError, TypeError):
+        except (ValueError, KeyError, TypeError, RecursionError):
             continue
         # A beat that thought, quiet or not; never a no-op (asleep, busy).
         if at > since and beat.get("ok") and not beat.get("idle") and not beat.get("asleep"):
