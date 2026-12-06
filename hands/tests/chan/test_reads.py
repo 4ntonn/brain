@@ -199,6 +199,16 @@ class CatalogTest(Scratch):
         self.assertEqual([t["no"] for t in got["threads"]], [4])
         self.assertEqual(got["dropped"]["general"], 3)
 
+    def test_a_thread_listed_twice_in_the_catalog_comes_once(self):
+        # The same thread on two catalog pages is one thread: a spark draw
+        # promises never two from one thread, and the catalog lists it once.
+        self.catalog("x",
+                     op(2, com="birds are drones that charge on power lines", replies=5),
+                     op(2, com="birds are drones that charge on power lines", replies=5),
+                     pages=2)
+        self.assertEqual([t["no"] for t in reads.catalog("x", 10)["threads"]], [2])
+        self.assertEqual(len(reads.sparks("x", 2, seed="s")["sparks"]), 1)
+
     def test_the_catalog_is_cached_ten_minutes(self):
         self.catalog("lit", op(1))
         reads.catalog("lit", 5)
