@@ -109,10 +109,20 @@ class DripsplanTest(unittest.TestCase):
         self.assertEqual(got["note"], 'say "hi" # kept')
 
     def test_a_bad_quoted_scalar_is_refused_not_echoed(self):
-        for note in ('"bad\\qescape"', '"unterminated', "'unterminated"):
+        for note in ('"bad\\qescape"', '"unterminated', "'unterminated",
+                     # '' inside is one escaped apostrophe, so this never
+                     # closes: the last two quotes are an escape, not a close.
+                     "'abc''"):
             with self.assertRaises(config.ConfigError):
                 config.validate(config.read_text(
                     f"note: {note}\nentries: [a/b]\nweights: [100]\n"))
+
+    def test_a_single_quoted_scalar_ending_in_an_escaped_quote_closes(self):
+        # The twin of the refusal above: 'a''' does close, after its escaped
+        # quote, and still reads as a'.
+        got = config.validate(config.read_text(
+            "note: 'a'''\nentries: [a/b]\nweights: [100]\n"))
+        self.assertEqual(got["note"], "a'")
 
     def test_a_decoded_scalar_is_not_read_a_second_time(self):
         # "\"a/b\"" is the text "a/b" with its quotes, not a slug: decoding
