@@ -164,14 +164,14 @@ def command_stats(directory, flags, at):
     append_log(directory, {"at": fmt_time(at), "name": "stats", "kind": "stats", "hours": hours})
     counts = {"checks_made": 0, "skipped": 0, "changed": 0, "unchanged": 0, "due_calls": 0}
     try:
-        # Replace undecodable bytes instead of failing the whole read: one
-        # corrupt line is skipped below, the good lines still count.
-        lines = (directory / "log.jsonl").read_bytes().decode("utf-8", errors="replace").splitlines()
+        # I decode each line strictly below: a line that is not UTF-8 is
+        # corrupt and skipped, never repaired into a countable entry.
+        raw_lines = (directory / "log.jsonl").read_bytes().splitlines()
     except OSError:
-        lines = []
-    for line in lines[-100000:]:
+        raw_lines = []
+    for raw_line in raw_lines[-100000:]:
         try:
-            entry = json.loads(line)
+            entry = json.loads(raw_line.decode("utf-8"))
             timestamp = parse_time(entry["at"])
             if timestamp is None or timestamp < since or timestamp > at:
                 continue
