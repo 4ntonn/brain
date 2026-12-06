@@ -164,7 +164,9 @@ def command_stats(directory, flags, at):
     append_log(directory, {"at": fmt_time(at), "name": "stats", "kind": "stats", "hours": hours})
     counts = {"checks_made": 0, "skipped": 0, "changed": 0, "unchanged": 0, "due_calls": 0}
     try:
-        lines = (directory / "log.jsonl").read_text(encoding="utf-8").splitlines()
+        # Replace undecodable bytes instead of failing the whole read: one
+        # corrupt line is skipped below, the good lines still count.
+        lines = (directory / "log.jsonl").read_bytes().decode("utf-8", errors="replace").splitlines()
     except OSError:
         lines = []
     for line in lines[-100000:]:
