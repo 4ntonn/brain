@@ -521,6 +521,14 @@ class Cli(unittest.TestCase):
                             err.getvalue()[-200:])
             self.assertNotIn("Traceback", err.getvalue())
 
+    def test_a_trailing_value_flag_is_a_usage_error_not_a_traceback(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = metagrader.main(["metagrader", "select", "evals", "brain", "pairs",
+                                    "cand", "out", "--limit"])
+        self.assertEqual(code, 2)
+        self.assertNotIn("Traceback", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

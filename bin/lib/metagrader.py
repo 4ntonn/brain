@@ -752,6 +752,9 @@ def main(argv: list[str]) -> int:
     for name in ("--window-hours", "--examples", "--limit"):
         if name in args:
             i = args.index(name)
+            if i + 1 >= len(args):
+                print(usage, file=sys.stderr)
+                return 2
             opts[name] = args[i + 1]
             del args[i:i + 2]
     try:
