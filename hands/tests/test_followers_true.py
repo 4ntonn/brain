@@ -188,7 +188,7 @@ class FollowersTrueTest(unittest.TestCase):
             self.assertEqual(out["verdict"], "accepted")
             self.assertEqual(json.loads(self.state.read_text().splitlines()[-1])["raw"],  335)
 
-def test_a_line_cut_short_does_not_swallow_the_next_reading(self):
+    def test_a_line_cut_short_does_not_swallow_the_next_reading(self):
         self.series(333, 334)
         with self.state.open("a") as fh:
             fh.write('{"raw": 3')
