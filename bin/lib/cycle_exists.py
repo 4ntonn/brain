@@ -112,8 +112,11 @@ def similar(item: Json, tried: Any, n: int = SIMILAR_MAX) -> list[Json]:
                 continue
             score = len(shared) / min(len(mine), len(theirs))
             if score >= SIMILAR_MIN:
+                # A change that merged and then hurt or did nothing failed: its outcome is its grade.
+                grade = entry["outcome"] if entry.get("outcome") in FAILED else entry.get("verdict")
                 scored.append((score, {"issue" if key == "issue" else "change": entry.get(key),
-                                       "title": entry["title"], "grade": entry.get("verdict"),
+                                       "title": entry["title"], "grade": grade,
+                                       **({"verdict": entry["verdict"]} if grade != entry.get("verdict") else {}),
                                        "cycle": entry.get("cycle")}))
     scored.sort(key=lambda s: -s[0])
     return [e for _, e in scored[:n]]
@@ -156,17 +159,17 @@ def parse(text: str) -> Json | None:
 
 
 def cite_ok(root: Path, path: Any, line: Any) -> bool:
-    """Whether PATH:LINE is a real line of a file in the checkout at ROOT."""
+    """Whether PATH:LINE is a real line of a file in the checkout at ROOT. A
+    citation with no line shows nothing, so it is not one."""
     if not isinstance(path, str) or not path.strip():
         return False
-    rel = Path(path.strip().lstrip("./"))
+    text = path.strip()
+    rel = Path(text[2:] if text.startswith("./") else text)
     if rel.is_absolute() or ".." in rel.parts or not rel.parts or rel.parts[0] in NOT_IN_GIT:
         return False
     target = root / rel
     if not target.is_file():
         return False
-    if line in (None, ""):
-        return True
     try:
         number = int(line)
     except (TypeError, ValueError):
@@ -198,17 +201,30 @@ def verdict(raw: Json | None, root: Path, earlier: list[Json]) -> Json:
         # It says something is there and cannot show one real line of it.
         out["why"] = f"answered {out['exists']} with no real line"
         out["exists"] = "unknown"
-    shown = {e.get("issue") for e in earlier if e.get("issue") is not None}
-    repeat = raw.get("repeat_of")
-    try:
-        repeat = int(str(repeat).lstrip("#")) if repeat not in (None, "", "null") else None
-    except ValueError:
-        repeat = None
-    if repeat is not None and repeat in shown:
-        attempt = next(e for e in earlier if e.get("issue") == repeat)
-        out["repeat_of"] = {"issue": repeat, "grade": attempt.get("grade"), "title": attempt.get("title")}
+    attempt = _shown(raw.get("repeat_of"), earlier)
+    if attempt:
+        key = "issue" if attempt.get("issue") is not None else "change"
+        out["repeat_of"] = {key: attempt[key], "grade": attempt.get("grade"), "title": attempt.get("title")}
         out["different"] = str(raw.get("different") or "").strip()[:400]
     return out
+
+
+def _shown(repeat: Any, earlier: list[Json]) -> Json | None:
+    """The earlier attempt REPEAT names, among those the turn was shown: a
+    cycle issue by number (`880`, `#880`) or an evolve change by its id."""
+    text = str(repeat if repeat is not None else "").strip().lstrip("#")
+    if not text or text == "null":
+        return None
+    for e in earlier:
+        if e.get("issue") is not None and str(e["issue"]) == text:
+            return e
+        if e.get("change") is not None and str(e["change"]) == text:
+            return e
+    return None
+
+
+def attempt_name(repeat: Json) -> str:
+    return f"#{repeat['issue']}" if repeat.get("issue") is not None else f"change {repeat.get('change')}"
 
 
 def check_item(item: Json, earlier: list[Json], *, root: Path, prompts: Path, claude: Callable[..., Json],
@@ -248,7 +264,7 @@ def blocks(c: Json) -> str | None:
         return f"already in code: {line.get('path')}:{line.get('line')}"
     repeat = c.get("repeat_of")
     if isinstance(repeat, dict) and str(repeat.get("grade") or "") in FAILED and not c.get("different"):
-        return f"repeats #{repeat['issue']} ({repeat['grade']}) and says nothing different"
+        return f"repeats {attempt_name(repeat)} ({repeat['grade']}) and says nothing different"
     return None
 
 
@@ -258,10 +274,9 @@ def apply(plan: Any, checked: Json | None) -> tuple[Any, list[Json]]:
     lines it should build on (`existing`, rendered as "Already in code")."""
     if not isinstance(plan, dict) or not isinstance(plan.get("items"), list) or not checked:
         return plan, []
-    by_title = {c.get("title"): c for c in checked.get("items") or [] if isinstance(c, dict)}
     kept, left = [], []
-    for item in plan["items"]:
-        c = by_title.get(item.get("title")) if isinstance(item, dict) else None
+    for n, item in enumerate(plan["items"], 1):
+        c = check_of(checked, n, item)
         if not c:
             kept.append(item)
             continue
@@ -274,6 +289,16 @@ def apply(plan: Any, checked: Json | None) -> tuple[Any, list[Json]]:
                                          for w in c.get("where") or [] if w.get("real")][:5]}
         kept.append(item)
     return {**plan, "items": kept}, left
+
+
+def check_of(checked: Json, n: int, item: Any) -> Json | None:
+    """The check of ITEM, the Nth of its plan: the one with its place and
+    title, so two items with one title keep their own; else by title."""
+    if not isinstance(item, dict):
+        return None
+    items = [c for c in checked.get("items") or [] if isinstance(c, dict)]
+    by_place = next((c for c in items if c.get("index") == n and c.get("title") == item.get("title")), None)
+    return by_place or next((c for c in items if c.get("title") == item.get("title")), None)
 
 
 # --- sending what it found back to the plan -------------------------------------------
@@ -301,18 +326,19 @@ def findings(checked: Json) -> list[Json]:
 
 
 def revised_plan(raw: Any, first: Any) -> Json | None:
-    """RAW, the revise turn's answer, when it is a whole plan: four to six
-    items, each with the fields the first plan's items had. None otherwise,
-    and the first plan stands."""
+    """RAW, the revise turn's answer, when it is a whole plan: three to six
+    items, every one of which the file stage would take (cycle_file.validate,
+    with the interface, failure modes and states when the first plan had
+    them). None otherwise, and the first plan stands."""
+    import cycle_file  # the filing contract, in the same folder
+
     if not isinstance(raw, dict) or not isinstance(raw.get("items"), list):
         return None
-    items = [i for i in raw["items"] if isinstance(i, dict)]
-    if not 3 <= len(items) <= 6 or len(items) != len(raw["items"]):
+    if not 3 <= len(raw["items"]) <= 6 or not all(isinstance(i, dict) for i in raw["items"]):
         return None
-    need = {"title", "problem", "change", "files"} & {k for i in (first or {}).get("items") or [] for k in i}
-    if any(not need <= set(i) or not str(i.get("title") or "").strip() for i in items):
-        return None
-    return raw
+    spec = any(i.get("interface") for i in (first or {}).get("items") or [] if isinstance(i, dict))
+    good, _ = cycle_file.validate(raw, spec=spec)
+    return raw if len(good) == len(raw["items"]) else None
 
 
 def _same(a: Json, b: Json) -> bool:
@@ -334,9 +360,17 @@ def to_recheck(first: Any, revised: Json, checked: Json) -> list[Json]:
     is checked like a new one."""
     old = [i for i in (first or {}).get("items") or [] if isinstance(i, dict)]
     known = {c.get("title") for c in checked.get("items") or []}
+    repeats = {c.get("title") for c in checked.get("items") or [] if c.get("repeat_of")}
     was = _rewritten(revised)
-    return [i for i in revised["items"]
-            if not any(_same(i, o) for o in old) and was.get(i["title"]) not in known]
+
+    def again(i: Json) -> bool:
+        if any(_same(i, o) for o in old):
+            # Kept: a repeat whose problem now says what is different is asked again,
+            # so the check's `different` can say it and stop blocking it.
+            return i["title"] in repeats and not any(o.get("problem") == i.get("problem") for o in old
+                                                     if o.get("title") == i["title"])
+        return was.get(i["title"]) not in known
+    return [i for i in revised["items"] if again(i)]
 
 
 def carried(c: Json, title: str) -> Json:
@@ -357,16 +391,18 @@ def final(checked: Json, revised: Json, rechecked: Json) -> list[Json]:
     again = {c.get("title"): c for c in rechecked.get("items") or []}
     was = _rewritten(revised)
     out = []
-    for i in revised["items"]:
+    for n, i in enumerate(revised["items"], 1):
         title = i["title"]
         if title in again:
-            out.append(again[title])
-        elif title in first:
-            out.append(first[title])
+            c = again[title]
         elif was.get(title) in first:
-            out.append(carried(first[was[title]], title))
+            # Rewritten, its title kept or not: it builds on what the first check found.
+            c = carried(first[was[title]], title)
+        elif title in first:
+            c = first[title]
         else:
-            out.append({"title": title, "exists": "unknown", "why": "not checked"})
+            c = {"title": title, "exists": "unknown", "why": "not checked"}
+        out.append({**c, "index": n})
     return out
 
 

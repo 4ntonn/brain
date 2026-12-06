@@ -429,6 +429,90 @@ class ReviseTest(unittest.TestCase):
             self.assertIn(words, text)
 
 
+class ReviewFixesTest(unittest.TestCase):
+    """What review found in the first version of this stage (brain#1076)."""
+
+    REAL = {"path": "hands/lib/teeny_hands/x/posting_rules.py", "line": 544, "what": "a reserve", "real": True}
+
+    def setUp(self):
+        self.co = Checkout()
+        gh = self.co.root / ".github" / "workflows"
+        gh.mkdir(parents=True)
+        (gh / "check.yml").write_text("on: push\n")
+
+    def tearDown(self):
+        self.co.tmp.cleanup()
+
+    def test_a_merged_change_that_hurt_is_graded_by_what_it_did(self):
+        tried = {"evolve_failed": [{"id": "g40c1", "verdict": "merged", "outcome": "hurt",
+                                    "title": "Cap my cold X replies at a daily share"}]}
+        got = cycle_exists.similar({"title": "Cap cold X replies at a daily number"}, tried)
+        self.assertEqual((got[0]["change"], got[0]["grade"], got[0]["verdict"]), ("g40c1", "hurt", "merged"))
+
+    def test_a_path_keeps_its_leading_dot_and_a_citation_needs_a_line(self):
+        self.assertTrue(cycle_exists.cite_ok(self.co.root, ".github/workflows/check.yml", 1))
+        self.assertTrue(cycle_exists.cite_ok(self.co.root, "./.github/workflows/check.yml", 1))
+        self.assertFalse(cycle_exists.cite_ok(self.co.root, ".github/workflows/check.yml", None))
+        got = cycle_exists.verdict({"exists": "yes", "where": [{"path": "hands/lib/teeny_hands/x/posting_rules.py"}]},
+                                   self.co.root, [])
+        self.assertEqual(got["exists"], "unknown")
+
+    def test_an_evolve_change_can_be_the_repeat(self):
+        earlier = [{"change": "g36c1", "grade": "regressed", "title": "gm as a scene"}]
+        got = cycle_exists.verdict({"exists": "no", "repeat_of": "g36c1", "different": ""}, self.co.root, earlier)
+        self.assertEqual(got["repeat_of"], {"change": "g36c1", "grade": "regressed", "title": "gm as a scene"})
+        self.assertEqual(cycle_exists.blocks(got), "repeats change g36c1 (regressed) and says nothing different")
+        self.assertNotIn("repeat_of", cycle_exists.verdict({"exists": "no", "repeat_of": "g99"}, self.co.root, earlier))
+
+    def test_two_items_with_one_title_keep_their_own_checks(self):
+        plan = {"items": [item(title="Same"), item(title="Same")]}
+        checked = {"items": [{"index": 1, "title": "Same", "exists": "no"},
+                             {"index": 2, "title": "Same", "exists": "yes", "where": [self.REAL]}]}
+        kept, left = cycle_exists.apply(plan, checked)
+        self.assertEqual((len(kept["items"]), len(left)), (1, 1))
+
+    def test_a_revision_the_file_stage_would_refuse_is_no_revision(self):
+        first = {"items": [item(title=f"t{n}") for n in range(4)]}
+        thin = {"items": [{k: i[k] for k in ("title", "problem", "change", "files")} for i in first["items"]]}
+        self.assertIsNone(cycle_exists.revised_plan(thin, first))
+        self.assertIsNotNone(cycle_exists.revised_plan(json.loads(json.dumps(first)), first))
+
+    def test_a_kept_repeat_that_now_says_what_is_different_is_checked_again(self):
+        first = {"items": [item(title="Again", problem="p"), item(title="Other")]}
+        checked = {"items": [{"index": 1, "title": "Again", "exists": "no", "repeat_of": {"issue": 690, "grade": "no-effect"}},
+                             {"index": 2, "title": "Other", "exists": "no"}]}
+        revised = json.loads(json.dumps(first))
+        self.assertEqual(cycle_exists.to_recheck(first, revised, checked), [])
+        revised["items"][0]["problem"] = "p. Unlike #690, this counts in code, so it can be graded."
+        self.assertEqual([i["title"] for i in cycle_exists.to_recheck(first, revised, checked)], ["Again"])
+
+    def test_a_rewrite_that_keeps_its_title_builds_on_its_check_and_files(self):
+        first = {"items": [item(title="Cap", change="build a cap"), item(title="Other")]}
+        checked = {"items": [{"index": 1, "title": "Cap", "exists": "yes", "where": [self.REAL]},
+                             {"index": 2, "title": "Other", "exists": "no"}]}
+        revised = {"items": [item(title="Cap", change="lower the reserve"), item(title="Other")],
+                   "revision": [{"title": "Cap", "did": "rewritten", "now": "Cap"},
+                                {"title": "Other", "did": "kept", "now": "Other"}]}
+        self.assertEqual(cycle_exists.to_recheck(first, revised, checked), [])
+        got = cycle_exists.final(checked, revised, {})
+        self.assertEqual([(c["exists"], c["index"]) for c in got], [("partly", 1), ("no", 2)])
+        kept, left = cycle_exists.apply(revised, {"items": got})
+        self.assertEqual((len(kept["items"]), left), (2, []))
+
+    def test_a_cycle_that_filed_an_issue_from_its_plan_is_not_revised(self):
+        (self.co.day / "plan.json").write_text(json.dumps({"items": [item(title="A")]}))
+        (self.co.day / "filed.partial.json").write_text(json.dumps({"issues": [{"title": "A", "number": 1100}]}))
+        saved, cycle.ROOT = cycle.ROOT, self.co.root
+        try:
+            with unittest.mock.patch.dict(os.environ, {"CYCLE_EXISTS": "on"}):
+                cycle.stage_exists(self.co.day, "2026-12-10", {"claude": None})
+        finally:
+            cycle.ROOT = saved
+        got = json.loads((self.co.day / "exists.json").read_text())
+        self.assertIn("skipped", got)
+        self.assertEqual(cycle.plan_to_file(self.co.day)[0]["items"][0]["title"], "A")
+
+
 def load_eval():
     import importlib.machinery
     import importlib.util
@@ -491,6 +575,40 @@ class EvalTest(unittest.TestCase):
         gh = self.eval.gh_as_of("2026-12-09", lambda args: json.dumps(issues))
         self.assertEqual([i["number"] for i in json.loads(gh(["issue", "list", "--repo", "r"]))], [880])
         self.assertEqual(json.loads(self.eval.gh_as_of("2026-12-09", lambda a: '{"x": 1}')(["issue", "view"])), {"x": 1})
+
+    def test_a_half_written_row_is_cut_before_the_next(self):
+        results = self.out / "results.jsonl"
+        results.write_text(json.dumps({"id": "a#1", "run": 1, "exists": "no"}) + "\n" + '{"id": "a#2", "ru')
+        self.eval.repair(results)
+        self.assertEqual(self.eval.done(results), {("a#1", 1)})
+        with results.open("a") as fh:
+            fh.write(json.dumps({"id": "a#2", "run": 1, "exists": "no"}) + "\n")
+        self.assertEqual(len(self.eval.rows(results)), 2)
+
+    def test_a_replay_runs_the_live_core_not_the_snapshot_s(self):
+        cases = self.out / "cases.json"
+        cases.write_text(json.dumps({"cases": [{"id": "2026-12-09#1", "cycle": "2026-12-09", "sha": "abc"}]}))
+        day = self.out / "cycles" / "2026-12-09"
+        (day / "facts").mkdir(parents=True)
+        (day / "plan.json").write_text("{}")
+        (day / "audit.md").write_text("a")
+        seen = {}
+
+        def stage(out, date, ctx):
+            seen["ask"] = os.environ.get("CYCLE_ASK")
+            seen["root"] = self.eval.cycle.ROOT
+            (out / "exists.json").write_text(json.dumps({"counts": {}}))
+        live = ["docker", "compose", "-f", "/live/deploy/compose.yaml", "exec", "-T", "spine", "bin/ask"]
+        args = __import__("argparse").Namespace(cases=str(cases), date="2026-12-09", out=str(self.out / "o"))
+        with unittest.mock.patch.object(self.eval.cycle, "CYCLES", self.out / "cycles"), \
+                unittest.mock.patch.object(self.eval.cycle, "ask_command", lambda: live), \
+                unittest.mock.patch.object(self.eval.cycle, "stage_exists", stage), \
+                unittest.mock.patch.object(self.eval, "snapshot", lambda sha, into: into), \
+                unittest.mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CYCLE_ASK", None)
+            self.eval.replay_cycle(args)
+        self.assertEqual(seen["ask"], "docker compose -f /live/deploy/compose.yaml exec -T spine bin/ask")
+        self.assertNotEqual(seen["root"], self.eval.cycle.ROOT)
 
     def test_the_clone_knows_nothing_after_its_commit(self):
         import subprocess

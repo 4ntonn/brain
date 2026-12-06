@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -77,6 +78,25 @@ def item_of(case: dict) -> tuple[dict, dict]:
     return plan["items"][case["index"] - 1], tried
 
 
+def repair(results: Path) -> None:
+    """A run stopped mid-write leaves half a row: cut it, so the next row
+    starts on a line of its own and that turn runs again."""
+    if results.exists():
+        data = results.read_bytes()
+        if data and not data.endswith(b"\n"):
+            results.write_bytes(data[: data.rfind(b"\n") + 1])
+
+
+def rows(results: Path) -> list[dict]:
+    out = []
+    for line in results.read_text().splitlines():
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
 def done(results: Path) -> set[tuple[str, int]]:
     if not results.exists():
         return set()
@@ -101,6 +121,7 @@ def run(args: argparse.Namespace) -> int:
     (out / "meta.json").write_text(json.dumps({"model": cycle_exists.MODEL, "max_turns": cycle_exists.MAX_TURNS,
                                                "prompts": str(cycle.PROMPTS), "runs": args.runs,
                                                "cases": [c["id"] for c in cases]}, indent=1))
+    repair(results)
     skip = done(results)
     # The scratch clones live outside state/: the check is refused state/.
     scratch = Path(tempfile.mkdtemp(prefix="cycle-exists-eval-"))
@@ -168,6 +189,8 @@ def replay_cycle(args: argparse.Namespace) -> int:
         (out / stale).unlink(missing_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="cycle-exists-eval-"))
     saved = cycle.ROOT
+    # The core runner's bin/ask is the live one: the snapshot has no state/ or secrets/ to reach the core.
+    os.environ.setdefault("CYCLE_ASK", shlex.join(cycle.ask_command()))
     try:
         cycle.ROOT = snapshot(cases[0]["sha"], scratch / "root")
         os.environ["CYCLE_EXISTS"] = "on"  # so it revises; nothing here files
@@ -192,9 +215,8 @@ def _hit(row: dict, paths: list[str]) -> bool:
 def score(out: Path, cases_path: Path, max_run: int = 0) -> dict:
     """The answers in OUT against the labels (runs 1..MAX_RUN only, when given)."""
     cases = {c["id"]: c for c in load_cases(cases_path)}
-    rows = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines() if line.strip()]
     by_case: dict[str, list[dict]] = {}
-    for row in rows:
+    for row in rows(out / "results.jsonl"):
         if row["id"] in cases and (not max_run or row["run"] <= max_run):
             by_case.setdefault(row["id"], []).append(row)
     turns = [r for rs in by_case.values() for r in rs]

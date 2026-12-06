@@ -532,7 +532,9 @@ def stage_exists(day: Path, date: str, ctx: Json) -> None:
     if how == "off":
         write_json(day / "exists.json", {"mode": how})
         return
-    if (day / "filed.json").exists():
+    partial = read_json(day / "filed.partial.json") or {}
+    if (day / "filed.json").exists() or any(r.get("number") for r in partial.get("issues") or []):
+        # An issue is already public from the first plan: filing finishes that plan, as it began.
         write_json(day / "exists.json", {"mode": how, "skipped": "this cycle filed before the check ran"})
         return
     plan = read_json(day / "plan.json")
