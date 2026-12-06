@@ -528,6 +528,43 @@ class StagesTest(Tmp):
         cycle.stage_audit(self.day, "2026-12-03", {"claude": self.claude(reply), "runner": runner})
         return self.seen[-1]
 
+    def test_a_note_before_the_reports_heading_does_not_throw_the_report_away(self):
+        # 2026-12-07: twice, a whole report came back after one sentence of
+        # what the audit could not check, and was refused as "too short".
+        note = "I've read the snapshots. Bash was denied, so I couldn't run the sqlite queries."
+        body = "## What happened\n\n" + "- a line\n" * 80 + "\n## Scorecard\n\n- #900: too-early\n"
+        self.audit("claude", reply=f"{note}\n\n# Audit 2026-12-03\n\n{body}")
+        written = (self.day / "audit.md").read_text()
+        self.assertTrue(written.startswith("# Audit 2026-12-03\n\n> I've read the snapshots."))
+        self.assertIn(body.strip(), written)
+        self.assertIn("## Scorecard", written)
+
+    def test_a_report_that_starts_with_its_heading_is_written_as_it_came(self):
+        reply = "# Audit 2026-12-03\n" + "x" * 600
+        self.audit("claude", reply=reply)
+        self.assertEqual((self.day / "audit.md").read_text(), reply + "\n")
+
+    def test_an_answer_with_no_heading_says_so(self):
+        with self.assertRaisesRegex(RuntimeError, "no heading in its 700-character answer"):
+            self.audit("claude", reply="x" * 700)
+        self.assertFalse((self.day / "audit.md").exists())
+
+    def test_a_short_report_says_how_short(self):
+        with self.assertRaisesRegex(RuntimeError, r"too short \(\d+ characters\)"):
+            self.audit("claude", reply="# Audit 2026-12-03\nnothing")
+
+    def test_a_long_note_does_not_carry_a_stub_report_past_the_floor(self):
+        # Review of #1019: the floor measures the report from its heading on, never the note.
+        with self.assertRaisesRegex(RuntimeError, r"too short \(12 characters\)"):
+            self.audit("claude", reply="n" * 600 + "\n\n# Audit\nword")
+        self.assertFalse((self.day / "audit.md").exists())
+
+    def test_a_failed_turn_says_why(self):
+        def run(prompt, **kw):
+            return {"text": "", "ok": False, "error": "timeout"}
+        with self.assertRaisesRegex(RuntimeError, "no report: timeout"):
+            cycle.stage_audit(self.day, "2026-12-03", {"claude": run, "runner": "claude"})
+
     def test_the_core_audit_has_no_tools_and_its_facts_in_the_message(self):
         seen = self.audit("core")
         self.assertIsNone(seen["tools"])
