@@ -38,8 +38,12 @@ def check_offer(page_path, readme_path):
         page = Path(page_path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
         return False, [f"cannot read offer page {page_path}: {e}"]
+    headings = {line.strip() for line in page.splitlines()}
     for section in REQUIRED_SECTIONS:
-        if section not in page:
+        # A required heading must be a heading: as a substring, "## Price"
+        # also matches "### Price" and "## Prices and fees".
+        present = section in headings if section.startswith("## ") else section in page
+        if not present:
             missing.append(f"offer page is missing {section!r}")
     try:
         readme = Path(readme_path).read_text(encoding="utf-8")
