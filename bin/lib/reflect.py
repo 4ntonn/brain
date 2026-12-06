@@ -607,10 +607,13 @@ def _json(text: str, salvage: bool = False) -> Json:
     while at >= 0:
         try:
             got, _ = _DECODER.raw_decode(raw, at)
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, RecursionError) as exc:
             got = None
             if broke is None:
-                broke = f"{exc.msg} at character {exc.pos} of {len(raw)}, after {raw[max(0, exc.pos - 60):exc.pos]!r}"
+                if isinstance(exc, RecursionError):
+                    broke = "nested too deeply"
+                else:
+                    broke = f"{exc.msg} at character {exc.pos} of {len(raw)}, after {raw[max(0, exc.pos - 60):exc.pos]!r}"
         if isinstance(got, dict) and ("ops" in got or "memory" in got):
             return got
         at = raw.find("{", at + 1)
@@ -635,7 +638,7 @@ def _salvage(raw: str) -> Json | None:
             at += 1
         try:
             op, end = _DECODER.raw_decode(raw, at)
-        except ValueError:
+        except (ValueError, RecursionError):
             break
         if not isinstance(op, dict):
             break
@@ -649,7 +652,7 @@ def _salvage(raw: str) -> Json | None:
         try:
             diary, _ = _DECODER.raw_decode(raw, key.end())
             break
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
     if not ops and not diary:
         return None
@@ -1195,7 +1198,7 @@ def diary_notes(since: float, until: float) -> str | None:
     for line in lines:
         try:
             row = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         at = row.get("at") if isinstance(row, dict) else None
         if isinstance(at, (int, float)) and since < at <= until and isinstance(row.get("text"), str):
