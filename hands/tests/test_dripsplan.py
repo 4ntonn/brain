@@ -112,7 +112,11 @@ class DripsplanTest(unittest.TestCase):
         for note in ('"bad\\qescape"', '"unterminated', "'unterminated",
                      # '' inside is one escaped apostrophe, so this never
                      # closes: the last two quotes are an escape, not a close.
-                     "'abc''"):
+                     "'abc''",
+                     # The close check runs for every single-quoted scalar,
+                     # not only ''-ending ones: 'a' b' closes early and then
+                     # carries trailing junk, so it is refused too.
+                     "'a' b'"):
             with self.assertRaises(config.ConfigError):
                 config.validate(config.read_text(
                     f"note: {note}\nentries: [a/b]\nweights: [100]\n"))

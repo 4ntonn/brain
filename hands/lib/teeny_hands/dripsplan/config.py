@@ -65,7 +65,7 @@ def _scalar(raw):
     text = raw.strip()
     if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
         if text[0] == "'":
-            if text.endswith("''") and not _single_closed(text):
+            if not _single_closed(text):
                 raise ConfigError(
                     [f"unterminated single-quoted scalar: {text!r}"])
             return text[1:-1].replace("''", "'")
