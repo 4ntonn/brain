@@ -101,6 +101,17 @@ How each stage works:
   short system prompt of its own (`TOOLLESS_SYSTEM`), and
   `brain/cycle/synthesize.md` says the turn has no tools and names paths
   from its message. The same plan then took 170 seconds, with no such calls.
+- **The plan learns what the code already does from the audit.** The plan
+  reads no code, so on 2026-12-08 it asked for a wake cap in the core beside
+  `MIND_WAKES_PER_DAY`, a babysitter skip beside its fingerprint, and tools
+  that write `notes/`, which a tool can't. Now the Claude audit lists
+  `home/tools`, searches the code for what already covers each gap and
+  checks which open cycle issues already landed, under `## Already in code`
+  (a "nothing found" names the search it ran). The plan builds on what that
+  section names instead of beside it, is told where a tool may read and
+  write (`home/README.md`), and files at least two items my own mind can
+  build. Each failure mode's checkbox names only its case: what it does then
+  is in "When things go wrong" just above.
 - **Open issues.** Every issue is written for a stranger. It is labelled
   `evolve:cycle`, `cycle:<date>` and `help wanted` (`good first issue` when
   small). A person claims one by assigning themselves or saying so in a

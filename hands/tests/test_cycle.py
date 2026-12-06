@@ -127,8 +127,25 @@ class SpecTest(unittest.TestCase):
             self.assertIn("How it is called\n`bin/x-replies` queues each quote mention", text)
             self.assertIn("- When the mentions call fails: it queues nothing and says why.", text)
             self.assertIn("What it keeps between runs\n- queued → sent", text)
-            self.assertIn("- [ ] a test shows that when two runs overlap, the second waits for the lock", text)
+            self.assertIn("- [ ] a test for the case when two runs overlap\n", text)
+            self.assertNotIn("the second waits for the lock\n- [ ]", text)
             self.assertIn("- [ ] a test shows a quote mention reaches the reply queue", text)
+
+    def test_a_failure_mode_reads_as_part_of_its_sentence(self):
+        # 2026-12-08 (#1045, #1046): "a test shows that when The ledger is empty, Print {…}",
+        # each one repeating a line of "When things go wrong" word for word.
+        it = item(failure_modes=[{"when": "The ledger is empty.", "then": "Print a zero count and exit 0."},
+                                 {"when": "When Writing the state file fails", "then": "Keep counting in memory"},
+                                 {"when": "TEENY_WAKE_CAP_PER_DAY is zero", "then": "Use 30"},
+                                 {"when": "X answers 429", "then": "Wait for the next run"},
+                                 {"when": "Moltbook is down", "then": "Skip it"}])
+        text = cycle_file.render(it, "2026-12-08", False)
+        self.assertIn("- When the ledger is empty: Print a zero count and exit 0.", text)
+        self.assertIn("- When writing the state file fails: Keep counting in memory.", text)
+        for case in ("the ledger is empty", "writing the state file fails", "TEENY_WAKE_CAP_PER_DAY is zero",
+                     "X answers 429", "Moltbook is down"):
+            self.assertIn(f"- [ ] a test for the case when {case}\n", text)
+        self.assertNotIn("Print a zero count and exit 0\n", text.split("## Done when")[1])
 
     def test_the_new_fields_pass_the_privacy_check_too(self):
         db = Path(tempfile.mkdtemp()) / "hands.db"
@@ -828,6 +845,32 @@ class PromptsTest(unittest.TestCase):
         core = cycle.prompt_file("audit", "core", date="d", facts="f", root="r", repo="o/r", cycles="c",
                                  directive="", facts_inline="")
         self.assertNotIn("one of those commands on its own", core)
+
+    def test_the_claude_audit_looks_for_what_already_does_it(self):
+        # 2026-12-08: #1045 asked for a new wake cap in the core beside MIND_WAKES_PER_DAY, and
+        # #1025 for a babysitter skip beside sitter.fingerprint; the plan cannot read code.
+        text = cycle.prompt_file("audit", "claude", date="d", facts="f", root="r", repo="o/r", cycles="c",
+                                 directive="", facts_inline="")
+        self.assertIn("## Already in code", text)
+        self.assertIn("bin/lib/broker.py", text)
+        self.assertIn("ls home/tools", text)
+        self.assertIn("a search you didn't run is not one", text)
+        core = cycle.prompt_file("audit", "core", date="d", facts="f", root="r", repo="o/r", cycles="c",
+                                 directive="", facts_inline="")
+        self.assertNotIn("## Already in code", core)
+        plan = (REPO / "brain" / "cycle" / "synthesize.md").read_text()
+        self.assertIn("`Already in code`", plan)
+        self.assertIn("MIND_", (REPO / "bin" / "lib" / "broker.py").read_text())
+
+    def test_the_plan_knows_where_a_tool_may_write_and_read(self):
+        # 2026-12-05/06: #984 wrote state/home/reply-target/ and #1023 notes/, which a tool cannot.
+        plan = (REPO / "brain" / "cycle" / "synthesize.md").read_text()
+        for words in ("state/box/tools/<name>/", "state/home/work/", "never `notes/`", "not `state/hands.db`"):
+            self.assertIn(words, plan)
+        # The plan's words are a copy of the tool contract: when that moves, this must too.
+        contract = (REPO / "home" / "README.md").read_text()
+        for words in ("`state/box/tools/<name>/`", "`state/home/work/`", "no code and no notes", "Not `secrets/`"):
+            self.assertIn(words, contract)
 
     def test_the_plan_is_told_it_has_no_tools(self):
         text = (REPO / "brain" / "cycle" / "synthesize.md").read_text()
