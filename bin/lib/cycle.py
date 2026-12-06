@@ -450,9 +450,30 @@ def stage_audit(day: Path, date: str, ctx: Json) -> None:
         answer = ctx["claude"](prompt, model=AUDIT_MODEL, cwd=ROOT, tools=AUDIT_TOOLS, max_turns=80, timeout=3600,
                                cost_log=day / "cost.jsonl", stage="audit", budget_usd=15)
     text = unfence(answer["text"]).strip()
-    if not text.startswith("#") or len(text) < 500:
-        raise RuntimeError(f"the audit answered no report ({answer.get('error') or 'too short'})")
-    (day / "audit.md").write_text(text + "\n")
+    report = audit_report(text)
+    if report is None:
+        raise RuntimeError("the audit answered no report: "
+                           + (answer.get("error") or f"no heading in its {len(text)}-character answer"))
+    if len(report) < 500:
+        raise RuntimeError(f"the audit's report is too short ({len(report)} characters)")
+    (day / "audit.md").write_text(report + "\n")
+
+
+def audit_report(text: str) -> str | None:
+    """The audit's report: its answer from the first heading on, or None
+    when it has none. A note written before the heading (on 2026-12-07, what
+    the audit could not check) is kept, quoted, under the heading: twice that
+    day a whole report was thrown away because one sentence came before it."""
+    heading = re.search(r"^#{1,6} \S.*$", text, re.MULTILINE)
+    if heading is None:
+        return None
+    before = text[:heading.start()].strip()
+    report = text[heading.start():]
+    if not before:
+        return report
+    title, _, rest = report.partition("\n")
+    note = "\n".join(f"> {line}".rstrip() for line in before.splitlines())
+    return f"{title}\n\n{note}\n\n{rest.lstrip(chr(10))}"
 
 
 def stage_synthesize(day: Path, date: str, ctx: Json) -> None:
