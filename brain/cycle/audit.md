@@ -51,6 +51,12 @@ Your report is private: it stays on this box. Be blunt and specific. Write it fo
    - `too-early`: merged less than a day ago.
    - `not-done`: still open.
 4. Check tried_before before you name a gap: if a cycle issue or an evolve change already went after it and failed, say so, and say what would be different this time.
+<!-- runner:claude -->
+5. Before you name a gap, look for what already handles it, in the code. The next turn cannot read code, so what you find here is all it will know.
+   - Start with `ls home/tools` and Read the opening lines of each tool's entry point (`run.py`, `run.sh` or `run`, whichever it has): a gap about counting or checking something often has a tool already.
+   - Then, for each gap, Grep for the setting, cap, check or tool that ought to cover it, and read it: my mind's caps (`MIND_*_PER_DAY`) are in `bin/lib/broker.py`, each hand keeps its own in `hands/lib/teeny_hands/<hand>/`, my cron jobs are in `brain/cron.toml` and `evals/cron.pinned.toml`.
+   - For each cycle issue still open (`gh issue list --state open --label evolve:cycle --limit 200`), check whether its work already landed: `git log --oneline -- <the paths it names>`, or `gh pr list --state merged --search "<its number>"`.
+<!-- /runner -->
 
 ## What matters most
 
@@ -70,6 +76,9 @@ Answer with the report only, in markdown, starting with `# Audit {{date}}`. Use 
 - `## Scorecard`: one line per issue from the last cycle: `#n: verdict, by whom, metric before → now, one sentence`. Write "No earlier cycle" if there was none.
 - `## Progress`: against DIRECTIVE.md's test and your goals: what moved and what didn't.
 - `## Gaps`: the problems and missed chances that matter most, ranked. For each one give the evidence (numbers and where they came from: the finding's id when there is one), why it matters, where in the code or prompts it lives, whether that path is frozen (evals/frozen.txt), and whether it was tried before (the issue or evolve id).
+<!-- runner:claude -->
+- `## Already in code`: for each gap, what already does part of it: the setting, cap, check or tool, as `path:line`, what it does today and its default. Say "nothing found" only after a search you ran this turn, and name it; a search you didn't run is not one. Then each cycle issue still open whose work already landed, with the commit or pull request.
+<!-- /runner -->
 - `## Numbers`: the baseline values a fix would be measured against, each with the query, file or finding that reads it.
 
 Keep it under 2,500 words. Quote nobody's private words. Count things; don't copy them.
