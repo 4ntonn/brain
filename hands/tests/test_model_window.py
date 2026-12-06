@@ -137,5 +137,38 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(out["unknown"], ["claude-opus-5.5"])
 
 
+class CallTest(unittest.TestCase):
+    def test_an_oh_answer_nested_too_deeply_is_a_window_error_not_a_crash(self):
+        from unittest import mock
+        import subprocess
+
+        # json recurses per level: an answer nested past the limit is a
+        # RecursionError, not a ValueError, and it is still not JSON.
+        nested = "[" * 20000 + "]" * 20000
+        done = subprocess.CompletedProcess(args=["bin", "oh"], returncode=0, stdout=nested, stderr="")
+        call = model_window.oh_call({"TEENY_OH": "bin/oh"})
+        with mock.patch.object(model_window.subprocess, "run", return_value=done):
+            with self.assertRaises(model_window.WindowError) as caught:
+                call("get_config", {})
+        self.assertIn("not JSON", str(caught.exception))
+
+    def test_an_endpoint_listing_nested_too_deeply_is_a_window_error_not_a_crash(self):
+        from unittest import mock
+
+        # json recurses per level: a listing nested past the limit is a
+        # RecursionError, not a ValueError, and it is still unreadable.
+        nested = ("[" * 20000 + "]" * 20000).encode()
+        response = mock.Mock()
+        response.read.return_value = nested
+        opener = mock.Mock()
+        opener.__enter__ = mock.Mock(return_value=response)
+        opener.__exit__ = mock.Mock(return_value=False)
+        fetch = model_window.endpoint_listing({"LADDER_URL": "http://127.0.0.1:9", "TEENY_SECRETS": "/nonexistent"})
+        with mock.patch.object(model_window.urllib.request, "urlopen", return_value=opener):
+            with self.assertRaises(model_window.WindowError) as caught:
+                fetch()
+        self.assertIn("RecursionError", str(caught.exception))
+
+
 if __name__ == "__main__":
     unittest.main()
