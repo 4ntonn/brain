@@ -211,7 +211,7 @@ class DrawOrderTest(unittest.TestCase):
                     with self.assertRaises(hand.HandError):
                         draw._http("getSlot", [draw.FINALIZED])
 
-def test_no_seed_before_a_block_past_the_deadline_is_final(self):
+    def test_no_seed_before_a_block_past_the_deadline_is_final(self):
         fake = FakeSolana(tip=12000)
         original = draw.rpc
         draw.rpc = fake
