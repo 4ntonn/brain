@@ -376,7 +376,7 @@ def validate(check: Any) -> tuple[str, Json]:
     if extra:
         raise BadParams(f"unknown field(s) in check: {', '.join(sorted(extra))}")
     kind = check.get("kind")
-    if kind not in KINDS:
+    if not isinstance(kind, str) or kind not in KINDS:
         raise BadParams(f"unknown check kind {kind!r}; the kinds are {', '.join(KINDS)}")
     params = check.get("params", {})
     if not isinstance(params, Mapping):
