@@ -50,7 +50,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.run_it('{"text": "hi"}').returncode, 2)
         self.assertEqual(self.run_it("not json").returncode, 2)
 
-def test_refuses_a_body_nested_too_deeply(self):
+    def test_refuses_a_body_nested_too_deeply(self):
     # json recurses per level: a body nested past the interpreter's
     # limit is a RecursionError, not a JSONDecodeError.
     self.assertEqual(self.run_it("[" * 20000 + "]" * 20000).returncode, 2)
