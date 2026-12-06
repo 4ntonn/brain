@@ -9,6 +9,8 @@ Once a day, from the host:
                             one that hurt its own goal is undone (cycle_check.py)
   audit       audit.md      one turn reviews everything that happened
   synthesize  plan.json     one short turn names the 4-5 things most worth improving
+  exists      exists.json   one read-only turn per item: does my code already do it?
+                            (cycle_exists.py; CYCLE_EXISTS=on acts on the answer)
   file        filed.json    each becomes an open issue anyone may pick up (cycle_file.py)
   implement   implemented.json
                             earlier cycles' issues whose claim window passed with
@@ -66,6 +68,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import cycle_check  # noqa: E402
+import cycle_exists  # noqa: E402
 import cycle_file  # noqa: E402
 import cycle_gather  # noqa: E402
 
@@ -119,9 +122,9 @@ CLAIM_HOURS = {"good first issue": 72, "default": 24}
 CLAIM_SLACK_HOURS = 6
 CLAIM_DAYS = 7  # a claim with no pull request lapses after this
 
-STAGES = ("gather", "grade", "audit", "synthesize", "file", "implement")
+STAGES = ("gather", "grade", "audit", "synthesize", "exists", "file", "implement")
 OUTPUT = {"gather": "facts/index.json", "grade": "facts/grades.json", "audit": "audit.md",
-          "synthesize": "plan.json", "file": "filed.json", "implement": "implemented.json"}
+          "synthesize": "plan.json", "exists": "exists.json", "file": "filed.json", "implement": "implemented.json"}
 
 # The auditor reads; it never writes, fetches or reads a secret.
 AUDIT_TOOLS = ["Read", "Grep", "Glob", "Bash(sqlite3 -readonly:*)", "Bash(ls:*)", "Bash(wc:*)",
@@ -130,11 +133,13 @@ AUDIT_TOOLS = ["Read", "Grep", "Glob", "Bash(sqlite3 -readonly:*)", "Bash(ls:*)"
 IMPL_TOOLS = ["Read", "Grep", "Glob", "Edit", "Write", "Bash"]
 
 
-def denied() -> list[str]:
+def denied(stage: str = "") -> list[str]:
     """What no stage may touch: the secrets, and (but for the auditor's
-    reads) the live checkout."""
-    return [f"Read(/{SECRETS}/**)", f"Edit(/{SECRETS}/**)", f"Write(/{SECRETS}/**)",
-            f"Grep(/{SECRETS}/**)", "WebFetch", "WebSearch", "NotebookEdit", "Bash(git push --force:*)",
+    reads) the live checkout. The exists check reads code only, so my
+    runtime data is closed to it too."""
+    data = [f"{tool}(/{STATE}/**)" for tool in ("Read", "Grep", "Glob")] if stage.startswith("exists") else []
+    return [*data, f"Read(/{SECRETS}/**)", f"Edit(/{SECRETS}/**)", f"Write(/{SECRETS}/**)",
+            f"Grep(/{SECRETS}/**)", f"Glob(/{SECRETS}/**)", "WebFetch", "WebSearch", "NotebookEdit", "Bash(git push --force:*)",
             "Bash(git push -f:*)", "Bash(git commit --no-verify:*)", "Bash(git commit -n:*)"]
 
 
@@ -172,7 +177,7 @@ def claude_run(prompt: str, *, model: str, cwd: Path, tools: list[str] | None, m
     seconds and left nothing to say where they stopped. Claude Code's stall
     watchdog is on (STREAM_IDLE_MS) unless the environment already sets it."""
     cmd = ["claude", "-p", "--output-format", "stream-json", "--verbose", "--model", model,
-           "--max-turns", str(max_turns), "--no-session-persistence", "--disallowedTools", *denied()]
+           "--max-turns", str(max_turns), "--no-session-persistence", "--disallowedTools", *denied(stage)]
     if tools is None:
         # No tools, and none of Claude Code's coding-agent setup either: its
         # own system prompt, and the checkout's CLAUDE.md (AGENTS.md), tell
@@ -181,7 +186,9 @@ def claude_run(prompt: str, *, model: str, cwd: Path, tools: list[str] | None, m
         # it answered.
         cmd += ["--tools", "", "--system-prompt", TOOLLESS_SYSTEM, "--safe-mode"]
     else:
-        cmd += ["--allowedTools", *tools, "--permission-mode", "dontAsk" if stage == "audit" else "acceptEdits"]
+        # The audit and the exists check only read: anything outside their list is refused, never asked.
+        reads = stage == "audit" or stage.startswith("exists")
+        cmd += ["--allowedTools", *tools, "--permission-mode", "dontAsk" if reads else "acceptEdits"]
     if budget_usd:
         cmd += ["--max-budget-usd", str(budget_usd)]
     env = dict(os.environ)
@@ -479,7 +486,10 @@ def audit_report(text: str) -> tuple[str, int] | None:
     return f"{title}\n\n{note}\n\n{rest.lstrip(chr(10))}", len(report)
 
 
-def stage_synthesize(day: Path, date: str, ctx: Json) -> None:
+def synth_prompt(day: Path, date: str, ctx: Json, extra: str = "") -> str:
+    """The plan's prompt (brain/cycle/synthesize.md), with EXTRA after it:
+    the revise turn reads everything the first plan did, then its plan and
+    what the check found (stage_exists)."""
     runner = ctx.get("runner") or runner_name()
     open_issues = ctx["gh"](["issue", "list", "--repo", REPO, "--state", "open", "--label", "evolve:cycle",
                              "--limit", "100", "--json", "number,title,labels"])
@@ -495,8 +505,13 @@ def stage_synthesize(day: Path, date: str, ctx: Json) -> None:
     }
     if runner == "core":
         fixed = len(prompt_file("synthesize", runner, date=date, **{k: "" for k in values}).encode("utf-8"))
+        fixed += len(extra.encode("utf-8"))
         values = fit_inputs(values, fixed, CORE_PROMPT_BYTES - 512, keep=("audit",))
-    prompt = prompt_file("synthesize", runner, date=date, **values)
+    return prompt_file("synthesize", runner, date=date, **values) + extra
+
+
+def stage_synthesize(day: Path, date: str, ctx: Json) -> None:
+    prompt = synth_prompt(day, date, ctx)
     answer = ctx["claude"](prompt, model=SYNTH_MODEL, cwd=day, tools=None, max_turns=2, timeout=900,
                            cost_log=day / "cost.jsonl", stage="synthesize", budget_usd=10)
     plan = last_json(answer["text"])
@@ -506,13 +521,85 @@ def stage_synthesize(day: Path, date: str, ctx: Json) -> None:
     write_json(day / "plan.json", plan)
 
 
+def stage_exists(day: Path, date: str, ctx: Json) -> None:
+    """Each planned item, one read-only turn: does my code already do it
+    (cycle_exists.py)? When something is, the plan hears what was found and
+    writes itself again (plan.revised.json), and each item it replaced is
+    checked. It never stops the cycle: a turn that fails leaves
+    its item to file as before, a revise that fails leaves the first plan,
+    and so does the whole stage failing."""
+    how = cycle_exists.mode()
+    if how == "off":
+        write_json(day / "exists.json", {"mode": how})
+        return
+    partial = read_json(day / "filed.partial.json") or {}
+    if (day / "filed.json").exists() or any(r.get("number") for r in partial.get("issues") or []):
+        # Issues are already public: filing finishes the plan it began with. An exists.json
+        # from before is what chose that plan, so it stays as it is.
+        if not (day / "exists.json").exists():
+            write_json(day / "exists.json", {"mode": how, "skipped": "this cycle filed before the check ran"})
+        return
+    plan = read_json(day / "plan.json")
+    tried = read_json(day / "facts" / "tried_before.json", {})
+    try:
+        got = cycle_exists.check_plan(plan, root=ROOT, prompts=PROMPTS, tried=tried, claude=ctx["claude"], day=day)
+    except Exception as exc:  # noqa: BLE001 - the file stage goes ahead without it
+        got = {"error": f"{type(exc).__name__}: {str(exc)[:300]}", "items": []}
+    say(f"exists ({how}): {got.get('counts') or got.get('error')}")
+    if cycle_exists.worth_revising(got):
+        got["revision"] = revise(day, date, ctx, plan, got, tried)
+        say(f"exists: revised {got['revision'].get('did') or got['revision'].get('error')}")
+    write_json(day / "exists.json", {"mode": how, **got})
+
+
+def revise(day: Path, date: str, ctx: Json, plan: Any, checked: Json, tried: Any) -> Json:
+    """The plan's second turn: its first plan and what the check found, back
+    to the same model with the same prompt. Writes plan.revised.json, and
+    checks each item it replaced (cycle_exists.to_recheck)."""
+    try:
+        extra = prompt_file("revise", plan=json.dumps(plan, indent=1),
+                            findings=json.dumps(cycle_exists.findings(checked), indent=1))
+        answer = ctx["claude"](synth_prompt(day, date, ctx, "\n\n" + extra), model=SYNTH_MODEL, cwd=day,
+                               tools=None, max_turns=2, timeout=900, cost_log=day / "cost.jsonl", stage="revise",
+                               budget_usd=10)
+        revised = cycle_exists.revised_plan(last_json(answer["text"]), plan)
+        if revised is None:
+            (day / "revise.reply.md").write_text(answer["text"])
+            return {"ok": False, "error": "the revise turn answered no whole plan (its reply is in revise.reply.md)"}
+        write_json(day / "plan.revised.json", revised)
+        again = cycle_exists.to_recheck(plan, revised, checked)
+        rechecked = cycle_exists.check_plan(None, items=again, root=ROOT, prompts=PROMPTS, tried=tried,
+                                            claude=ctx["claude"], day=day, stage="exists-again") if again else {}
+        return {"ok": True, "did": [r.get("did") for r in revised.get("revision") or [] if isinstance(r, dict)],
+                "rechecked": rechecked.get("counts") or {},
+                "final": cycle_exists.final(checked, revised, rechecked, plan)}
+    except Exception as exc:  # noqa: BLE001 - the first plan stands
+        return {"ok": False, "error": f"{type(exc).__name__}: {str(exc)[:300]}"}
+
+
+def plan_to_file(day: Path) -> tuple[Any, list[Json]]:
+    """The plan the file stage files, and the items it leaves out: with
+    CYCLE_EXISTS=on as it was when the check ran, the revised plan (else the
+    first) with what is already in code taken out or named; otherwise the
+    first plan as it is. The hand-over reads the same, so the brief matches
+    the issue."""
+    plan, checked = read_json(day / "plan.json"), read_json(day / "exists.json") or {}
+    if checked.get("mode") != "on":
+        return plan, []
+    return cycle_exists.to_file(plan, checked, read_json(day / "plan.revised.json"))
+
+
 def stage_file(day: Path, date: str, ctx: Json) -> None:
     prev = read_json(day / "facts" / "last_cycle.json", {}) or {}
     partial_path = day / "filed.partial.json"
-    plan, partial = read_json(day / "plan.json"), read_json(partial_path)
+    partial = read_json(partial_path)
+    plan, already = plan_to_file(day)
     filed = cycle_file.file_plan(plan, date, REPO, ROOT, STATE / "hands.db",
                                  prev if prev.get("cycle") else None, gh=ctx["gh"], dry_run=ctx["dry_run"],
                                  partial=partial, save=lambda part: write_json(partial_path, part))
+    filed["already"] = already
+    if already:
+        say(f"file: not filed, already in code or a failed repeat: {[a['why'] for a in already]}")
     # My mind hears of each issue only after its claim window (stage_implement, hand_over_due).
     if ctx["dry_run"]:
         write_json(day / "filed.dry.json", filed)
@@ -682,7 +769,8 @@ def hand_over_due(date: str, ctx: Json) -> Json:
             "a pull request is open" if linked_prs(gh, n) else None)
         filed_in = _cycle_of({l.get("name") for l in labels})
         if not why:
-            plan = read_json(CYCLES / filed_in / "plan.json") if filed_in else None
+            # The brief is the item as it was filed: revised, and naming what to build on, when the check was on.
+            plan = plan_to_file(CYCLES / filed_in)[0] if filed_in else None
             record = next((r for r in (read_json(CYCLES / filed_in / "filed.json", {}) or {}).get("issues", [])
                            if r.get("number") == n), None) if filed_in else None
             why = None if plan and record else "its cycle's plan.json or filed.json is gone"
@@ -733,7 +821,7 @@ def _safe_implement(issue: Json, day: Path, ctx: Json) -> Json:
 
 
 STAGE_FNS = {"gather": stage_gather, "grade": stage_grade, "audit": stage_audit, "synthesize": stage_synthesize,
-             "file": stage_file, "implement": stage_implement}
+             "exists": stage_exists, "file": stage_file, "implement": stage_implement}
 
 
 # --- the run --------------------------------------------------------------------
