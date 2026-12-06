@@ -171,7 +171,9 @@ def oh_call(environ: dict[str, str]) -> Call:
             raise WindowError(f"{method}: {done.stderr.strip()[-200:] or f'exit {done.returncode}'}")
         try:
             return json.loads(done.stdout or "null")
-        except ValueError as exc:
+        except (ValueError, RecursionError) as exc:
+            # json recurses per level: an answer nested too deeply is a
+            # RecursionError, not a ValueError, and it is still not JSON.
             raise WindowError(f"{method}: not JSON") from exc
 
     return call
@@ -192,7 +194,9 @@ def endpoint_listing(environ: dict[str, str]) -> Callable[[], Any]:
         try:
             with urllib.request.urlopen(request, timeout=LISTING_TIMEOUT) as response:
                 return json.loads(response.read() or b"{}")
-        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, RecursionError) as exc:
+            # json recurses per level: a listing nested too deeply is a
+            # RecursionError, not a ValueError, and it is still unreadable.
             raise WindowError(f"the endpoint's listing could not be read ({type(exc).__name__})") from exc
 
     return fetch
