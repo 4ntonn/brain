@@ -145,7 +145,7 @@ class SpecTest(unittest.TestCase):
         for case in ("the ledger is empty", "writing the state file fails", "TEENY_WAKE_CAP_PER_DAY is zero",
                      "X answers 429", "Moltbook is down"):
             self.assertIn(f"- [ ] a test for the case when {case}\n", text)
-        self.assertNotIn("Print a zero count and exit 0\n", text.split("## Done when")[1])
+        self.assertNotIn("Print a zero count", text.split("## Done when")[1])
 
     def test_the_new_fields_pass_the_privacy_check_too(self):
         db = Path(tempfile.mkdtemp()) / "hands.db"
@@ -854,6 +854,8 @@ class PromptsTest(unittest.TestCase):
         self.assertIn("## Already in code", text)
         self.assertIn("bin/lib/broker.py", text)
         self.assertIn("ls home/tools", text)
+        self.assertIn("`run.py`, `run.sh` or `run`", text)
+        self.assertIn("--limit 200", text)
         self.assertIn("a search you didn't run is not one", text)
         core = cycle.prompt_file("audit", "core", date="d", facts="f", root="r", repo="o/r", cycles="c",
                                  directive="", facts_inline="")
@@ -867,10 +869,16 @@ class PromptsTest(unittest.TestCase):
         plan = (REPO / "brain" / "cycle" / "synthesize.md").read_text()
         for words in ("state/box/tools/<name>/", "state/home/work/", "never `notes/`", "not `state/hands.db`"):
             self.assertIn(words, plan)
-        # The plan's words are a copy of the tool contract: when that moves, this must too.
+        # The plan's words are a copy of the tool contract's two rows. Any change to either row,
+        # what a tool may write or what it may read, fails here until the plan says the same.
         contract = (REPO / "home" / "README.md").read_text()
-        for words in ("`state/box/tools/<name>/`", "`state/home/work/`", "no code and no notes", "Not `secrets/`"):
-            self.assertIn(words, contract)
+        self.assertIn(
+            "| Working folder | `state/box/tools/<name>/`, also `HOME`; `TMPDIR` is its `tmp/`. It stays "
+            "between runs. The tool can also write `state/home/work/`, a folder it shares with the mind; "
+            "nothing else, no code and no notes |", contract)
+        self.assertIn(
+            "| Can read | the system, the checkout's code (all of it but `secrets/`, `.git` and `state/`) and "
+            "the mind's home, `state/home/`. Not `secrets/`, `.git` or the rest of `state/` |", contract)
 
     def test_the_plan_is_told_it_has_no_tools(self):
         text = (REPO / "brain" / "cycle" / "synthesize.md").read_text()

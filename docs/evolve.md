@@ -109,8 +109,8 @@ How each stage works:
   checks which open cycle issues already landed, under `## Already in code`
   (a "nothing found" names the search it ran). The plan builds on what that
   section names instead of beside it, is told where a tool may read and
-  write (`home/README.md`), and files at least two items my own mind can
-  build. Each failure mode's checkbox names only its case: what it does then
+  write (`home/README.md`), and is asked for at least two items my own mind
+  can build (the file stage does not count them again after it refuses one). Each failure mode's checkbox names only its case: what it does then
   is in "When things go wrong" just above.
 - **Open issues.** Every issue is written for a stranger. It is labelled
   `evolve:cycle`, `cycle:<date>` and `help wanted` (`good first issue` when

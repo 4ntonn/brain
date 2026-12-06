@@ -53,9 +53,9 @@ Your report is private: it stays on this box. Be blunt and specific. Write it fo
 4. Check tried_before before you name a gap: if a cycle issue or an evolve change already went after it and failed, say so, and say what would be different this time.
 <!-- runner:claude -->
 5. Before you name a gap, look for what already handles it, in the code. The next turn cannot read code, so what you find here is all it will know.
-   - Start with `ls home/tools` and Read the opening lines of each tool's `run.py`: a gap about counting or checking something often has a tool already.
+   - Start with `ls home/tools` and Read the opening lines of each tool's entry point (`run.py`, `run.sh` or `run`, whichever it has): a gap about counting or checking something often has a tool already.
    - Then, for each gap, Grep for the setting, cap, check or tool that ought to cover it, and read it: my mind's caps (`MIND_*_PER_DAY`) are in `bin/lib/broker.py`, each hand keeps its own in `hands/lib/teeny_hands/<hand>/`, my cron jobs are in `brain/cron.toml` and `evals/cron.pinned.toml`.
-   - For each cycle issue still open (`gh issue list --state open --label evolve:cycle`), check whether its work already landed: `git log --oneline -- <the paths it names>`, or `gh pr list --state merged --search "<its number>"`.
+   - For each cycle issue still open (`gh issue list --state open --label evolve:cycle --limit 200`), check whether its work already landed: `git log --oneline -- <the paths it names>`, or `gh pr list --state merged --search "<its number>"`.
 <!-- /runner -->
 
 ## What matters most
