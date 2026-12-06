@@ -99,6 +99,13 @@ class CountTest(Base):
         self.assertEqual(out["zero_days"], 2)
         self.assertEqual(out["total"], 3)
 
+    def test_until_at_the_edge_of_the_calendar_is_a_usage_error(self):
+        for bad in ("0001-01-01", "9999-12-31"):
+            with self.subTest(until=bad):
+                code, out, err = self.run_tool("days=30", f"until={bad}")
+                self.assertEqual(code, 2)
+                self.assertIn("until", err)
+
     def test_until_yesterday_word(self):
         self.fixture()
         code, out, _ = self.run_tool("days=1", "until=yesterday", now=dt.datetime(2026, 12, 4, 9, 30,
