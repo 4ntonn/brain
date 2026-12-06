@@ -128,7 +128,8 @@ class VoiceDataGateTest(unittest.TestCase):
 
     def holdout(self, own: int, *args: str):
         labels = {f"h{n}": "own" if n < own else "other" for n in range(100)}
-        (self.home / "holdout.jsonl").write_text("".join(json.dumps(record(n) | {"id": f"h{n}"}) + "\n" for n in range(100)))
+        (self.home / "holdout.jsonl").write_text("".join(
+            json.dumps(record(n, f"held out line {n}") | {"id": f"h{n}"}) + "\n" for n in range(100)))
         (self.home / "holdout-labels.json").write_text(json.dumps(labels))
         return self.run_tool("--holdout-data", "holdout.jsonl", "--holdout-manifest", "holdout-labels.json", *args)
 
@@ -143,6 +144,18 @@ class VoiceDataGateTest(unittest.TestCase):
         self.assertTrue(out["holdout"]["digest"].startswith("sha256:"))
         code, out = self.holdout(85)
         self.assertEqual((code, out["pass"], out["holdout"]["pass"]), (0, True, True))
+
+    def test_a_holdout_that_repeats_the_training_data_fails(self):
+        labels = {f"r{n}": "own" for n in range(100)}
+        self.gate([record(n) for n in range(100)], labels)
+        # Same messages again, under fresh ids and an extra field: still training data.
+        (self.home / "holdout.jsonl").write_text("".join(
+            json.dumps(record(n) | {"id": f"h{n}", "source": "holdout"}) + "\n" for n in range(100)))
+        (self.home / "holdout-labels.json").write_text(json.dumps({f"h{n}": "own" for n in range(100)}))
+        code, out = self.run_tool("--holdout-data", "holdout.jsonl", "--holdout-manifest", "holdout-labels.json")
+        self.assertEqual((code, out["pass"], out["holdout"]["pass"]), (1, False, False))
+        self.assertEqual(out["holdout"]["overlap"], 100)
+        self.assertEqual(out["holdout"]["reasons"], ["holdout overlaps the training data"])
 
     def test_a_holdout_needs_both_its_data_and_manifest(self):
         self.mix(85)

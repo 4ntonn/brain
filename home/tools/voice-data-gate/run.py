@@ -63,13 +63,13 @@ def squeeze(value):
     return value
 
 
-def check(data, manifest, min_own):
+def check(data, manifest, min_own, train=None):
     labels = parse(manifest, "the manifest")
     if not isinstance(labels, dict):
         raise Unreadable("the manifest is not an object of id to label")
     counts = dict.fromkeys(LABELS, 0)
-    missing = unknown = total = 0
-    ids, texts = set(), set()
+    missing = unknown = total = overlap = 0
+    ids, texts, contents = set(), set(), set()
     # Lines are split as hands/tinker splits them.
     for number, line in enumerate(data.splitlines(), 1):
         if not line.strip():
@@ -91,9 +91,14 @@ def check(data, manifest, min_own):
         else:
             unknown += 1
         try:
-            texts.add(json.dumps(squeeze(record), sort_keys=True))
+            text = json.dumps(squeeze(record), sort_keys=True)
+            content = json.dumps(squeeze(record.get("messages", record)), sort_keys=True)
         except RecursionError:
             raise Unreadable(f"line {number} is nested too deeply") from None
+        texts.add(text)
+        contents.add(content)
+        if train is not None and ((isinstance(key, str) and key in train[0]) or content in train[1]):
+            overlap += 1
     if not total:
         raise Unreadable("the dataset has no records")
     duplicates = total - len(texts)
@@ -106,9 +111,12 @@ def check(data, manifest, min_own):
         reasons.append("records with an unknown label")
     if duplicates * 100 > MAX_DUPLICATE_PERCENT * total:
         reasons.append("too many exact duplicates")
+    if overlap:
+        reasons.append("holdout overlaps the training data")
     return {"pass": not reasons, "reasons": reasons, "total": total, "counts": counts,
             "shares": {k: round(n / total, 4) for k, n in counts.items()},
-            "no_label": missing, "unknown_label": unknown, "duplicates": duplicates}
+            "no_label": missing, "unknown_label": unknown, "duplicates": duplicates,
+            "overlap": overlap, "_seen": (ids, contents)}
 
 
 def share(text):
@@ -136,10 +144,13 @@ def main():
     try:
         data = read(args.data, "dataset")
         report["digest"] = "sha256:" + hashlib.sha256(data).hexdigest()
-        report.update(check(data, read(args.manifest, "manifest"), args.min_own))
+        train = check(data, read(args.manifest, "manifest"), args.min_own)
+        seen = train.pop("_seen")
+        report.update(train)
         if args.holdout_data is not None:
             holdout_data = read(args.holdout_data, "holdout dataset")
-            holdout = check(holdout_data, read(args.holdout_manifest, "holdout manifest"), args.min_own)
+            holdout = check(holdout_data, read(args.holdout_manifest, "holdout manifest"), args.min_own, seen)
+            holdout.pop("_seen")
             holdout["digest"] = "sha256:" + hashlib.sha256(holdout_data).hexdigest()
             holdout["data"] = args.holdout_data
             report["holdout"] = holdout
