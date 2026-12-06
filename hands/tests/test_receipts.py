@@ -1325,6 +1325,33 @@ class MemorySnapshotsTest(ReceiptsCase):
         code, out = self.run_receipts()
         self.assertEqual(out["memory"]["published"], [])  # never twice
 
+    def test_a_line_nested_too_deeply_refuses_instead_of_crashing(self):
+        # verify() promises Refused on any break, and read_snapshot()
+        # returns None for a head that is not a snapshot: a line nested
+        # deeper than the interpreter can parse raises RecursionError,
+        # not ValueError, so it must be refused the same way a line that
+        # is not JSON is. The same gap as #1028 (diary-days), in the
+        # memory chain's own readers.
+        deep = "[" * 20000 + "]" * 20000
+        broken = self.root / "broken-memory"
+        (broken / "memory").mkdir(parents=True)
+        (broken / "memory" / "chain.jsonl").write_text(deep + "\n", encoding="ascii")
+        with self.assertRaises(hand.Refused):
+            receipts.diary_memory.verify(broken)
+        (broken / "memory" / "chain.jsonl").write_text("", encoding="ascii")
+        (broken / "memory" / "head.json").write_text(deep, encoding="ascii")
+        with self.assertRaises(hand.Refused):
+            receipts.diary_memory.verify(broken)
+        snap = self.root / "state" / "dream" / "snapshots"
+        snap.mkdir(parents=True, exist_ok=True)
+        path = snap / "20260914T083000Z-midday.md"
+        path.write_text(f"---\n{deep}\n---\n# page\n", encoding="utf-8")
+        self.assertIsNone(receipts.diary_memory.read_snapshot(path))
+        withheld = self.root / "state" / "dream" / "withheld.json"
+        withheld.parent.mkdir(parents=True, exist_ok=True)
+        withheld.write_text(deep, encoding="utf-8")
+        self.assertEqual(receipts.diary_memory._withheld(), {})
+
     def test_private_details_are_redacted_before_anything_else(self):
         bare = self.remote()
         page = ("# MEMORY.md\n\n## people\n\n"
