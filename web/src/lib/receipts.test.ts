@@ -46,6 +46,15 @@ describe("parseReceipts", () => {
   it("skips lines that are not receipts", () => {
     expect(parseReceipts('not json\n{"seq":"1","at":"x","kind":"x.post"}\n{"seq":1,"at":"x","kind":"BAD KIND"}\n')).toEqual([])
   })
+
+  it("skips receipts whose seq is not a positive whole number or whose time does not parse", () => {
+    const at = "2026-11-11T13:15:25Z"
+    for (const seq of [0, -5, 1.5, 1e30]) {
+      expect(parseReceipts(JSON.stringify({ seq, at, kind: "x.post", ref: {} }))).toEqual([])
+    }
+    expect(parseReceipts(JSON.stringify({ seq: 1, at: "x", kind: "x.post", ref: {} }))).toEqual([])
+    expect(parseReceipts(JSON.stringify({ seq: 1, at, kind: "x.post", ref: {} }))).toHaveLength(1)
+  })
 })
 
 describe("receiptUrl", () => {
