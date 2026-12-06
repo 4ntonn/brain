@@ -142,6 +142,16 @@ class WanderTest(unittest.TestCase):
         self.look(1)
         self.assertEqual(rhythm.load()["wander_turn"], 2)
 
+    def test_a_mind_state_nested_too_deeply_reads_as_a_fresh_day(self):
+        # json recurses per level: a mind.json nested past the interpreter's
+        # limit is a RecursionError, not a ValueError, so load() used to die
+        # with a traceback instead of starting the day fresh, the way a
+        # missing or broken state already does.
+        (hand.state_dir() / "mind.json").write_text("[" * 20000 + "]" * 20000)
+        state = rhythm.load()
+        self.assertEqual(state["actions_today"], 0)
+        self.assertNotIn("wander_turn", state)
+
     def test_a_source_that_is_down_or_empty_falls_through_to_the_next(self):
         self.look(0)
         self.answers[("hn", "top")] = (1, {"ok": False, "error": "boom"})
