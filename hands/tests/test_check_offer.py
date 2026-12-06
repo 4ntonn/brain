@@ -55,6 +55,18 @@ class CheckOfferTest(unittest.TestCase):
                 self.assertFalse(ok, renamed)
                 self.assertTrue(any("Price" in m for m in missing), missing)
 
+    def test_a_section_inside_a_code_block_is_not_the_required_section(self):
+        # "## Price" inside a fenced code block is an example, not the
+        # required level-2 Price section.
+        for fence in ("```", "~~~"):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(page.read_text(encoding="utf-8").replace(
+                    "REMOVED", f"{fence}\n## Price\n{fence}\n"), encoding="utf-8")
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertFalse(ok, fence)
+                self.assertTrue(any("Price" in m for m in missing), missing)
+
     def test_fails_when_the_order_prefix_is_missing(self):
         with tempfile.TemporaryDirectory() as tmp:
             page, readme = self._copy_page(tmp, "[order]")
