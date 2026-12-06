@@ -190,6 +190,18 @@ class ChangedSinceTest(unittest.TestCase):
         self.assertEqual(result["checks_made"], 1)
         self.assertEqual(result["due_calls"], 1)
 
+    def test_a_log_line_that_is_not_utf8_is_skipped_not_a_failure(self):
+        # A corrupt log is data to ignore: bytes that are not UTF-8 at all
+        # must not hide the stats, the same as a line that is not JSON.
+        self.read(T0)
+        self.due(T1)
+        with Path(self.directory, "log.jsonl").open("ab") as handle:
+            handle.write(b"\xff\xfe not utf-8\n")
+        code, result, error = self.call("stats", "--hours", "48", "--now", T2)
+        self.assertEqual((code, error), (0, ""))
+        self.assertEqual(result["checks_made"], 1)
+        self.assertEqual(result["due_calls"], 1)
+
     def test_duration_parser_uses_real_units_and_rejects_ambiguous_values(self):
         self.assertEqual(changed_since.duration("2h").total_seconds(), 7200)
         self.assertEqual(changed_since.duration("30m").total_seconds(), 1800)
