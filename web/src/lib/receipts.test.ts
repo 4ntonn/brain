@@ -102,6 +102,22 @@ describe("assemble", () => {
     expect(assemble(3, [DAY_TWO, DAY_ONE], 5).head).toBe(5)
   })
 
+  it("does not call a tally with a gap in it all of them, and counts a repeated seq once", () => {
+    const line = (seq: number) =>
+      JSON.stringify({ seq, at: `2026-11-1${seq}T08:00:00Z`, kind: "x.post", ref: {} })
+    // Seq 3's day file is missing from the listing: seq 1 was read, but the
+    // tally is not all of them.
+    const gap = assemble(5, [[line(4), line(5)].join("\n"), [line(1), line(2)].join("\n")], 5)
+    expect(gap.latest.map((r) => r.seq)).toEqual([5, 4, 2, 1])
+    expect(gap.window).toEqual({ from: "2026-11-11T08:00:00Z", count: 4, complete: false })
+    // A seq read twice is one receipt, and the newest is first however the
+    // lines arrived.
+    const repeated = assemble(5, [[line(2), line(5), line(5), line(1)].join("\n")], 5)
+    expect(repeated.latest.map((r) => r.seq)).toEqual([5, 2, 1])
+    expect(repeated.tally).toEqual([{ kind: "x.post", count: 3 }])
+    expect(repeated.window).toEqual({ from: "2026-11-11T08:00:00Z", count: 3, complete: false })
+  })
+
   it("has nothing to count when no file could be read", () => {
     const result = assemble(17, [], 5)
     expect(result.head).toBe(17)
