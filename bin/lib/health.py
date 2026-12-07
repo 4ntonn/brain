@@ -796,7 +796,9 @@ def memory_status(now: float) -> Json | None:
     except (OSError, ValueError, urllib.error.URLError, AttributeError) as exc:
         return {"embeddings": "unreachable", "error": scrub(str(exc))}
     last_ok_ms = embeddings.get("last_success_ms")
-    last_ok = last_ok_ms / 1000 if isinstance(last_ok_ms, (int, float)) and last_ok_ms > 0 else None
+    # A last success that is infinite, not a number or after now is not a
+    # time: it is ignored instead of crashing the check in int() or _iso().
+    last_ok = last_ok_ms / 1000 if isinstance(last_ok_ms, (int, float)) and 0 < last_ok_ms <= now * 1000 else None
     out: Json = {"fail_count": embeddings.get("fail_count"),
                  "last_embed_ok": _iso(int(last_ok * 1000)) if last_ok else None}
     if embeddings.get("ok") is True:
