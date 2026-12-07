@@ -306,15 +306,16 @@ def wants_dir() -> Path:
 def _read_jsonl(path: Path) -> list[Json]:
     out: list[Json] = []
     try:
-        # errors="replace": a torn write can leave a byte that is not valid
-        # UTF-8 in the file; decoding it inside the loop used to raise
-        # UnicodeDecodeError and crash the read instead of skipping the
-        # line. A replaced byte makes the line fail json.loads, so the
-        # inner try skips it like any other broken line.
-        with open(path, encoding="utf-8", errors="replace") as fh:
+        # Decode each line inside the handler: a torn write can leave a byte
+        # that is not valid UTF-8 in the file, and decoding it here raises
+        # UnicodeDecodeError (a ValueError), so the line is skipped like any
+        # other broken line. Decoding the whole file with errors="replace"
+        # used to turn a bad byte inside a JSON string into U+FFFD and keep
+        # the record with a damaged id.
+        with open(path, "rb") as fh:
             for line in fh:
                 try:
-                    value = json.loads(line)
+                    value = json.loads(line.decode("utf-8"))
                 except (ValueError, RecursionError):
                     continue
                 if isinstance(value, dict):
