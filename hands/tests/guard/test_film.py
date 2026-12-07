@@ -94,6 +94,19 @@ class ScreenTest(support.Scratch):
                            "brings in '$TINY'")
         self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $SOL banner hangs behind it."), STORY),
                            "brings in '$SOL'")
+        # Nalaa on #1120: the ticker arm only refused 2 to 10 plain letters,
+        # so a one-letter ticker, one carrying a digit or underscore, or one
+        # longer than ten letters still reached the screen.
+        self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $TINY2 banner hangs behind it."), STORY),
+                           "brings in '$TINY2'")
+        self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $T banner hangs behind it."), STORY),
+                           "brings in '$T'")
+        self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $ABCDEFGHIJKL banner hangs behind it."), STORY),
+                           "brings in '$ABCDEFGHIJKL'")
+        self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $TINY_TOO banner hangs behind it."), STORY),
+                           "brings in '$TINY_TOO'")
+        self.assertEqual(film.screen(with_beat(2, action=TEENY_ACTION + " A $5 note lies on the floor."), STORY),
+                         [])
         self.assertEqual(film.screen(with_beat(2, action=TEENY_ACTION + " A tiny shelf stands in the corner."), STORY),
                          [])
         self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " It is naked."), STORY), "naked")
