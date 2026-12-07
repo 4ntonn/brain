@@ -1179,6 +1179,32 @@ class AnswersThatDoNotParse(unittest.TestCase):
 
 
 
+class JsonlLinesThatDoNotParse(unittest.TestCase):
+    """evolve.read_jsonl: a line my archive or problems log holds that is
+    nested too deeply, or torn by a partial write, is skipped, and the
+    good lines around it still read."""
+
+    def test_a_line_nested_too_deeply_is_skipped_not_a_crash(self):
+        nested = '{"mood": ' + "[" * 1_000_000 + "]" * 1_000_000 + "}"
+        with self.assertRaises(RecursionError):
+            json.loads(nested)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "archive.jsonl"
+            path.write_text('{"id": "g1c1"}\n' + nested + '\n{"id": "g1c2"}\n', encoding="utf-8")
+            self.assertEqual(
+                [row["id"] for row in evolve.read_jsonl(path)], ["g1c1", "g1c2"]
+            )
+
+    def test_a_line_torn_by_a_partial_write_is_skipped_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "problems.jsonl"
+            path.write_bytes(b'{"key": "a"}\n{"key": \xff}\n{"key": "b"}\n')
+            self.assertEqual(
+                [row["key"] for row in evolve.read_jsonl(path)], ["a", "b"]
+            )
+
+
+
 class Credit(EvolveCase):
     def history(self, points):
         path = self.root / "history.json"
