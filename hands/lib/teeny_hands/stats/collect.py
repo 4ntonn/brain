@@ -164,7 +164,10 @@ def github_metrics() -> dict[str, float]:
                     stars += count
         if len(repos) < 100:
             break
-    out["stars"] = stars
+    # Finite counts can still sum past a float (1e308 + 1e308 is inf): a
+    # total the ledger cannot hold is left out, like a count _number refuses.
+    if math.isfinite(stars):
+        out["stars"] = stars
     return out
 
 
