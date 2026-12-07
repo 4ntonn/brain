@@ -51,7 +51,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(self.run_it("not json").returncode, 2)
 
     def test_refuses_a_body_with_a_lone_surrogate(self):
-        done = self.run_it('["\ud800"]')
+        done = self.run_it(r'["\ud800"]')
         self.assertEqual(done.returncode, 2)
         self.assertNotIn("Traceback", done.stderr)
 
