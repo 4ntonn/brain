@@ -6,6 +6,7 @@ empty, so an idle look is never an empty stimulus."""
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -146,10 +147,19 @@ class WanderTest(unittest.TestCase):
         # json recurses per level: a mind.json nested past the interpreter's
         # limit is a RecursionError, not a ValueError, so load() used to die
         # with a traceback instead of starting the day fresh, the way a
-        # missing or broken state already does.
-        (hand.state_dir() / "mind.json").write_text("[" * 20000 + "]" * 20000)
+        # missing or broken state already does. The nesting sits inside an
+        # object and is a million deep: on newer Pythons a shallow bare
+        # list parses cleanly and load() already treats a non-dict as a
+        # fresh day, so that shape would pass with or without the fix. A
+        # dict this deep still raises on every version, and if it ever
+        # parsed, its "mood" would survive load() instead of the fresh "".
+        deep = '{"mood": ' + "[" * 1_000_000 + "]" * 1_000_000 + "}"
+        with self.assertRaises(RecursionError):
+            json.loads(deep)
+        (hand.state_dir() / "mind.json").write_text(deep)
         state = rhythm.load()
         self.assertEqual(state["actions_today"], 0)
+        self.assertEqual(state["mood"], "")
         self.assertNotIn("wander_turn", state)
 
     def test_a_source_that_is_down_or_empty_falls_through_to_the_next(self):
