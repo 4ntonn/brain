@@ -76,6 +76,7 @@ class WhatMayTrain(unittest.TestCase):
         self.assertEqual(clean.keep("send it to 2AF7CqwieUjUPALL7icuZtL3X7wENdjUjGBMmfV2pump"), "address")
         self.assertEqual(clean.keep("send it to 0x" + "ab" * 20), "address")
         self.assertEqual(clean.keep("we hit $3m mc today"), "price")
+        self.assertEqual(clean.keep("it costs $2.50 today"), "price")
         self.assertEqual(clean.keep("market cap is up"), "price")
         self.assertEqual(clean.keep("$1 by december, mark it"), "dated_prophecy")
 
