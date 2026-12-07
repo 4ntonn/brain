@@ -417,6 +417,81 @@ class ProgramTest(unittest.TestCase):
         for fmt, piece in pieces.items():
             self.assertTrue(backroom.piece_md(fmt, piece), fmt)
 
+    def test_a_null_message_is_retried_then_a_backroom_error(self):
+        with tempfile.TemporaryDirectory() as out:
+            (Path(out) / "spine.env").write_text("LADDER_URL=http://ladder:6969/v1/\nLADDER_API_KEY=lk\n")
+            (Path(out) / "teeny.env").write_text("ANTHROPIC_API_KEY=ak\n")
+            calls = []
+
+            def fake_post(url, headers, body, timeout=300):
+                calls.append((url, headers, body))
+                return {"choices": [{"message": None}]}
+
+            real, backroom._post = backroom._post, fake_post
+            try:
+                ask = backroom.provider({}, Path(out) / "teeny.env")
+                with self.assertRaises(backroom.BackroomError):
+                    ask("glm-5.3-flash", "sys", [{"role": "user", "content": "go"}])
+            finally:
+                backroom._post = real
+            self.assertEqual(len(calls), 3)
+
+    def test_a_list_content_is_retried_then_a_backroom_error(self):
+        with tempfile.TemporaryDirectory() as out:
+            (Path(out) / "spine.env").write_text("LADDER_URL=http://ladder:6969/v1/\nLADDER_API_KEY=lk\n")
+            (Path(out) / "teeny.env").write_text("ANTHROPIC_API_KEY=ak\n")
+            calls = []
+
+            def fake_post(url, headers, body, timeout=300):
+                calls.append((url, headers, body))
+                return {"choices": [{"message": {"content": [{"type": "text", "text": "hi"}]}}]}
+
+            real, backroom._post = backroom._post, fake_post
+            try:
+                ask = backroom.provider({}, Path(out) / "teeny.env")
+                with self.assertRaises(backroom.BackroomError):
+                    ask("glm-5.3-flash", "sys", [{"role": "user", "content": "go"}])
+            finally:
+                backroom._post = real
+            self.assertEqual(len(calls), 3)
+
+    def test_a_non_dict_anthropic_answer_is_retried_then_a_backroom_error(self):
+        with tempfile.TemporaryDirectory() as out:
+            (Path(out) / "teeny.env").write_text("ANTHROPIC_API_KEY=ak\n")
+            calls = []
+
+            def fake_post(url, headers, body, timeout=300):
+                calls.append((url, headers, body))
+                return ["not", "a", "dict"]
+
+            real, backroom._post = backroom._post, fake_post
+            try:
+                ask = backroom.provider({}, Path(out) / "teeny.env")
+                with self.assertRaises(backroom.BackroomError):
+                    ask("claude-opus-4-6", "sys", [{"role": "user", "content": "go"}])
+            finally:
+                backroom._post = real
+            self.assertEqual(len(calls), 3)
+
+    def test_a_non_dict_anthropic_content_block_is_retried_then_a_backroom_error(self):
+        with tempfile.TemporaryDirectory() as out:
+            (Path(out) / "teeny.env").write_text("ANTHROPIC_API_KEY=ak\n")
+            calls = []
+            answers = [{"content": ["not-a-dict"]}, {"content": "a-string"}]
+
+            def fake_post(url, headers, body, timeout=300):
+                calls.append((url, headers, body))
+                return answers[len(calls) % len(answers)]
+
+            real, backroom._post = backroom._post, fake_post
+            try:
+                ask = backroom.provider({}, Path(out) / "teeny.env")
+                with self.assertRaises(backroom.BackroomError):
+                    ask("claude-opus-4-6", "sys", [{"role": "user", "content": "go"}])
+            finally:
+                backroom._post = real
+            self.assertEqual(len(calls), 3)
+
 
 if __name__ == "__main__":
     unittest.main()
