@@ -425,7 +425,7 @@ def provider(environ: dict[str, str], secrets_file: Path) -> Ask:
                 if text.strip():
                     return text
                 last = BackroomError("an empty answer")
-            except (urllib.error.URLError, OSError, KeyError, ValueError, IndexError, TypeError, RecursionError) as exc:
+            except (urllib.error.URLError, OSError, KeyError, ValueError, IndexError, TypeError, RecursionError, AttributeError) as exc:
                 # A provider answer can be empty, the wrong shape or nested
                 # too deeply: those are still not an answer, so they are
                 # retried like any other failure instead of crashing the run.
