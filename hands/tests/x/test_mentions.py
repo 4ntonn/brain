@@ -23,11 +23,13 @@ def tagged(text: str) -> str:
     return text if "@tinyterminal_" in text else "@tinyterminal_ " + text
 
 
-def page(*posts: tuple[str, str, str], newest: str | None = None) -> dict:
+def page(*posts: tuple[str, str, str], newest: str | None = None, next_token: str | None = None) -> dict:
     """A mentions page: (id, author id, text) each, newest first as X sends them."""
     data = [{"id": i, "author_id": a, "text": tagged(t), "conversation_id": "c" + i} for i, a, t in posts]
     users = [{"id": a, "username": f"user{a}"} for _, a, _ in posts]
     meta = {"newest_id": newest or (posts[0][0] if posts else None), "result_count": len(posts)}
+    if next_token is not None:
+        meta["next_token"] = next_token
     return {"data": data, "includes": {"users": users}, "meta": meta}
 
 
@@ -84,6 +86,23 @@ class IngestTest(IngestBase):
         first, second = self.x.requests("GET", MENTIONS)
         self.assertNotIn("since_id", first.query)
         self.assertEqual(second.query["since_id"], "11")
+
+    def test_a_full_page_does_not_drop_the_older_mentions(self):
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("103", "9", "third"), ("102", "8", "second"), next_token="tok1"),
+            when=lambda s: "pagination_token" not in s.query,
+        )
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("101", "7", "first"), newest="103"),
+            when=lambda s: s.query.get("pagination_token") == "tok1",
+        )
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"], out["cursor"]), (3, {"pending": 3}, "103"))
+        self.assertEqual(self.statuses(), {"101": "offered", "102": "offered", "103": "offered"})
 
     def test_a_mention_seen_twice_is_not_queued_or_offered_twice(self):
         self.x.route("GET", MENTIONS, page(("11", "8", "wen moon")))

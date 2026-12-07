@@ -267,6 +267,11 @@ POLL = "mentions_poll"
 #: each mention as it is written, so the timeline is only the backstop for a
 #: delivery the webhook lost.
 DEFAULT_POLL_HOURS = 1.0
+#: Pages of the mentions timeline one poll reads at most: a runaway
+#: `next_token` must not keep the poll reading forever. When the cap is hit
+#: the cursor stays where it was, so the next poll re-reads from there
+#: instead of skipping the unread tail.
+MAX_MENTION_PAGES = 50
 
 
 def _poll_due(conn, now: float) -> float | None:
@@ -299,22 +304,38 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
         if next_poll is None:
             x = x or XApi.from_settings()
             wanted = max_results if max_results is not None else int(number_setting("X_MENTIONS_MAX_RESULTS", 20, 5, 100))
+            token = None
             try:
                 me = cache.reads(x).identity()
                 page = x.mentions_page(me["id"], since_id=since_id, max_results=wanted)
+                posts = list(page["posts"])
+                newest = page.get("newestId")
+                token = page.get("nextToken")
+                pages = 1
+                while token and pages < MAX_MENTION_PAGES:
+                    page = x.mentions_page(me["id"], since_id=since_id, max_results=wanted, pagination_token=token)
+                    pages += 1
+                    posts.extend(page["posts"])
+                    token = page.get("nextToken")
             except XPaused as why:
                 # The cursor and the poll's clock stay put, so the timeline is
                 # read from here later; what the webhook queued goes on.
                 paused = why
-                page = {"posts": []}
                 me = {}
-            posts = page["posts"]
+                posts = []
+                newest = None
+                token = None
             cache.remember(posts)
             for post in sorted(posts, key=lambda p: int(p["id"])):
                 _store(conn, me, post, counts, now)
-            # Every post the page brought back is stored, so the cursor can move:
-            # a failed offer is retried from the row, not by reading X again.
-            newest = page.get("newestId") or (max((p["id"] for p in posts), key=int) if posts else None)
+            # Every post the pages brought back is stored, so the cursor can
+            # move: a failed offer is retried from the row, not by reading X
+            # again. When a page is still unread, the cursor stays where it
+            # was instead of jumping past the unread tail.
+            if token:
+                newest = None
+            elif newest is None:
+                newest = max((p["id"] for p in posts), key=int) if posts else None
             if newest:
                 _set_cursor(conn, "mentions", newest, now)
             # Only a read X answered counts: a failed one is tried again next run.
