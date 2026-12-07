@@ -125,14 +125,20 @@ export function parseReceipts(text: string): Receipt[] {
   return out.reverse()
 }
 
-const DAY_FILE = /^(\d{4})\/(\d{2})\/(\d{4})-(\d{2})-\d{2}\.jsonl$/
+const DAY_FILE = /^(\d{4})\/(\d{2})\/(\d{4})-(\d{2})-(\d{2})\.jsonl$/
 
 /** The day files from a listing of receipts/, as repository paths, newest first. */
 export function receiptFiles(tree: string[]): string[] {
   return tree
     .filter((path) => {
       const match = DAY_FILE.exec(path)
-      return Boolean(match && match[1] === match[3] && match[2] === match[4])
+      if (!match || match[1] !== match[3] || match[2] !== match[4]) return false
+      // A path shaped like a day file is not one unless the day exists:
+      // 2026/13/2026-13-01.jsonl would otherwise sort newest, take a slot
+      // in the newest-days window, and read as the gap that stops the tally.
+      const date = `${match[3]}-${match[4]}-${match[5]}`
+      const parsed = new Date(`${date}T00:00:00Z`)
+      return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date
     })
     .sort()
     .reverse()
