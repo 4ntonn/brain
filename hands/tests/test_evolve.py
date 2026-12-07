@@ -1203,6 +1203,24 @@ class JsonlLinesThatDoNotParse(unittest.TestCase):
                 [row["key"] for row in evolve.read_jsonl(path)], ["a", "b"]
             )
 
+    def test_a_line_whose_id_bytes_are_corrupt_is_skipped_not_read_under_a_wrong_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "archive.jsonl"
+            path.write_bytes(
+                b'{"id": "g1c1"}\n{"id": "g1\xffc2"}\n{"id": "g1c3"}\n'
+            )
+            self.assertEqual(
+                [row["id"] for row in evolve.read_jsonl(path)], ["g1c1", "g1c3"]
+            )
+
+    def test_a_line_with_a_real_replacement_character_still_reads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "archive.jsonl"
+            path.write_text('{"id": "g1\ufffd1"}\n', encoding="utf-8")
+            self.assertEqual(
+                [row["id"] for row in evolve.read_jsonl(path)], ["g1\ufffd1"]
+            )
+
 
 
 class Credit(EvolveCase):
