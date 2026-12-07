@@ -133,6 +133,12 @@ class StatsTest(unittest.TestCase):
         self.assertEqual(out["written"]["moltbook"], {"followers": 7.0})
         self.assertEqual(out["written"]["github"], {"public_repos": 3.0, "stars": 7.0})
         self.assertNotIn(("2026-09-14", "moltbook", "karma"), {(r[0], r[1], r[2]) for r in self.rows()})
+        # Finite counts that sum past a float leave stars out entirely,
+        # rather than storing inf.
+        self.fake.route("GET", "/users/tiny-terminal/repos",
+                        [{"stargazers_count": 1e308}, {"stargazers_count": 1e308}])
+        out = collect.snapshot()
+        self.assertEqual(out["written"]["github"], {"public_repos": 3.0})
 
     def test_report_and_get(self):
         collect.snapshot()
