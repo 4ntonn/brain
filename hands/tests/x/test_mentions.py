@@ -104,6 +104,29 @@ class IngestTest(IngestBase):
         self.assertEqual((out["read"], out["new"], out["cursor"]), (3, {"pending": 3}, "103"))
         self.assertEqual(self.statuses(), {"101": "offered", "102": "offered", "103": "offered"})
 
+    def test_a_paused_second_page_keeps_the_first_page(self):
+        # CodeRabbit on #1119: when a later page paused, ingest discarded the
+        # posts the earlier pages already brought back.
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("103", "9", "third"), ("102", "8", "second"), next_token="tok1"),
+            when=lambda s: "pagination_token" not in s.query,
+        )
+        self.x.route(
+            "GET",
+            MENTIONS,
+            {"title": "CreditsDepleted"},
+            status=402,
+            when=lambda s: s.query.get("pagination_token") == "tok1",
+        )
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"]), (2, {"pending": 2}))
+        self.assertEqual(self.statuses(), {"102": "offered", "103": "offered"})
+        self.assertIsNone(out["cursor"], "the unread tail is re-read from the old cursor")
+        self.assertTrue(out["poll"]["skipped"], "the paused read is tried again next run")
+        self.assertEqual(len(self.x.requests("GET", MENTIONS)), 2)
+
     def test_a_mention_seen_twice_is_not_queued_or_offered_twice(self):
         self.x.route("GET", MENTIONS, page(("11", "8", "wen moon")))
         mentions.ingest()

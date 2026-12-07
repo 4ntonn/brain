@@ -305,6 +305,7 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
             x = x or XApi.from_settings()
             wanted = max_results if max_results is not None else int(number_setting("X_MENTIONS_MAX_RESULTS", 20, 5, 100))
             token = None
+            me: Mapping[str, Any] = {}
             try:
                 me = cache.reads(x).identity()
                 page = x.mentions_page(me["id"], since_id=since_id, max_results=wanted)
@@ -319,12 +320,10 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
                     token = page.get("nextToken")
             except XPaused as why:
                 # The cursor and the poll's clock stay put, so the timeline is
-                # read from here later; what the webhook queued goes on.
+                # read from here later; what the webhook queued goes on. The
+                # pages already read are kept and stored: only the unread
+                # tail is re-read, from the token that is still there.
                 paused = why
-                me = {}
-                posts = []
-                newest = None
-                token = None
             cache.remember(posts)
             for post in sorted(posts, key=lambda p: int(p["id"])):
                 _store(conn, me, post, counts, now)
