@@ -321,8 +321,9 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
             except XPaused as why:
                 # The cursor and the poll's clock stay put, so the timeline is
                 # read from here later; what the webhook queued goes on. The
-                # pages already read are kept and stored: only the unread
-                # tail is re-read, from the token that is still there.
+                # pages already read are kept and stored, so the next poll
+                # re-reads them from the cursor — the token is not kept —
+                # and only the unread tail is new.
                 paused = why
             cache.remember(posts)
             for post in sorted(posts, key=lambda p: int(p["id"])):
