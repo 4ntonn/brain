@@ -202,9 +202,10 @@ def user(name: str, api: RestApi | None = None) -> Json:
     if not isinstance(got, Mapping):
         raise hand.HandError(f"no Hacker News user {name}")
     submitted = got.get("submitted") if isinstance(got.get("submitted"), list) else []
+    ids = [i for i in submitted if type(i) is int]
     out: Json = {k: got[k] for k in ("id", "created", "karma") if k in got}
-    out["submitted"] = len(submitted)
-    out["recent"] = sorted(submitted, reverse=True)[:USER_RECENT]
+    out["submitted"] = len(ids)
+    out["recent"] = sorted(ids, reverse=True)[:USER_RECENT]
     if got.get("about"):
         out["about"] = _clip(plain(got["about"]))
     return {"user": out}
