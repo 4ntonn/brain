@@ -64,6 +64,15 @@ class IngestBase(Scratch):
         rows = hand.db().execute("SELECT id, status FROM x_mentions").fetchall()
         return {r["id"]: r["status"] for r in rows}
 
+    def _cursor_rows(self) -> dict[str, str]:
+        rows = hand.db().execute("SELECT name, since_id FROM x_cursor").fetchall()
+        return {r["name"]: r["since_id"] for r in rows}
+
+    def _cap_pages(self, pages: int) -> None:
+        old = mentions.MAX_MENTION_PAGES
+        mentions.MAX_MENTION_PAGES = pages
+        self.addCleanup(setattr, mentions, "MAX_MENTION_PAGES", old)
+
 
 class IngestTest(IngestBase):
     def test_new_mentions_are_queued_and_offered_in_order(self):
@@ -126,6 +135,82 @@ class IngestTest(IngestBase):
         self.assertIsNone(out["cursor"], "the unread tail is re-read from the old cursor")
         self.assertTrue(out["poll"]["skipped"], "the paused read is tried again next run")
         self.assertEqual(len(self.x.requests("GET", MENTIONS)), 2)
+
+    def test_a_capped_poll_resumes_from_the_stored_token_on_the_next_run(self):
+        # CodeRabbit on #1119: a poll that hit the page cap dropped the
+        # next-page token, so the next run re-read the same newest pages and
+        # the mentions past the cap were never fetched.
+        self._cap_pages(2)
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("105", "9", "fifth"), ("104", "8", "fourth"), next_token="tok1"),
+            when=lambda s: "pagination_token" not in s.query,
+        )
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("103", "9", "third"), ("102", "8", "second"), next_token="tok2"),
+            when=lambda s: s.query.get("pagination_token") == "tok1",
+        )
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("101", "7", "first"), newest="105"),
+            when=lambda s: s.query.get("pagination_token") == "tok2",
+        )
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"]), (4, {"pending": 4}))
+        self.assertEqual(self.statuses(), {"102": "offered", "103": "offered", "104": "offered", "105": "offered"})
+        self.assertIsNone(out["cursor"], "the unread tail is still ahead of the cursor")
+        self.assertEqual(self._cursor_rows().get("mentions_page"), "tok2", "the token is kept across runs")
+        self.assertEqual(self._cursor_rows().get("mentions_window"), "105")
+        self.assertEqual(len(self.x.requests("GET", MENTIONS)), 2)
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"], out["cursor"]), (1, {"pending": 1}, "105"))
+        self.assertEqual(self.statuses()["101"], "offered")
+        reqs = self.x.requests("GET", MENTIONS)
+        self.assertEqual(len(reqs), 3, "the second run reads one page, not the first window again")
+        self.assertEqual(reqs[2].query.get("pagination_token"), "tok2")
+        self.assertNotIn("mentions_page", self._cursor_rows(), "the token is dropped once the read finishes")
+
+    def test_a_paused_poll_resumes_from_the_stored_token_on_the_next_run(self):
+        # CodeRabbit on #1119: a paused run kept the pages but not the token,
+        # so the next run restarted from the newest results the same way.
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("103", "9", "third"), ("102", "8", "second"), next_token="tok1"),
+            when=lambda s: "pagination_token" not in s.query,
+        )
+        self.x.route(
+            "GET",
+            MENTIONS,
+            {"title": "CreditsDepleted"},
+            status=402,
+            when=lambda s: s.query.get("pagination_token") == "tok1",
+        )
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"]), (2, {"pending": 2}))
+        self.assertEqual(self.statuses(), {"102": "offered", "103": "offered"})
+        self.assertIsNone(out["cursor"], "the unread tail is re-read from the old cursor")
+        self.assertEqual(self._cursor_rows().get("mentions_page"), "tok1", "the token is kept across runs")
+        self.assertEqual(self._cursor_rows().get("mentions_window"), "103")
+        # The pause X's 402 started has lifted (900 seconds), so the next
+        # poll reaches X again.
+        self.at(T0 + 901)
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("101", "7", "first"), newest="103"),
+            when=lambda s: s.query.get("pagination_token") == "tok1",
+        )
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"], out["cursor"]), (1, {"pending": 1}, "103"))
+        self.assertEqual(self.statuses()["101"], "offered")
+        reqs = self.x.requests("GET", MENTIONS)
+        self.assertEqual(len(reqs), 3, "the second run reads one page, not the first window again")
+        self.assertEqual(reqs[2].query.get("pagination_token"), "tok1")
 
     def test_a_mention_seen_twice_is_not_queued_or_offered_twice(self):
         self.x.route("GET", MENTIONS, page(("11", "8", "wen moon")))

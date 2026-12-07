@@ -251,6 +251,30 @@ def _set_cursor(conn, name: str, since_id: str | None, now: float) -> None:
     )
 
 
+def _page_state(conn) -> tuple[str | None, str | None]:
+    """The (token, newest id) of a mentions read that stopped early, or
+    (None, None) when no read is in progress."""
+    token = newest = None
+    row = conn.execute("SELECT since_id FROM x_cursor WHERE name = ?", (PAGE,)).fetchone()
+    if row and row["since_id"]:
+        token = row["since_id"]
+    row = conn.execute("SELECT since_id FROM x_cursor WHERE name = ?", (WINDOW,)).fetchone()
+    if row and row["since_id"]:
+        newest = row["since_id"]
+    return token, newest
+
+
+def _set_page(conn, token: str | None, newest: str | None, now: float) -> None:
+    """Keeps the pagination token of an unfinished mentions read, and the
+    newest id of the read it belongs to, so the next poll resumes past the
+    pages already read. With no token the read is finished, so both rows go."""
+    if token is None:
+        conn.execute("DELETE FROM x_cursor WHERE name IN (?, ?)", (PAGE, WINDOW))
+        return
+    _set_cursor(conn, PAGE, token, now)
+    _set_cursor(conn, WINDOW, newest, now)
+
+
 def _open_drop_posts(conn) -> set[str]:
     """The posts of the Tiny Drops still open (hands/giveaway): a reply in one
     of their threads is an entry, never a mention to answer. No table, no drops."""
@@ -263,14 +287,25 @@ def _open_drop_posts(conn) -> set[str]:
 
 #: The `x_cursor` row that keeps when X's mentions timeline was last read.
 POLL = "mentions_poll"
+#: The `x_cursor` row that keeps the pagination token of a mentions read that
+#: stopped early — the page cap was hit, or a later page paused — so the next
+#: poll resumes past the pages already read instead of re-reading them. The
+#: token is a page pointer, not a mention id, so it sits in `since_id` beside
+#: the cursor rather than in it.
+PAGE = "mentions_page"
+#: The `x_cursor` row that keeps the newest id of the read the token belongs
+#: to: once the read finishes, the cursor moves to this, not to the newest of
+#: the last page resumed, which is older than the pages already read.
+WINDOW = "mentions_window"
 #: Hours between two reads of the timeline, by default: X's webhook brings
 #: each mention as it is written, so the timeline is only the backstop for a
 #: delivery the webhook lost.
 DEFAULT_POLL_HOURS = 1.0
 #: Pages of the mentions timeline one poll reads at most: a runaway
 #: `next_token` must not keep the poll reading forever. When the cap is hit
-#: the cursor stays where it was, so the next poll re-reads from there
-#: instead of skipping the unread tail.
+#: the cursor stays where it was, and the token of the next page is kept
+#: (`mentions_page`), so the next poll resumes past the pages already read
+#: instead of re-reading them — the unread tail is reached, not skipped.
 MAX_MENTION_PAGES = 50
 
 
@@ -304,14 +339,16 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
         if next_poll is None:
             x = x or XApi.from_settings()
             wanted = max_results if max_results is not None else int(number_setting("X_MENTIONS_MAX_RESULTS", 20, 5, 100))
-            token = None
+            token, window_newest = _page_state(conn)
             me: Mapping[str, Any] = {}
             try:
                 me = cache.reads(x).identity()
-                page = x.mentions_page(me["id"], since_id=since_id, max_results=wanted)
+                page = x.mentions_page(me["id"], since_id=since_id, max_results=wanted, pagination_token=token)
                 posts = list(page["posts"])
                 newest = page.get("newestId")
                 token = page.get("nextToken")
+                if window_newest is None:
+                    window_newest = newest
                 pages = 1
                 while token and pages < MAX_MENTION_PAGES:
                     page = x.mentions_page(me["id"], since_id=since_id, max_results=wanted, pagination_token=token)
@@ -321,23 +358,35 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
             except XPaused as why:
                 # The cursor and the poll's clock stay put, so the timeline is
                 # read from here later; what the webhook queued goes on. The
-                # pages already read are kept and stored, so the next poll
-                # re-reads them from the cursor — the token is not kept —
-                # and only the unread tail is new.
+                # pages already read are kept and stored, and the token of the
+                # next page is kept with them, so the next poll resumes past
+                # them instead of re-reading them — only the unread tail is new.
                 paused = why
+            except Exception:
+                # A read X refused — a stale token, say — must not wedge the
+                # poll on it: drop the token so the next poll starts from the
+                # cursor again. The pages already read stay stored.
+                _set_page(conn, None, None, now)
+                raise
             cache.remember(posts)
             for post in sorted(posts, key=lambda p: int(p["id"])):
                 _store(conn, me, post, counts, now)
             # Every post the pages brought back is stored, so the cursor can
             # move: a failed offer is retried from the row, not by reading X
             # again. When a page is still unread, the cursor stays where it
-            # was instead of jumping past the unread tail.
+            # was instead of jumping past the unread tail, and the token is
+            # kept so the next poll resumes past the pages already read.
             if token:
+                _set_page(conn, token, window_newest, now)
                 newest = None
-            elif newest is None:
-                newest = max((p["id"] for p in posts), key=int) if posts else None
-            if newest:
-                _set_cursor(conn, "mentions", newest, now)
+            else:
+                _set_page(conn, None, None, now)
+                if newest is None:
+                    newest = max((p["id"] for p in posts), key=int) if posts else None
+                if window_newest:
+                    newest = window_newest
+                if newest:
+                    _set_cursor(conn, "mentions", newest, now)
             # Only a read X answered counts: a failed one is tried again next run.
             if paused is None:
                 _set_cursor(conn, POLL, None, now)
