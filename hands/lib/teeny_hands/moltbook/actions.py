@@ -1094,12 +1094,20 @@ def verify(pending_id: int, answer: str, api: RestApi | None = None) -> Json:
     table = "moltbook_posts" if row["kind"] == "post" else "moltbook_comments"
     column = "post_id" if row["kind"] == "post" else "comment_id"
     with hand.transaction(conn):
+        # Recheck inside the transaction: another verify may have read the
+        # same pending row before this one committed and completed it first
+        # (BEGIN IMMEDIATE serialises the writes but cannot see that the
+        # row read above is stale). Refuse the second completion instead of
+        # counting one challenge twice toward the lockout.
+        fresh = conn.execute("SELECT * FROM moltbook_pending WHERE id = ?", (pending_id,)).fetchone()
+        if fresh is None or fresh["status"] != "needs_verification":
+            raise hand.Refused("no challenge waiting under that id", id=pending_id)
         conn.execute("UPDATE moltbook_pending SET status = ?, note = ? WHERE id = ?", ("verified" if correct else "failed", f"operator answered {formatted}: {why}", pending_id))
-        if row["content_id"]:
-            conn.execute(f"UPDATE {table} SET status = ? WHERE {column} = ?", ("verified" if correct else "verification_failed", row["content_id"]))
+        if fresh["content_id"]:
+            conn.execute(f"UPDATE {table} SET status = ? WHERE {column} = ?", ("verified" if correct else "verification_failed", fresh["content_id"]))
         if correct:
             rules.set_failures(conn, 0)
-        elif str(row["note"] or "").startswith("rate limited"):
+        elif str(fresh["note"] or "").startswith("rate limited"):
             # Only this pending row was not counted yet: _settle() counts an
             # unreadable challenge when it leaves it pending, but a 429 left
             # it pending before the answer was sent, so this wrong answer is

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+from unittest import mock
 
 from guard.support import FakeCore, result
 from .support import CORRECTED, DAY, HOUR, KEY, MINUTE, T0, UNREADABLE, Scratch, verification
@@ -868,6 +869,42 @@ class OperatorTest(Scratch, Refusing):
         self.assertEqual(caught.exception.detail.get("consecutive_failures"), 1)
         self.assertEqual(failures(), 1)
         self.assertEqual(rows("moltbook_pending")[0]["status"], "failed")
+        self.assertEqual(rows("moltbook_posts")[0]["status"], "verification_failed")
+
+    def test_a_second_verify_after_the_row_left_pending_is_refused(self):
+        # Two verify calls read the same rate-limited row before either
+        # commits; the first completes it, the second must refuse instead
+        # of counting the one challenge a second time.
+        self.created(ver=verification())
+        self.mb.route("POST", "/verify", {"statusCode": 429, "message": "Rate limit exceeded", "retry_after_minutes": 12},
+                      status=429, headers={"Retry-After": "720"})
+        error = self.refused(actions.post, {"submolt": "general", "title": "t"}, "rate_limit")
+        self.assertEqual(failures(), 0)
+        pending_id = rows("moltbook_pending")[0]["id"]
+        self.verified(ok=False)
+
+        def answer_while_another_verify_completes_it(api, code, answer):
+            # The other call read the same pending row, answered first, and
+            # committed: the row is failed and the challenge counted once.
+            other = hand.open_db(rules.SCHEMA)
+            try:
+                with hand.transaction(other):
+                    other.execute("UPDATE moltbook_pending SET status = ?, note = ? WHERE id = ?",
+                                  ("failed", "operator answered 15.00: incorrect", pending_id))
+                    other.execute("UPDATE moltbook_posts SET status = ? WHERE post_id = ?",
+                                  ("verification_failed", "p1"))
+                    rules.set_failures(other, rules.failures(other) + 1)
+            finally:
+                other.close()
+            return False, "incorrect"
+
+        with mock.patch.object(actions, "_answer", side_effect=answer_while_another_verify_completes_it):
+            with self.assertRaises(hand.Refused):
+                actions.verify(pending_id, "16")
+        # The second completion is refused: one challenge, one failure.
+        self.assertEqual(failures(), 1)
+        self.assertEqual(rows("moltbook_pending")[0]["status"], "failed")
+        self.assertEqual(rows("moltbook_pending")[0]["note"], "operator answered 15.00: incorrect")
         self.assertEqual(rows("moltbook_posts")[0]["status"], "verification_failed")
 
     def test_the_operator_answers_a_pending_challenge(self):
