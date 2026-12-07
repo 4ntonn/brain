@@ -482,17 +482,26 @@ class Cause:
 
 
 def read_log(path: Path) -> list[Json]:
+    """The records in a routed log, one JSON object per line: a line torn by
+    a partial write or nested too deeply is skipped, not a crash — a log I
+    append to myself, read back on every routing and status turn, so one bad
+    line must never take the whole log (or the routing) down with it."""
     out = []
     try:
-        for line in path.read_text(encoding="utf-8").splitlines():
-            try:
-                value = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(value, dict):
-                out.append(value)
+        raw = path.read_bytes()
     except OSError:
-        pass
+        return out
+    for line in raw.splitlines():
+        try:
+            text = line.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        try:
+            value = json.loads(text)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(value, dict):
+            out.append(value)
     return out
 
 

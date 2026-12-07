@@ -335,6 +335,39 @@ class FrozenDestination(unittest.TestCase):
             self.assertFalse(evolve_route.names_fence(where), where)
 
 
+class RoutedLogLinesThatDoNotParse(unittest.TestCase):
+    """A routed log torn by a partial write, or with a line nested too
+    deeply, still reads: the good records around the bad line come back
+    (evolve_route.read_log, the reader behind every routing and status
+    turn over state/evolve/routed.jsonl)."""
+
+    def test_a_torn_line_is_skipped_and_the_records_around_it_read(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "routed.jsonl"
+            path.write_bytes(b'{"family": "refusals:x:duplicate", "issue": 1}\n'
+                             b'{"family": "bad\xffline"}\n'
+                             b'{"family": "refusals:x:other", "issue": 2}\n')
+            self.assertEqual([r["issue"] for r in evolve_route.read_log(path)], [1, 2])
+
+    def test_a_line_nested_too_deeply_is_skipped_and_the_records_around_it_read(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "routed.jsonl"
+            path.write_text('{"family": "refusals:x:duplicate", "issue": 1}\n'
+                            + "[" * 200000 + "]" * 200000 + "\n"
+                            + '{"family": "refusals:x:other", "issue": 2}\n')
+            self.assertEqual([r["issue"] for r in evolve_route.read_log(path)], [1, 2])
+
+    def test_a_missing_log_reads_as_no_records_and_a_non_object_line_is_skipped(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "routed.jsonl"
+            self.assertEqual(evolve_route.read_log(path), [])
+            path.write_text('{"family": "refusals:x:duplicate", "issue": 1}\n[1, 2]\nnot json\n')
+            self.assertEqual([r["issue"] for r in evolve_route.read_log(path)], [1])
+
+
 class Families(unittest.TestCase):
     def test_a_refusal_family_is_its_hand_and_rule(self):
         self.assertEqual(evolve_route.family_of({"kind": "refusals", "rule": "duplicate", "verb": "upvote_moltbook"}),
