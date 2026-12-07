@@ -116,7 +116,7 @@ class MemoryAlarmTest(unittest.TestCase):
             self.answer(malformed)
             self.assertEqual(health.check()["memory"]["embeddings"], "unreachable", malformed)
         # Three malformed checks in a row are the outage the alarm exists for: raised on the second, open on the third.
-                self.assertEqual((len(self.alarms()), self.state()["memory_down"]), (1, 3))
+        self.assertEqual((len(self.alarms()), self.state()["memory_down"]), (1, 3))
 
     def test_an_impossible_last_success_ms_is_down_not_a_crash(self):
         # A last success that is infinite or after now is not a time: it is
