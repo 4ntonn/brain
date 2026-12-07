@@ -146,17 +146,17 @@ def _field(spec: str, low: int, high: int, where: str) -> list[int]:
         step = 1
         if "/" in part:
             part, step_s = part.split("/", 1)
-            if not step_s.isdigit() or int(step_s) == 0:
+            if not step_s.isdecimal() or int(step_s) == 0:
                 raise PolicyError(f"{where}: bad step in {spec!r}")
             step = int(step_s)
         if part == "*":
             start, end = low, high
         elif "-" in part:
             a, b = part.split("-", 1)
-            if not (a.isdigit() and b.isdigit()):
+            if not (a.isdecimal() and b.isdecimal()):
                 raise PolicyError(f"{where}: bad range in {spec!r}")
             start, end = int(a), int(b)
-        elif part.isdigit():
+        elif part.isdecimal():
             start = int(part)
             end = high if step > 1 else start
         else:
