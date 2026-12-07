@@ -1177,6 +1177,31 @@ class AnswersThatDoNotParse(unittest.TestCase):
             evolve.first_json('{"title": "t", "hypothesis": "it stops he')
         self.assertIn("Unterminated string", str(err.exception))
 
+    def test_an_answer_nested_too_deeply_fails_saying_so_instead_of_crashing(self):
+        nested = '{"title": ' + "[" * 200_000 + "]" * 200_000 + "}"
+        with self.assertRaises(RecursionError):
+            json.loads(nested)
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.first_json(nested)
+        self.assertIn("nested too deeply", str(err.exception))
+
+
+class RunJsonThatDoesNotParse(unittest.TestCase):
+    """evolve.run_json: a hand answer nested too deeply is no answer, not a
+    crash — the same defect class as first_json above."""
+
+    def test_a_hand_answer_nested_too_deeply_is_none_not_a_crash(self):
+        nested = "print('[' * 200_000 + ']' * 200_000)"
+        with self.assertRaises(RecursionError):
+            json.loads("[" * 200_000 + "]" * 200_000)
+        self.assertIsNone(evolve.run_json([sys.executable, "-c", nested]))
+
+    def test_a_hand_answer_that_is_plain_json_still_reads(self):
+        self.assertEqual(
+            evolve.run_json([sys.executable, "-c", "print('{\"ok\": true}')"]),
+            {"ok": True},
+        )
+
 
 
 class Credit(EvolveCase):

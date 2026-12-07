@@ -464,6 +464,11 @@ def first_json(text: str) -> Any:
             value, _ = decoder.raw_decode(text[start:])
         except json.JSONDecodeError as exc:
             first_error = first_error or exc
+        except RecursionError:
+            # An answer nested past the interpreter's stack is not JSON I
+            # can read, the same as one cut off mid-string: say so instead
+            # of crashing the turn with a traceback.
+            first_error = first_error or "nested too deeply"
         else:
             if isinstance(value, dict):
                 return value
@@ -484,7 +489,7 @@ def run_json(argv: list[str], env: Mapping[str, str] | None = None, timeout: flo
         return None
     try:
         return json.loads(done.stdout)
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
 
 
