@@ -848,6 +848,22 @@ class OutwardTest(Posting):
         result = publish.post({"text": "see 0123456789abcdef0123456789abcdef for the fix", "quote_of": "555"})
         self.assertEqual(result["kind"], "quote")
 
+    def test_a_commit_hash_before_a_real_mint_does_not_hide_it(self):
+        # Nalaa on #1123: the exemption only looked at the first mint-pattern
+        # match, so a hash before a real mint let the mint through.
+        with self.assertRaises(hand.Refused) as caught:
+            publish.post({"text": "fixed in aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, "
+                                  "mint 7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
+                          "quote_of": "555"})
+        self.assertEqual(caught.exception.detail["rule"], "outward_ticker")
+        self.assertEqual(self.posted(), [])
+
+    def test_two_commit_hashes_and_no_mint_still_go_out(self):
+        result = publish.post({"text": "fixed in aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, "
+                                      "see also 0123456789abcdef0123456789abcdef",
+                               "quote_of": "555"})
+        self.assertEqual(result["kind"], "quote")
+
     def test_a_plain_quote_goes_out_and_tiny_in_lowercase_is_a_word(self):
         result = publish.post({"text": "a tiny agent kept the same memory layer for a week, it held", "quote_of": "555"})
         self.assertEqual(result["kind"], "quote")
