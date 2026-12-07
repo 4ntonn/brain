@@ -36,6 +36,7 @@ hour (`rate_limit`).
 
 from __future__ import annotations
 
+import math
 import re
 import sqlite3
 from pathlib import Path
@@ -249,7 +250,13 @@ def account() -> Json | None:
             if read[key] is not None:
                 out[key] = int(read[key])
         if read["age_days"] is not None:
-            age = max(age, float(read["age_days"]) + (hand.now() - float(read["checked_at"])) / DAY)
+            # A row the old code wrote with an infinite age is never cleared
+            # by a later report, so ignore it here: the account falls back
+            # to the signup age instead of returning age_days inf, which
+            # json.dumps would write as the invalid token Infinity.
+            stored = float(read["age_days"])
+            if math.isfinite(stored):
+                age = max(age, stored + (hand.now() - float(read["checked_at"])) / DAY)
         out["checked_at"] = read["checked_at"]
     out["age_days"] = round(age, 2)
     return out

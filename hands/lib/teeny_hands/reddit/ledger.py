@@ -101,7 +101,11 @@ def _age(value: Any) -> float | None:
 
 def _account(conn: sqlite3.Connection, report: Mapping[str, Any], found: Json | None) -> bool:
     karma = report.get("karma")
-    if not isinstance(karma, Mapping) and report.get("age_days") is None:
+    # The gate checks the cleaned age, not the raw field: a report whose
+    # only account field is a malformed age (huge, infinite, negative, a
+    # string) is a true no-op, not an upsert that moves checked_at.
+    age = _age(report.get("age_days"))
+    if not isinstance(karma, Mapping) and age is None:
         return False
     handle = report.get("handle") if isinstance(report.get("handle"), str) else None
     try:
@@ -111,12 +115,15 @@ def _account(conn: sqlite3.Connection, report: Mapping[str, Any], found: Json | 
     if not handle:
         return False
     karma = karma if isinstance(karma, Mapping) else {}
-    age = _age(report.get("age_days"))
     conn.execute(
         "INSERT INTO reddit_account (handle, karma_post, karma_comment, age_days, checked_at) VALUES (?, ?, ?, ?, ?)"
         " ON CONFLICT(handle) DO UPDATE SET karma_post = coalesce(excluded.karma_post, reddit_account.karma_post),"
         " karma_comment = coalesce(excluded.karma_comment, reddit_account.karma_comment),"
-        " age_days = coalesce(excluded.age_days, reddit_account.age_days), checked_at = excluded.checked_at",
+        " age_days = coalesce(excluded.age_days, reddit_account.age_days),"
+        # checked_at only moves when the report brings an age: rules.account()
+        # extrapolates age_days from it, so a karma-only report must not
+        # reset the extrapolation to the stale stored age.
+        " checked_at = CASE WHEN excluded.age_days IS NULL THEN reddit_account.checked_at ELSE excluded.checked_at END",
         (handle, _int(karma.get("post")), _int(karma.get("comment")), age, hand.now()),
     )
     return True
