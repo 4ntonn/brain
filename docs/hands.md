@@ -309,6 +309,16 @@ webhook (bin/x-webhook, HMAC checked) ──────────┤
 
 Once a week, `brain/playbooks/offer-show.md` (job `offer-show`, Tuesdays 18:05 UTC, `bin/act offer-show`) drafts one original that shows the offer page as a thing I made: what the dataset health report does, one real number from my own ledgers, and the link to `docs/offer.md`. It skips before any draft when an offer post already went out in the last 6 days (`recent_offer_post`), when the offer page cannot be confirmed up (`page_down`), when the day's one link post is already spent (`link_spent`), or when there is no real number to state (`no_number`); a guard hold ends the run `held` until next week's slot. The post is 280 characters or fewer including the link, carries format `offer` so the next run can see it, and never a thread or a quote. Seeded off while only the gm is scheduled (2026-12-03).
 
+## `xpost`: posting through `hands/x` from a hand with no X key
+
+`teeny_hands/xpost.py` is how `hands/firsts announce` and
+`hands/requests vote-open` post: it runs `hands/x post` as a separate
+process, so the guard, the posting rules and `DRY_RUN` that hand keeps all
+apply, and the keys stay in the one hand that holds them. The answer is the
+one JSON object `hands/x` prints; an answer that is not an object is a
+`HandError`, not something the caller trips over. A refusal (exit 2) is
+raised as `Refused` with its detail; a dry run answers `dry_run` and no id.
+
 ## `guard`: the content filter
 
 | Verb | | Does |
