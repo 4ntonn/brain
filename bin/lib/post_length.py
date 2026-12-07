@@ -12,6 +12,7 @@ bin/act measures a rewrite here before it sends one. The rule is the guard's
 own, imported rather than copied: `post_length` (UTF-16 code units, as X and
 the guard's hard limit count them) and `field_limit` (the surface's limit on
 `text`: 280 on X). Exits 2 on a body that is not a list of strings.
+
 """
 
 from __future__ import annotations
@@ -45,7 +46,14 @@ def main(argv: list[str]) -> int:
     if not isinstance(texts, list) or not all(isinstance(t, str) for t in texts):
         print("the body must be a JSON list of strings", file=sys.stderr)
         return 2
-    print(json.dumps(measure(argv[0], texts)))
+    try:
+        result = measure(argv[0], texts)
+    except UnicodeEncodeError as error:
+        # A lone surrogate is a str, so it passes the list-of-strings check,
+        # but post_length counts UTF-16: refuse it the same clean way.
+        print(f"a text does not encode as UTF-16: {error}", file=sys.stderr)
+        return 2
+    print(json.dumps(result))
     return 0
 
 
