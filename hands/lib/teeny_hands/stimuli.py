@@ -35,6 +35,7 @@ by a turn that has no acting tools.
 from __future__ import annotations
 
 import json
+import math
 import secrets
 from typing import Any, Iterable, Mapping
 
@@ -331,7 +332,7 @@ def follow_up(due_at: float, about: str, ref: str | None = None) -> Json:
     now = hand.now()
     if not isinstance(about, str) or not about.strip():
         raise hand.HandError("a follow-up needs `about`")
-    if not isinstance(due_at, (int, float)) or due_at <= now:
+    if isinstance(due_at, bool) or not isinstance(due_at, (int, float)) or not math.isfinite(due_at) or due_at <= now:
         raise hand.HandError("a follow-up is due in the future")
     if due_at - now > MAX_FOLLOW_UP_SECS:
         raise hand.HandError(f"a follow-up is due within {MAX_FOLLOW_UP_SECS // 86400} days")
