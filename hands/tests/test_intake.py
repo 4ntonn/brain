@@ -361,6 +361,17 @@ class IntakeTest(unittest.TestCase):
             "links": {"left": 1},
             # `show-made` (#764): today's own `show` posts, at most one row.
             "show-made": {"posts": [{"format": "show", "text": "T" * 270}]},
+            # `best-original` (#987): yesterday's best original, a heavy two
+            # days of `metrics list` rows, kind `post` only: ten rows at 120
+            # characters of text, the shape `listing` returns.
+            "best-original": {"days": 2, "kind": "post", "metrics": [
+                {"post_id": f"19900000000000000{i}", "checkpoint": 72,
+                 "at": 1796000000.0 + i * 3600, "likes": 40 + i, "replies": 12 + i,
+                 "reposts": 9, "quotes": 1, "impressions": 2400 + i * 100,
+                 "bookmarks": 3, "kind": "post", "format": "take",
+                 "text": "T" * 120,
+                 "created_at": f"2026-12-0{5 if i < 5 else 6}T08:00:00Z"}
+                for i in range(10)]},
         }
         # The fixture covers every declared input, so adding one fails here
         # until its sample is added.

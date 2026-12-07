@@ -118,11 +118,14 @@ def refresh(x: XApi | None = None) -> Json:
     return out
 
 
-def listing(days: int = 7, fmt: str | None = None) -> Json:
+def listing(days: int = 7, fmt: str | None = None, kind: str | None = None) -> Json:
     """The latest row of each own post measured in the last `days`, newest
     post first, with its kind, format and the first 120 characters. `fmt`
     keeps only the posts made in that format (a playbook asking "did my
-    reveal ever go out?" reads a long window without every reply)."""
+    reveal ever go out?" reads a long window without every reply); `kind`
+    keeps only the rows of that kind (a playbook asking for one original
+    reads no reply or thread row, so a busy two days stays inside its
+    input share)."""
     conn = db()
     try:
         rows = conn.execute(
@@ -132,9 +135,11 @@ def listing(days: int = 7, fmt: str | None = None) -> Json:
             " JOIN (SELECT post_id, max(checkpoint) AS checkpoint FROM x_post_metrics GROUP BY post_id) newest"
             "   USING (post_id, checkpoint)"
             " JOIN x_posts p ON p.id = m.post_id"
-            " WHERE m.at >= ?" + (" AND p.format = ?" if fmt else "") + " ORDER BY p.created_at DESC",
-            (hand.now() - days * DAY, *([fmt] if fmt else [])),
+            " WHERE m.at >= ?" + (" AND p.format = ?" if fmt else "") + (" AND p.kind = ?" if kind else "")
+            + " ORDER BY p.created_at DESC",
+            (hand.now() - days * DAY, *([fmt] if fmt else []), *([kind] if kind else [])),
         ).fetchall()
     finally:
         conn.close()
-    return {"days": days, **({"format": fmt} if fmt else {}), "metrics": [{k: row[k] for k in row.keys() if row[k] is not None} for row in rows]}
+    return {"days": days, **({"format": fmt} if fmt else {}), **({"kind": kind} if kind else {}),
+            "metrics": [{k: row[k] for k in row.keys() if row[k] is not None} for row in rows]}

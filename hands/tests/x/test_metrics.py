@@ -102,3 +102,15 @@ class MetricsTest(Scratch):
         got = metrics.listing(7)["metrics"]
         self.assertEqual([(m["post_id"], m["kind"], m["format"], m["likes"], m["impressions"]) for m in got],
                          [("1", "post", "take", 4, 100)])
+
+    def test_list_filters_by_kind(self):
+        self.own("1")
+        self.own("2", at=T0 + 10 * MINUTE, kind="reply")
+        self.x_says(counters("1", 4), counters("2", 1))
+        self.at(T0 + 2 * HOUR)
+        metrics.refresh()
+        got = metrics.listing(7, kind="post")
+        self.assertEqual(got["kind"], "post")
+        self.assertEqual([m["post_id"] for m in got["metrics"]], ["1"])
+        got = metrics.listing(7, kind="reply")
+        self.assertEqual([m["post_id"] for m in got["metrics"]], ["2"])
