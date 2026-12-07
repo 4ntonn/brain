@@ -290,7 +290,8 @@ def count(head_seq: int, lines: list[dict], start: dt.date, end: dt.date) -> dic
         when = parse_time(row.get("at"))
         kind = row.get("kind")
         seq = row.get("seq")
-        if when is None or not isinstance(kind, str) or not kind or not isinstance(seq, int):
+        if when is None or not isinstance(kind, str) or not kind or isinstance(seq, bool) \
+                or not isinstance(seq, int) or seq < 1:
             skipped += 1
             continue
         if seq > head_seq:
@@ -301,7 +302,7 @@ def count(head_seq: int, lines: list[dict], start: dt.date, end: dt.date) -> dic
             continue
         ref = row.get("ref") if isinstance(row.get("ref"), dict) else {}
         post_id = ref.get("id")
-        if not isinstance(post_id, (str, int)) or not str(post_id):
+        if isinstance(post_id, bool) or not isinstance(post_id, (str, int)) or not str(post_id):
             skipped += 1
             continue
         post_id = str(post_id)
