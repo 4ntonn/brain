@@ -57,7 +57,9 @@ _NOT_AFTER_ALNUM = r"(?<![a-zA-Z0-9])"
 _NOT_BEFORE_ALNUM = r"(?![a-zA-Z0-9])"
 
 _GAP = r"[\s\-_.*]+"
-_LOOSE_GAP = r"[\s\-_.*]+(?:[a-z]+[\s\-_.*]+)?"
+# The stray word an idiom survives is captured, so normalise_for_screen can
+# keep it for screening: "chink nazi of light" keeps "nazi".
+_LOOSE_GAP = r"[\s\-_.*]+(?:([a-z]+)[\s\-_.*]+)?"
 
 
 def _is_ascii_lower(c: str) -> bool:
@@ -127,15 +129,17 @@ def term_matches(term: str, pattern: re.Pattern[str], leet_pattern: re.Pattern[s
                  plain: str, leet: str) -> bool:
     """True when the term is in either reading of the text. A leet match
     counts unless the plain letters it stands on are exactly the country:
-    "n1ger" and "n!ger" are the slur in leet, "niger" is Niger. The two
-    readings are the same length (`_UNLEET` maps one character to one),
-    so a leet span reads the same span of the plain text."""
+    "n1ger" and "n!ger" are the slur in leet, "niger" is Niger — so every
+    leet match is checked, not just the first ("news from Niger, say
+    n1ger" is held for the later spelling). The two readings are the same
+    length (`_UNLEET` maps one character to one), so a leet span reads the
+    same span of the plain text."""
     if pattern.search(plain):
         return True
-    match = leet_pattern.search(leet)
-    if match is None:
-        return False
-    return not (term.lower() == "nigger" and plain[match.start():match.end()].lower() == "niger")
+    for match in leet_pattern.finditer(leet):
+        if term.lower() != "nigger" or plain[match.start():match.end()].lower() != "niger":
+            return True
+    return False
 
 
 _COMPILED = [
@@ -149,13 +153,21 @@ _COMPILED = [
 _SHAPES = [(category, re.compile(pattern, re.IGNORECASE)) for category, pattern in SEXUAL_FAMILY]
 
 
+def _keep_stray_words(match: re.Match[str]) -> str:
+    """What an idiom match is replaced with: the stray word the loose gap
+    let through, if any, so it is still screened ("chink nazi of light"
+    keeps "nazi"); otherwise a space."""
+    kept = " ".join(word for word in match.groups() if word)
+    return f" {kept} " if kept else " "
+
+
 def normalise_for_screen(text: str, idioms: bool) -> tuple[str, str]:
     """The text as the screen reads it: folded, unspaced, idioms removed.
     Returns the plain reading and the leetspeak one."""
     plain = unicodedata.normalize("NFKC", text).lower().translate(_ZERO_WIDTH)
     if idioms:
         for idiom in _IDIOM_PATTERNS:
-            plain = idiom.sub(" ", plain)
+            plain = idiom.sub(_keep_stray_words, plain)
     return plain, plain.translate(_UNLEET)
 
 

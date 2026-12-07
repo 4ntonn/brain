@@ -43,6 +43,11 @@ class HatefulTest(unittest.TestCase):
         self.assertTrue(slurs.hateful("say n1ger now"))
         self.assertTrue(slurs.hateful("say n!ger now"))
         self.assertTrue(slurs.hateful("news from Niger, you nigger"))
+        # A leet slur after the country, and a slur sitting between an
+        # idiom's words, are still slurs.
+        self.assertTrue(slurs.hateful("news from Niger, say n1ger"))
+        self.assertTrue(slurs.hateful("chink nazi of light"))
+        self.assertTrue(slurs.hateful("spic nazi and span"))
 
     def test_nothing_or_not_text_is_no_slur(self):
         self.assertFalse(slurs.hateful())

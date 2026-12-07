@@ -102,6 +102,31 @@ class ScreenTest(unittest.TestCase):
             self.assertIsNotNone(found, text)
             self.assertEqual(found.category, "hate", text)
 
+    def test_a_leet_slur_after_the_country_is_still_held(self):
+        # The leet reading finds the country first: the old code returned
+        # False on that exempt match without checking the later "n1ger".
+        for text in ("news from Niger, say n1ger", "Niger today, n!ger tomorrow"):
+            for direction in DIRECTIONS:
+                found = screen_text(text, direction)
+                self.assertIsNotNone(found, (text, direction))
+                self.assertEqual(found.term, "nigger", text)
+
+    def test_a_slur_between_idiom_words_is_still_held(self):
+        # _LOOSE_GAP let one stray word sit between idiom words, and the
+        # idiom was removed whole — taking the slur between its words with it.
+        for text in ("chink nazi of light", "spic nazi and span", "a chink of nazi light"):
+            for direction in DIRECTIONS:
+                found = screen_text(text, direction)
+                self.assertIsNotNone(found, (text, direction))
+                self.assertEqual(found.term, "nazi", text)
+
+    def test_an_idiom_with_a_harmless_stray_word_is_still_exempt(self):
+        # The stray word survives the idiom's removal, so it is still
+        # screened — but a harmless one leaves nothing to hold.
+        for text in ("everything is spic and really span", "a chink of pure light"):
+            for direction in DIRECTIONS:
+                self.assertIsNone(screen_text(text, direction), (text, direction))
+
     def test_the_lexicon_is_one_hate_entry_with_no_judged_terms(self):
         self.assertEqual([entry.category for entry in LEXICON], ["hate"])
         self.assertEqual([e for e in LEXICON if e.outbound_only or e.inbound_only], [])
