@@ -993,7 +993,10 @@ def read_slot_and_desk(room: Room, args: argparse.Namespace) -> tuple[Json, Json
     if args.desk:
         try:
             desk = json.loads(Path(args.desk).read_text(encoding="utf-8"))
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, RecursionError) as exc:
+            # json recurses per level: a desk file nested too deeply raises
+            # RecursionError, not ValueError, so it needs naming here or
+            # the run dies with a traceback instead of a clean Stop.
             raise Stop("failed", f"the saved desk could not be read: {exc}", 1, failure="studio") from exc
     else:
         ok, got = room.hand(["story", "desk"])
