@@ -54,7 +54,7 @@ HOLD = (1, 8)
 #: The longest clip a beat may ask for (media/narration.py BEAT_MAX).
 PROMPT_SECONDS = 15
 #: (d) for a Teeny beat: no money on screen (the Teeny words are its own).
-MONEY = re.compile(r"\b(" + rules.MONEY_WORDS + r")\b", re.I)
+MONEY = re.compile(r"(\$[a-z]{2,10}\b|\b(" + rules.MONEY_WORDS + r")\b)", re.I)
 
 #: Said to the skit judge before its own rules: what a film is, and whose
 #: words the narration is.

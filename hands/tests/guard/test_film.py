@@ -90,6 +90,12 @@ class ScreenTest(support.Scratch):
                            "names Elon Musk")
         self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " It counts a pile of coins."), STORY),
                            "brings in 'coins'")
+        self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $TINY banner hangs behind it."), STORY),
+                           "brings in '$TINY'")
+        self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $SOL banner hangs behind it."), STORY),
+                           "brings in '$SOL'")
+        self.assertEqual(film.screen(with_beat(2, action=TEENY_ACTION + " A tiny shelf stands in the corner."), STORY),
+                         [])
         self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " It is naked."), STORY), "naked")
 
     def test_the_narration_is_screened_like_the_posts_words(self):
