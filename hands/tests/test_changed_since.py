@@ -120,6 +120,17 @@ class ChangedSinceTest(unittest.TestCase):
             self.assertEqual(result["reason"], "missing_or_corrupt_state")
             self.assertTrue(self.read(T0)["changed"])
 
+    def test_malformed_hash_or_gap_type_is_corrupt_state(self):
+        self.read(T0)
+        path = Path(self.directory, "queue.json")
+        original = json.loads(path.read_text())
+        for changes in ({"hash": "x"}, {"gap_seconds": True}, {"gap_seconds": 3600.5}):
+            path.write_text(json.dumps(dict(original, **changes)), encoding="utf-8")
+            result = self.due("2026-12-03T06:01:00Z")
+            self.assertTrue(result["due"])
+            self.assertEqual(result["reason"], "missing_or_corrupt_state")
+            self.assertTrue(self.read(T0)["changed"])
+
     def test_out_of_range_offset_time_is_unusable_not_a_crash(self):
         for bad in ("9999-12-31T23:59:59-14:00", "0001-01-01T00:00:00+14:00"):
             self.assertIsNone(changed_since.parse_time(bad))
