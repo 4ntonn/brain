@@ -95,6 +95,11 @@ class JudgeTest(support.WithCore):
             {"response": json.dumps({"verdict": "maybe"})},
             {"response": json.dumps({"verdict": "Clean"})},
             {"response": json.dumps({"verdict": "clean", "category": "spam"})},
+            # A clean verdict names no prohibited line (ANSWER_SHAPE: `none`
+            # when the text is clean); a judge that still names one
+            # contradicts itself, so the answer is unreadable, not clean.
+            {"response": json.dumps({"verdict": "clean", "category": "sexual"})},
+            {"response": json.dumps({"verdict": "clean", "category": "hate"})},
             {"response": json.dumps({"verdict": "clean", "reason": 5})},
             {"response": "I cannot help with that."},
             {"response": "[1, 2]"},
