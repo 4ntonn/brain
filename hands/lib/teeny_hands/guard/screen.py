@@ -114,6 +114,16 @@ def term_pattern(term: str, loose_gaps: bool, niger_exception: bool = True) -> r
 
 _IDIOM_PATTERNS = [term_pattern(idiom, True) for idiom in IDIOMS]
 
+# The idioms read in one pass, so one idiom's replacement can never feed
+# another's match: "chink spic of and span light" keeps "of" from the
+# first idiom, and a second pass would read "chink of light" and remove
+# "chink" with it. One pass leaves "chink  of  light", and "chink" is held.
+_IDIOM_PATTERN = (
+    re.compile("|".join(f"(?:{pattern.pattern})" for pattern in _IDIOM_PATTERNS))
+    if _IDIOM_PATTERNS
+    else None
+)
+
 
 def term_patterns(term: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
     """The two patterns one term is read with: the plain reading refuses
@@ -165,9 +175,8 @@ def normalise_for_screen(text: str, idioms: bool) -> tuple[str, str]:
     """The text as the screen reads it: folded, unspaced, idioms removed.
     Returns the plain reading and the leetspeak one."""
     plain = unicodedata.normalize("NFKC", text).lower().translate(_ZERO_WIDTH)
-    if idioms:
-        for idiom in _IDIOM_PATTERNS:
-            plain = idiom.sub(_keep_stray_words, plain)
+    if idioms and _IDIOM_PATTERN is not None:
+        plain = _IDIOM_PATTERN.sub(_keep_stray_words, plain)
     return plain, plain.translate(_UNLEET)
 
 

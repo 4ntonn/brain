@@ -48,6 +48,9 @@ class HatefulTest(unittest.TestCase):
         self.assertTrue(slurs.hateful("news from Niger, say n1ger"))
         self.assertTrue(slurs.hateful("chink nazi of light"))
         self.assertTrue(slurs.hateful("spic nazi and span"))
+        # A slur outside an idiom is not built into another idiom by the
+        # first idiom's removal (see test_screen).
+        self.assertTrue(slurs.hateful("chink spic of and span light"))
 
     def test_nothing_or_not_text_is_no_slur(self):
         self.assertFalse(slurs.hateful())

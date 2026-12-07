@@ -120,6 +120,17 @@ class ScreenTest(unittest.TestCase):
                 self.assertIsNotNone(found, (text, direction))
                 self.assertEqual(found.term, "nazi", text)
 
+    def test_a_slur_outside_an_idiom_is_not_built_into_another(self):
+        # One idiom's removal must not assemble another idiom out of words
+        # that were never adjacent: "chink spic of and span light" keeps
+        # "of" from the first idiom, and a second pass then read "chink of
+        # light" and removed "chink" with it.
+        for text in ("chink spic of and span light",):
+            for direction in DIRECTIONS:
+                found = screen_text(text, direction)
+                self.assertIsNotNone(found, (text, direction))
+                self.assertEqual(found.term, "chink", text)
+
     def test_an_idiom_with_a_harmless_stray_word_is_still_exempt(self):
         # The stray word survives the idiom's removal, so it is still
         # screened — but a harmless one leaves nothing to hold.
