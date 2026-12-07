@@ -782,6 +782,12 @@ class DeepReads(WantsCase):
         (folder / "filed.jsonl").write_text(self.DEEP + "\n" + json.dumps({"want": "w:m15"}) + "\n")
         self.assertEqual(wants.read_filed(), [{"want": "w:m15"}])
 
+    def test_a_filed_line_that_is_not_valid_utf8_is_skipped(self):
+        folder = wants.wants_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "filed.jsonl").write_bytes(b"\xff\n" + (json.dumps({"want": "w:m15"}) + "\n").encode())
+        self.assertEqual(wants.read_filed(), [{"want": "w:m15"}])
+
     def test_a_rubric_nested_too_deeply_names_no_hands(self):
         self.assertEqual(wants._hands_of(self.DEEP), [])
 
