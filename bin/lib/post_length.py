@@ -12,7 +12,6 @@ bin/act measures a rewrite here before it sends one. The rule is the guard's
 own, imported rather than copied: `post_length` (UTF-16 code units, as X and
 the guard's hard limit count them) and `field_limit` (the surface's limit on
 `text`: 280 on X). Exits 2 on a body that is not a list of strings.
-
 """
 
 from __future__ import annotations
