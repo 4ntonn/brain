@@ -39,7 +39,7 @@ class MeasureTest(unittest.TestCase):
 
 class CliTest(unittest.TestCase):
     def run_it(self, body: str) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, str(SCRIPT), "x"], input=body, capture_output=True, text=True, check=False)
+        return subprocess.run([sys.executable, str(SCRIPT), "x"], input=body, capture_output=True, text=True)
 
     def test_prints_the_measure(self):
         done = self.run_it(json.dumps(["hi"]))
@@ -49,6 +49,11 @@ class CliTest(unittest.TestCase):
     def test_refuses_a_body_that_is_not_a_list_of_strings(self):
         self.assertEqual(self.run_it('{"text": "hi"}').returncode, 2)
         self.assertEqual(self.run_it("not json").returncode, 2)
+
+    def test_refuses_a_body_with_a_lone_surrogate(self):
+        done = self.run_it('["\ud800"]')
+        self.assertEqual(done.returncode, 2)
+        self.assertNotIn("Traceback", done.stderr)
 
 
 if __name__ == "__main__":
