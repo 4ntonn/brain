@@ -33,6 +33,14 @@ class HatefulTest(unittest.TestCase):
         for text in ("a spicy take", "the nazareth office", "spectacular retardant foam"):
             self.assertFalse(slurs.hateful(text), text)
 
+    def test_plain_words_that_share_a_slur_s_letters_are_no_slur(self):
+        # The country Niger, and the idioms "spic and span" and "a chink of
+        # light": the guard's screen lets them through, and so does this one.
+        for text in ("news from Niger today", "everything is spic and span",
+                     "a chink of light through the blinds"):
+            self.assertFalse(slurs.hateful(text), text)
+        self.assertTrue(slurs.hateful("news from Niger, you nigger"))
+
     def test_nothing_or_not_text_is_no_slur(self):
         self.assertFalse(slurs.hateful())
         self.assertFalse(slurs.hateful("", "   ", None))  # type: ignore[arg-type]

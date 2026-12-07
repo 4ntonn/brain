@@ -75,11 +75,30 @@ class ScreenTest(unittest.TestCase):
         for text in ("follow us on X", "see x.com/teenydroid", "x", "xxx"):
             self.assertIsNone(screen_text(text, INBOUND), text)
 
-    def test_the_lexicon_is_one_hate_entry_with_no_judged_terms_or_idioms(self):
+    def test_plain_words_that_share_a_slur_s_letters_are_not_held(self):
+        # "Niger" reads as the slur only because term_pattern collapses the
+        # doubled g; "spic and span" and "a chink of light" are idioms that
+        # name no slur. None of them is held, in any direction.
+        for text in ("news from Niger today", "the capital of Niger is Niamey", "Niger's uranium mines",
+                     "everything is spic and span", "the house is spic-and-span",
+                     "a chink of light through the blinds"):
+            for direction in DIRECTIONS:
+                self.assertIsNone(screen_text(text, direction), (text, direction))
+
+    def test_the_bare_slur_is_still_held_beside_the_plain_words(self):
+        for text in ("what a nigger", "niggers everywhere", "you spic", "a chink stole my bike",
+                     "spic and span, you spic", "news from Niger, you nigger"):
+            found = screen_text(text, OUTBOUND)
+            self.assertIsNotNone(found, text)
+            self.assertEqual(found.category, "hate", text)
+
+    def test_the_lexicon_is_one_hate_entry_with_no_judged_terms(self):
         self.assertEqual([entry.category for entry in LEXICON], ["hate"])
         self.assertEqual([e for e in LEXICON if e.outbound_only or e.inbound_only], [])
         self.assertEqual(JUDGED_TERMS, frozenset())
-        self.assertEqual(IDIOMS, ())
+        # Two idioms since 2026-12-08: phrases that contain a listed word
+        # and mean nothing by it (see the plain-words test above).
+        self.assertEqual(IDIOMS, ("spic and span", "chink of light"))
         terms = [t for entry in LEXICON for t in entry.terms]
         self.assertEqual(len(set(terms)), len(terms))
         # teeny_hands.slurs reads the same entry (the studio's outside screen).
@@ -88,6 +107,11 @@ class ScreenTest(unittest.TestCase):
 
     def test_without_idioms_the_reading_is_the_same(self):
         self.assertEqual(screen_text_with("what a retard", INBOUND, idioms=False).term, "retard")
+        # The idiom phrases are held again with the idiom list off; the
+        # Niger exception is not an idiom, so it still lets the country
+        # through.
+        self.assertEqual(screen_text_with("everything is spic and span", INBOUND, idioms=False).term, "spic")
+        self.assertIsNone(screen_text_with("news from Niger today", INBOUND, idioms=False))
 
     def test_ignores_blank_text(self):
         self.assertIsNone(screen_text("   ", OUTBOUND))

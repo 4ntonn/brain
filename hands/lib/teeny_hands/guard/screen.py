@@ -75,6 +75,13 @@ def term_pattern(term: str, loose_gaps: bool) -> re.Pattern[str]:
         body = f"{letters[0]}{{{len(letters)},}}"
         return re.compile(f"{_NOT_AFTER_ALNUM}(?:{body}){_NOT_BEFORE_ALNUM}", re.IGNORECASE)
     body = ""
+    # "nigger" reads "niger" too: the doubled g below collapses to `g+`, so
+    # the country matches the slur. A match that is exactly the country is
+    # not the slur, so the pattern refuses that one reading and no other: a
+    # stretched "niggger", a leet "n1gger" and the slur beside the country
+    # still match.
+    if term.lower() == "nigger":
+        body = "(?!niger(?![a-zA-Z0-9]))"
     previous: str | None = None
     for c in term.lower():
         if c in " -":

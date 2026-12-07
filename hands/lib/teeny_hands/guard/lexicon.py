@@ -84,9 +84,11 @@ JUDGED_TERMS: frozenset[str] = frozenset()
 
 
 # Turns of phrase that contain a listed word and mean nothing by it. Removed
-# before matching. None since 2026-11-22: every idiom there was ("killing it",
-# "bite the bullet") covered a word that is no longer listed.
-IDIOMS: tuple[str, ...] = ()
+# before matching. Two since 2026-12-08: "spic and span" and "a chink of
+# light" name no slur, but each contains one the screen still lists. The
+# country "Niger" is not one: it reads as the slur only because the doubled
+# g collapses (screen.py), so it is excepted there, not here.
+IDIOMS: tuple[str, ...] = ("spic and span", "chink of light")
 
 
 # Sex aimed at a child or a family member, held on sight in every direction
