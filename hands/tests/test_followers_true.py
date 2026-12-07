@@ -114,6 +114,17 @@ class FollowersTrueTest(unittest.TestCase):
         self.assertEqual(out["verdict"], "unchanged")
         self.assertEqual(len(self.lines()), 1)
 
+    def test_a_reading_without_read_at_is_a_failed_read_not_a_new_snapshot(self):
+        # Without read_at the same snapshot cannot be told from the next
+        # one, so recording it twice would confirm its own pending jump.
+        self.series(333, 334, 333, 333, 335)
+        self.pulse({"status": "ok", "audience": [{"metric": "x.followers", "value": 240}]})
+        for _ in range(2):
+            code, out = self.run_tool("record")
+            self.assertEqual(code, 3, out)
+            self.assertEqual(out["accepted"], 335)
+        self.assertEqual(len(self.lines()), 5)
+
     # --- stats ------------------------------------------------------------------------
 
     def test_stats_over_a_series(self):

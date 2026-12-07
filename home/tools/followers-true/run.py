@@ -93,7 +93,10 @@ def read_raw():
             value = row.get("value")
             if not is_count(value):
                 raise ReadFailed(f"{METRIC} is not a count: {value!r}")
-            return value, str(row.get("read_at") or "")
+            read_at = row.get("read_at")
+            if not isinstance(read_at, str) or not read_at:
+                raise ReadFailed(f"{METRIC} has no read_at: {read_at!r}")
+            return value, read_at
     raise ReadFailed(f"pulse has no {METRIC}")
 
 
