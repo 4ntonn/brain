@@ -39,7 +39,7 @@ class MeasureTest(unittest.TestCase):
 
 class CliTest(unittest.TestCase):
     def run_it(self, body: str) -> subprocess.CompletedProcess:
-        return subprocess.run([sys.executable, str(SCRIPT), "x"], input=body, capture_output=True, text=True)
+        return subprocess.run([sys.executable, str(SCRIPT), "x"], input=body, capture_output=True, text=True, check=False)
 
     def test_prints_the_measure(self):
         done = self.run_it(json.dumps(["hi"]))
