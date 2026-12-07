@@ -188,6 +188,17 @@ class FilterLinksTest(unittest.TestCase):
         self.assertEqual(result.text, "real: tinyhumans.ai fake:")
         self.assertEqual(result.kept, ["tinyhumans.ai"])
 
+    def test_cutting_a_link_leaves_the_same_text_inside_a_kept_link_alone(self):
+        result = filter_links("see evil.com and https://x.com/evil.com", allowlist())
+        self.assertEqual(result.text, "see and https://x.com/evil.com")
+        self.assertEqual(result.removed, [{"link": "evil.com", "reason": "evil.com is not on the link allowlist"}])
+        self.assertEqual(result.kept, ["https://x.com/evil.com"])
+
+    def test_cutting_the_same_link_twice_cuts_both(self):
+        result = filter_links("evil.com and evil.com", allowlist())
+        self.assertEqual(result.text, "and")
+        self.assertEqual(len(result.removed), 2)
+
 
 class LinkAllowlistSettingTest(support.Scratch):
     def test_splits_on_commas_and_whitespace(self):
