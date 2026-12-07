@@ -279,7 +279,7 @@ class ProgramTest(unittest.TestCase):
         self.assertEqual(url, "http://ladder:6969/v1/chat/completions")
         self.assertEqual(headers["Authorization"], "Bearer lk")
         self.assertEqual(body["model"], "glm-5.3-flash")
-                self.assertEqual(body["messages"][0], {"role": "system", "content": "sys"})
+        self.assertEqual(body["messages"][0], {"role": "system", "content": "sys"})
 
     def test_an_empty_choices_list_is_retried_then_a_backroom_error(self):
         with tempfile.TemporaryDirectory() as out:
