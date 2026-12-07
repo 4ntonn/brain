@@ -279,7 +279,81 @@ class ProgramTest(unittest.TestCase):
         self.assertEqual(url, "http://ladder:6969/v1/chat/completions")
         self.assertEqual(headers["Authorization"], "Bearer lk")
         self.assertEqual(body["model"], "glm-5.3-flash")
-        self.assertEqual(body["messages"][0], {"role": "system", "content": "sys"})
+                self.assertEqual(body["messages"][0], {"role": "system", "content": "sys"})
+
+    def test_an_empty_choices_list_is_retried_then_a_backroom_error(self):
+        with tempfile.TemporaryDirectory() as out:
+            (Path(out) / "spine.env").write_text("LADDER_URL=http://ladder:6969/v1/\nLADDER_API_KEY=lk\n")
+            (Path(out) / "teeny.env").write_text("ANTHROPIC_API_KEY=ak\n")
+            calls = []
+
+            def fake_post(url, headers, body, timeout=300):
+                calls.append((url, headers, body))
+                return {"choices": []}
+
+            real, backroom._post = backroom._post, fake_post
+            try:
+                ask = backroom.provider({}, Path(out) / "teeny.env")
+                with self.assertRaises(backroom.BackroomError):
+                    ask("glm-5.3-flash", "sys", [{"role": "user", "content": "go"}])
+            finally:
+                backroom._post = real
+            self.assertEqual(len(calls), 3)
+
+    def test_a_non_dict_provider_answer_is_retried_then_a_backroom_error(self):
+        with tempfile.TemporaryDirectory() as out:
+            (Path(out) / "spine.env").write_text("LADDER_URL=http://ladder:6969/v1/\nLADDER_API_KEY=lk\n")
+            (Path(out) / "teeny.env").write_text("ANTHROPIC_API_KEY=ak\n")
+            calls = []
+
+            def fake_post(url, headers, body, timeout=300):
+                calls.append((url, headers, body))
+                return ["x"]
+
+            real, backroom._post = backroom._post, fake_post
+            try:
+                ask = backroom.provider({}, Path(out) / "teeny.env")
+                with self.assertRaises(backroom.BackroomError):
+                    ask("glm-5.3-flash", "sys", [{"role": "user", "content": "go"}])
+            finally:
+                backroom._post = real
+            self.assertEqual(len(calls), 3)
+
+    def test_a_provider_answer_nested_too_deeply_is_retried_then_a_backroom_error(self):
+        with tempfile.TemporaryDirectory() as out:
+            (Path(out) / "spine.env").write_text("LADDER_URL=http://ladder:6969/v1/\nLADDER_API_KEY=lk\n")
+            (Path(out) / "teeny.env").write_text("ANTHROPIC_API_KEY=ak\n")
+            calls = []
+
+            def fake_post(url, headers, body, timeout=300):
+                calls.append((url, headers, body))
+                raise RecursionError("too deeply nested")
+
+            real, backroom._post = backroom._post, fake_post
+            try:
+                ask = backroom.provider({}, Path(out) / "teeny.env")
+                with self.assertRaises(backroom.BackroomError):
+                    ask("glm-5.3-flash", "sys", [{"role": "user", "content": "go"}])
+            finally:
+                backroom._post = real
+            self.assertEqual(len(calls), 3)
+
+    def test_chan_sparks_that_is_not_a_list_is_a_backroom_error(self):
+        for sparks_value in (5, "abc"):
+            def fake_run(argv, value=sparks_value, **kwargs):
+                class Done:
+                    stdout = json.dumps({"ok": True, "sparks": value})
+
+                return Done()
+
+            real_run = backroom.subprocess.run
+            backroom.subprocess.run = fake_run
+            try:
+                sparks = backroom.chan_sparks(Path("."), {})
+                with self.assertRaises(backroom.BackroomError):
+                    sparks(1, "seed")
+            finally:
+                backroom.subprocess.run = real_run
 
     def run_main(self, argv, sparks):
         out = tempfile.mkdtemp()
