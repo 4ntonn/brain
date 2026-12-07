@@ -182,6 +182,24 @@ class ThreadWalkFlagsTest(unittest.TestCase):
         self.assertNotIn("Traceback", proc.stderr)
         self.assertIn("1 rows", proc.stdout)
 
+    def test_an_uppercase_uuid_is_a_full_uuid_not_a_short_id(self):
+        # A uuid is case-insensitive: an uppercase thread id and find
+        # target used to be reported SHORT-ID and skipped, even though
+        # they are full uuids. They walk and match the lowercase rows.
+        answer = ('{"status": "ok", "result": {"json": {"comments": '
+                  '[{"id": "aaaaaaaa-1111-2222-3333-444444444444", '
+                  '"author": {"name": "x"}}], '
+                  '"has_more": false, "count": 1}}}')
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = self.fake_cli(tmp, answer)
+            proc = self.run_tool(
+                "52D1AF95-51A1-4DD8-84E0-5DE3D3AA334C",
+                "--find", "AAAAAAAA-1111-2222-3333-444444444444,upper",
+                TEENY_CLI=cli)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("SHORT-ID", proc.stdout)
+        self.assertIn("FOUND upper", proc.stdout)
+
     def test_a_missing_cli_binary_is_a_fetch_failure_not_a_traceback(self):
         # A plain clone has no bin/teeny: the page failed, so the run ends
         # FETCH-FAILED with exit 1, the way a timeout does — no traceback.
