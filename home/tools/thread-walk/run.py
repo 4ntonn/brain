@@ -34,7 +34,8 @@ import json, os, re, subprocess, sys, time
 ME = "teenydroid"
 PAGE_CAP = 20
 UUID_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE)
 CALL_TIMEOUT = 60
 
 
@@ -188,14 +189,14 @@ def summarize(post_id, rows, meta, errors, targets):
         print(f"     UNANSWERED-MINE d{r['depth']} {r['id']} "
               f"{r['created_at']} :: {r['content'][:60]}")
     for label, prefix in targets:
-        if hits := [r for r in rows if r["id"].startswith(prefix)]:
+        if hits := [r for r in rows if r["id"].lower().startswith(prefix)]:
             for h in hits:
                 print(f"   FOUND {label}: id={h['id']} parent={h['parent']} "
                       f"author={h['author']} at={h['created_at']} "
                       f"mine={h['mine']} status={h['status']}"
                       f" :: {h['content'][:50]}")
         elif as_parent := [r for r in rows
-                           if (r["parent"] or "").startswith(prefix)]:
+                           if (r["parent"] or "").lower().startswith(prefix)]:
             for h in as_parent:
                 print(f"   FOUND(parent) {label}: child={h['id']} "
                       f"at={h['created_at']} author={h['author']}")
@@ -290,7 +291,10 @@ def main():
     bad = [t for t in threads if not UUID_RE.match(t)]
     for t in bad:
         print(f"SHORT-ID {t[:8]}: not a full uuid; skipped, not sent")
-    threads = [t for t in threads if t not in bad]
+    # A uuid is case-insensitive, so an uppercase one is a full uuid,
+    # not a short id; lower it so the API path and the row matching
+    # below see the one spelling the rows carry.
+    threads = [t.lower() for t in threads if t not in bad]
     if not threads:
         sys.exit(f"no walkable thread ids"
                  + (f" ({len(bad)} short id(s) skipped)" if bad else "")
@@ -300,7 +304,7 @@ def main():
         if not UUID_RE.match(prefix):
             print(f"SHORT-ID {label} ({prefix}): not a full uuid; full ids "
                   f"come only from a fresh live listing, never from memory")
-    targets = [(l, p) for l, p in targets if UUID_RE.match(p)]
+    targets = [(l, p.lower()) for l, p in targets if UUID_RE.match(p)]
     if not threads and not targets:
         sys.exit(1)
     blob, failed = {}, False
