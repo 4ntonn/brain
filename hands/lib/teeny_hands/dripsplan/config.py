@@ -43,7 +43,9 @@ class ConfigError(Exception):
 
 
 def _single_closed(text):
-    """True if a single-quoted scalar ends on a real closing quote.
+    """How a single-quoted scalar ends: "closed" if it ends on a real
+    closing quote, "unterminated" if no closing quote exists, "trailing"
+    if the quote closes early and text follows it.
 
     `''` inside is one escaped apostrophe, so a scalar ending in `''` may
     never close at all: `'abc''` is `abc` plus an escaped quote and no
@@ -56,18 +58,22 @@ def _single_closed(text):
             if i + 1 < len(text) and text[i + 1] == "'":
                 i += 2
                 continue
-            return i == len(text) - 1
+            return "closed" if i == len(text) - 1 else "trailing"
         i += 1
-    return False
+    return "unterminated"
 
 
 def _scalar(raw):
     text = raw.strip()
     if len(text) >= 2 and text[0] == text[-1] and text[0] in "\"'":
         if text[0] == "'":
-            if not _single_closed(text):
+            closed = _single_closed(text)
+            if closed == "unterminated":
                 raise ConfigError(
                     [f"unterminated single-quoted scalar: {text!r}"])
+            if closed == "trailing":
+                raise ConfigError(
+                    [f"text after closing quote in single-quoted scalar: {text!r}"])
             return text[1:-1].replace("''", "'")
         try:
             decoded = json.loads(text)

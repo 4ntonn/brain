@@ -121,6 +121,18 @@ class DripsplanTest(unittest.TestCase):
                 config.validate(config.read_text(
                     f"note: {note}\nentries: [a/b]\nweights: [100]\n"))
 
+    def test_the_close_error_says_which_case_it_hit(self):
+        # 'abc'' never closes, so the error says unterminated; 'a' b'
+        # does close, after a, so the error names the text after the
+        # close instead of sending the reader looking for a closing
+        # quote that is not missing.
+        for note, message in (("'abc''", "unterminated single-quoted scalar"),
+                              ("'a' b'", "text after closing quote in single-quoted scalar")):
+            with self.assertRaises(config.ConfigError) as ctx:
+                config.validate(config.read_text(
+                    f"note: {note}\nentries: [a/b]\nweights: [100]\n"))
+            self.assertIn(message, "; ".join(ctx.exception.issues))
+
     def test_a_single_quoted_scalar_ending_in_an_escaped_quote_closes(self):
         # The twin of the refusal above: 'a''' does close, after its escaped
         # quote, and still reads as a'.
