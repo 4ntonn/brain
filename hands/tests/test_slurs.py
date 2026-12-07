@@ -39,6 +39,9 @@ class HatefulTest(unittest.TestCase):
         for text in ("news from Niger today", "everything is spic and span",
                      "a chink of light through the blinds"):
             self.assertFalse(slurs.hateful(text), text)
+        # The leet single-g spellings are the slur, not the country.
+        self.assertTrue(slurs.hateful("say n1ger now"))
+        self.assertTrue(slurs.hateful("say n!ger now"))
         self.assertTrue(slurs.hateful("news from Niger, you nigger"))
 
     def test_nothing_or_not_text_is_no_slur(self):

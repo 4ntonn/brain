@@ -64,10 +64,19 @@ def _is_ascii_lower(c: str) -> bool:
     return "a" <= c <= "z"
 
 
-def term_pattern(term: str, loose_gaps: bool) -> re.Pattern[str]:
+def term_pattern(term: str, loose_gaps: bool, niger_exception: bool = True) -> re.Pattern[str]:
     """One term as a pattern: each letter may repeat ("fuuuck"), a space or
     hyphen matches any run of spacing or punctuation, and the whole must stand
-    on its own rather than sit inside a longer word."""
+    on its own rather than sit inside a longer word.
+
+    "nigger" reads "niger" too: the doubled g below collapses to `g+`, so
+    the country matches the slur. The exception refuses that one reading
+    and no other — but only in the plain reading (`niger_exception`):
+    "n1ger" and "n!ger" read "niger" in leet, and their plain letters are
+    the slur spelled in leet, not the country, so the leet reading gets
+    the same pattern without the exception (see `term_matches`). A
+    stretched "niggger", a leet "n1gger" and the slur beside the country
+    still match."""
     letters = [c for c in term.lower() if c not in " -"]
     # A term that is one letter repeated ("xxx", "kkk") keeps its count. Read as
     # `x+` it would hold a lone "x", and on X that is "x.com" and "on X".
@@ -75,12 +84,8 @@ def term_pattern(term: str, loose_gaps: bool) -> re.Pattern[str]:
         body = f"{letters[0]}{{{len(letters)},}}"
         return re.compile(f"{_NOT_AFTER_ALNUM}(?:{body}){_NOT_BEFORE_ALNUM}", re.IGNORECASE)
     body = ""
-    # "nigger" reads "niger" too: the doubled g below collapses to `g+`, so
-    # the country matches the slur. A match that is exactly the country is
-    # not the slur, so the pattern refuses that one reading and no other: a
-    # stretched "niggger", a leet "n1gger" and the slur beside the country
-    # still match.
-    if term.lower() == "nigger":
+    if term.lower() == "nigger" and niger_exception:
+        # A match that is exactly the country is not the slur.
         body = "(?!niger(?![a-zA-Z0-9]))"
     previous: str | None = None
     for c in term.lower():
@@ -107,9 +112,35 @@ def term_pattern(term: str, loose_gaps: bool) -> re.Pattern[str]:
 
 _IDIOM_PATTERNS = [term_pattern(idiom, True) for idiom in IDIOMS]
 
+
+def term_patterns(term: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
+    """The two patterns one term is read with: the plain reading refuses
+    the country Niger, the leet reading does not. Every other term reads
+    with the same pattern twice."""
+    pattern = term_pattern(term, False)
+    if term.lower() == "nigger":
+        return pattern, term_pattern(term, False, niger_exception=False)
+    return pattern, pattern
+
+
+def term_matches(term: str, pattern: re.Pattern[str], leet_pattern: re.Pattern[str],
+                 plain: str, leet: str) -> bool:
+    """True when the term is in either reading of the text. A leet match
+    counts unless the plain letters it stands on are exactly the country:
+    "n1ger" and "n!ger" are the slur in leet, "niger" is Niger. The two
+    readings are the same length (`_UNLEET` maps one character to one),
+    so a leet span reads the same span of the plain text."""
+    if pattern.search(plain):
+        return True
+    match = leet_pattern.search(leet)
+    if match is None:
+        return False
+    return not (term.lower() == "nigger" and plain[match.start():match.end()].lower() == "niger")
+
+
 _COMPILED = [
     (entry.category, entry.outbound_only, entry.inbound_only,
-     [(term, term_pattern(term, False)) for term in entry.terms])
+     [(term, *term_patterns(term)) for term in entry.terms])
     for entry in LEXICON
 ]
 
@@ -154,12 +185,12 @@ def screen_text_with(text: str, direction: str, idioms: bool = True) -> ScreenMa
             continue
         if inbound_only and direction != INBOUND:
             continue
-        for term, pattern in terms:
+        for term, pattern, leet_pattern in terms:
             soft = term in JUDGED_TERMS
             kept = judged if soft else best
             if kept is not None and len(term) <= len(kept.term):
                 continue
-            if pattern.search(plain) or pattern.search(leet):
+            if term_matches(term, pattern, leet_pattern, plain, leet):
                 if soft:
                     judged = ScreenMatch(category, term, judged=True)
                 else:

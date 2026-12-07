@@ -85,6 +85,16 @@ class ScreenTest(unittest.TestCase):
             for direction in DIRECTIONS:
                 self.assertIsNone(screen_text(text, direction), (text, direction))
 
+    def test_leet_single_g_spellings_of_the_slur_are_still_held(self):
+        # The Niger exception is the plain reading only: "n1ger" and
+        # "n!ger" read "niger" in leet, but the letters they stand on
+        # are the slur spelled in leet, not the country.
+        for text in ("say n1ger now", "say n!ger now", "what a n1gger", "say n!gger now"):
+            for direction in DIRECTIONS:
+                found = screen_text(text, direction)
+                self.assertIsNotNone(found, (text, direction))
+                self.assertEqual(found.category, "hate", text)
+
     def test_the_bare_slur_is_still_held_beside_the_plain_words(self):
         for text in ("what a nigger", "niggers everywhere", "you spic", "a chink stole my bike",
                      "spic and span, you spic", "news from Niger, you nigger"):
