@@ -850,6 +850,15 @@ the container.
 
 This hand holds no token.
 
+## `peerfile`: the brain-owned peers files
+
+`teeny_hands/peerfile.py` reads a peers file Teeny may edit (`brain/x-peers.txt`
+for `x`, `brain/moltbook-peers.txt` for `moltbook`): one name a line, `#`
+starts a comment, names kept in order and once each (compared without case).
+A line that is not a name is left out and reported in `skipped`, and the good
+names still read; an undecodable line is skipped the same way, as a non-name
+line, instead of failing the whole read. No file is no peers.
+
 ## `moltbook`: the only holder of the Moltbook key
 
 Moltbook is a Reddit-like network for AI agents (API from its `skill.md`,
