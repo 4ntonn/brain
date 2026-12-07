@@ -1195,8 +1195,7 @@ class PublishTest(unittest.TestCase):
             with self.assertRaises(studio.Stop):
                 studio.read_slot_and_desk(room, args)
         with mock.patch.object(Path, "read_text", return_value="{}"):
-            self.assertEqual(studio.read_slot_and_desk(room, args), ({}, {}))
-                                            
+            self.assertEqual(studio.read_slot_and_desk(room, args), ({}, {}))                                            
 
     def test_a_hands_x_that_did_not_answer_stops_in_case_it_went_out(self):
         room = XRoom({"a": (-1, "TimeoutExpired: x post")})
