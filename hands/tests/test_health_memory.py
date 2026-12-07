@@ -116,7 +116,23 @@ class MemoryAlarmTest(unittest.TestCase):
             self.answer(malformed)
             self.assertEqual(health.check()["memory"]["embeddings"], "unreachable", malformed)
         # Three malformed checks in a row are the outage the alarm exists for: raised on the second, open on the third.
-        self.assertEqual((len(self.alarms()), self.state()["memory_down"]), (1, 3))
+                self.assertEqual((len(self.alarms()), self.state()["memory_down"]), (1, 3))
+
+    def test_an_impossible_last_success_ms_is_down_not_a_crash(self):
+        # A last success that is infinite or after now is not a time: it is
+        # ignored instead of crashing the check in int() or _iso(), and the
+        # embeddings are down, not a crash.
+        for last_ms in (1e400, 1e20):
+            body = ready(False, self.now(-3600), self.now(-5))
+            body["checks"]["embeddings"]["last_success_ms"] = last_ms
+            self.answer(body)
+            status = health.memory_status(self.now())
+            self.assertEqual(status["embeddings"], "down")
+            self.assertIsNone(status["last_embed_ok"])
+        self.answer(ready(False, self.now(-30), self.now(-5)))
+        status = health.memory_status(self.now())
+        self.assertEqual(status["embeddings"], "degraded")
+        self.assertIsNotNone(status["last_embed_ok"])
 
     def test_a_failed_close_is_retried_and_the_recovery_is_told_once(self):
         # Live shape: a refused close dropped the alarm and its issue number, so the
