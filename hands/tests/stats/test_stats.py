@@ -124,6 +124,11 @@ class StatsTest(unittest.TestCase):
                         {"success": True, "agent": {"karma": float("inf"), "follower_count": 7}})
         self.fake.route("GET", "/users/tiny-terminal",
                         {"login": "tiny-terminal", "followers": 10 ** 400, "public_repos": 3})
+        self.fake.route("GET", "/users/tiny-terminal/repos",
+                        [{"stargazers_count": 5}, {"stargazers_count": float("inf")},
+                         {"stargazers_count": float("nan")}, {"stargazers_count": 10 ** 400},
+                         {"stargazers_count": True}, {"stargazers_count": 2},
+                         {"stargazers_count": 100, "fork": True}])
         out = collect.snapshot()
         self.assertEqual(out["written"]["moltbook"], {"followers": 7.0})
         self.assertEqual(out["written"]["github"], {"public_repos": 3.0, "stars": 7.0})
