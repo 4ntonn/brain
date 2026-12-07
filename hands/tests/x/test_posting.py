@@ -837,6 +837,17 @@ class OutwardTest(Posting):
             publish.post({"text": "buy $TINY", "quote_of": "555"})
         self.assertEqual(caught.exception.detail["rule"], "outward_ticker")
 
+    def test_a_git_commit_hash_is_not_a_mint_address(self):
+        # A hex run is a subset of base58, so a 40-hex commit hash matched
+        # the mint pattern and the quote was refused; a real mint still is.
+        result = publish.post({"text": "fixed in aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, shipping now",
+                               "quote_of": "555"})
+        self.assertEqual(result["kind"], "quote")
+
+    def test_a_short_git_commit_hash_is_not_a_mint_address_either(self):
+        result = publish.post({"text": "see 0123456789abcdef0123456789abcdef for the fix", "quote_of": "555"})
+        self.assertEqual(result["kind"], "quote")
+
     def test_a_plain_quote_goes_out_and_tiny_in_lowercase_is_a_word(self):
         result = publish.post({"text": "a tiny agent kept the same memory layer for a week, it held", "quote_of": "555"})
         self.assertEqual(result["kind"], "quote")

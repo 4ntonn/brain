@@ -759,6 +759,9 @@ def check_voice(text: str, kind: str, asked: str = "") -> None:
 #: What an outward quote never carries: a cashtag, `TINY` in capitals, a
 #: Solana mint (base58, 32 to 44 characters), an EVM contract address, or
 #: pump.fun. Teeny's own token is for its own posts and for whoever asks.
+#: A run that is all hex is a commit hash, not a mint: hex is a subset of
+#: base58, so a 40-hex SHA matched the mint pattern and refused the quote.
+_HEX = frozenset("0123456789abcdefABCDEF")
 _OUTWARD = (
     ("a cashtag", re.compile(r"(?<![A-Za-z0-9_$])\$[A-Za-z][A-Za-z0-9_]{0,15}")),
     ("TINY", re.compile(r"(?<![A-Za-z0-9_])TINY(?![A-Za-z0-9_])")),
@@ -773,7 +776,8 @@ def check_outward(text: str) -> None:
     names no ticker, address or launchpad: refused, with a rewrite asked
     for, whatever the guard allowed."""
     for what, pattern in _OUTWARD:
-        if pattern.search(text):
+        hit = pattern.search(text)
+        if hit and not (what == "a mint address" and _HEX.issuperset(hit.group())):
             raise hand.Refused(
                 f"a quote of somebody else's post carries no ticker, address or launchpad, and this one has {what}. "
                 "Nothing was published; say it without.",
