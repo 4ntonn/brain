@@ -425,7 +425,10 @@ def provider(environ: dict[str, str], secrets_file: Path) -> Ask:
                 if text.strip():
                     return text
                 last = BackroomError("an empty answer")
-            except (urllib.error.URLError, OSError, KeyError, ValueError) as exc:
+                        except (urllib.error.URLError, OSError, KeyError, ValueError, IndexError, TypeError, RecursionError) as exc:
+                                # A provider answer can be empty, the wrong shape or nested
+                # too deeply: those are still not an answer, so they are
+                # retried like any other failure instead of crashing the run.
                 last = exc
             time.sleep(2 * (attempt + 1))
         raise BackroomError(f"{model} did not answer: {last}")
@@ -475,7 +478,10 @@ def chan_sparks(root: Path, environ: dict[str, str]) -> Sparks:
             raise BackroomError(f"hands/chan could not be read: {exc}") from None
         if not isinstance(got, dict) or not got.get("ok"):
             raise BackroomError(f"hands/chan failed: {str(got.get('error') if isinstance(got, dict) else got)[:200]}")
-        return [s for s in got.get("sparks") or [] if isinstance(s, dict) and s.get("premise")]
+        sparks = got.get("sparks") or []
+        if not isinstance(sparks, list):
+            raise BackroomError("hands/chan sparks is not a list")
+        return [s for s in sparks if isinstance(s, dict) and s.get("premise")]
 
     return sparks
 
