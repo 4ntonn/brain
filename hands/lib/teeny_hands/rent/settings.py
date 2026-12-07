@@ -29,6 +29,7 @@ cap.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Mapping
@@ -77,6 +78,10 @@ def _raw(env: Mapping[str, str], key: str) -> str:
 def _amount(env: Mapping[str, str], key: str) -> int:
     default, ceiling, zero = AMOUNTS[key]
     raw = _raw(env, key) or default
+    # Plain dollars and cents only: Decimal reads underscores and exponents,
+    # so 20_0 or 1e2 would silently lift the cap the value was meant to set.
+    if not re.fullmatch(r"\d+(\.\d{1,2})?", raw):
+        raise SettingsError(f"{key} must be a plain amount like 20 or 20.50")
     try:
         value = Decimal(raw)
     except InvalidOperation:
@@ -96,6 +101,10 @@ def _count(env: Mapping[str, str], key: str) -> int:
     raw = _raw(env, key)
     if not raw:
         return default
+    # Whole digits only: int reads underscores, so 6_0 would silently
+    # stretch the window the value was meant to set.
+    if not re.fullmatch(r"\d+", raw):
+        raise SettingsError(f"{key} is a whole number")
     try:
         value = int(raw)
     except ValueError:
