@@ -191,6 +191,22 @@ class CountTest(Base):
         self.assertEqual(out["skipped"], 4)
         self.assertEqual(out["days"][0]["originals"], 1)
 
+    def test_a_bool_or_non_positive_seq_and_a_bool_id_are_skipped(self):
+        # bool is an int in Python, so a receipt with seq true or id true
+        # used to count (the id as "True"); seq 0 and negative seqs counted
+        # too, though the chain's seqs start at 1.
+        rows = [receipt(1, "2026-12-03T08:00:00Z", "x.post", id="1"),
+                receipt(True, "2026-12-03T09:00:00Z", "x.post", id="2"),
+                receipt(0, "2026-12-03T10:00:00Z", "x.post", id="3"),
+                receipt(-4, "2026-12-03T11:00:00Z", "x.post", id="4"),
+                receipt(5, "2026-12-03T12:00:00Z", "x.post", id=True),
+                receipt(6, "2026-12-04T08:00:00Z", "github.comment", id=1)]
+        self.diary.write("2026-12-04", rows, head=6)
+        code, out, _ = self.run_tool("days=1", "until=2026-12-03")
+        self.assertEqual(code, 0)
+        self.assertEqual(out["skipped"], 4)
+        self.assertEqual(out["days"][0]["originals"], 1)
+        self.assertEqual(out["days"][0]["ids"], ["1"])
 
     def test_row_with_out_of_range_offset_time_is_skipped_not_a_crash(self):
         # The same OverflowError #954 fixed in changed-since: fromisoformat
