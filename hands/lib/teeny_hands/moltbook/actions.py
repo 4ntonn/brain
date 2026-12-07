@@ -1099,9 +1099,13 @@ def verify(pending_id: int, answer: str, api: RestApi | None = None) -> Json:
             conn.execute(f"UPDATE {table} SET status = ? WHERE {column} = ?", ("verified" if correct else "verification_failed", row["content_id"]))
         if correct:
             rules.set_failures(conn, 0)
-        else:
-            # A wrong answer counts like the hand's own: Moltbook counts it
-            # toward the suspension, so the lockout count must too.
+        elif str(row["note"] or "").startswith("rate limited"):
+            # Only this pending row was not counted yet: _settle() counts an
+            # unreadable challenge when it leaves it pending, but a 429 left
+            # it pending before the answer was sent, so this wrong answer is
+            # the challenge's first count. Counting every wrong answer would
+            # count an unreadable challenge twice and lock out after two
+            # failed challenges instead of three.
             rules.set_failures(conn, rules.failures(conn) + 1)
     if not correct:
         raise hand.Refused(f"Moltbook did not accept {formatted} ({why})", rule="verification_failed", id=pending_id,

@@ -835,7 +835,7 @@ class OperatorTest(Scratch, Refusing):
         self.assertEqual(actions.register("teenydroid", "hi")["would_register"], "teenydroid")
         self.assertEqual(self.mb.seen, [])
 
-    def test_a_wrong_operator_answer_counts_a_failure(self):
+    def test_a_wrong_operator_answer_on_an_unreadable_challenge_was_counted_already(self):
         self.created(ver=verification(UNREADABLE))
         error = self.refused(actions.post, {"submolt": "general", "title": "t"}, "verification")
         self.assertEqual(failures(), 1)
@@ -843,8 +843,30 @@ class OperatorTest(Scratch, Refusing):
         with self.assertRaises(hand.Refused) as caught:
             actions.verify(error.detail["pending_id"], "16")
         self.assertEqual(caught.exception.detail.get("rule"), "verification_failed")
-        self.assertEqual(caught.exception.detail.get("consecutive_failures"), 2)
-        self.assertEqual(failures(), 2)
+        # _settle() counted this challenge when it left it pending, so the
+        # wrong operator answer must not count it a second time.
+        self.assertEqual(caught.exception.detail.get("consecutive_failures"), 1)
+        self.assertEqual(failures(), 1)
+        self.assertEqual(rows("moltbook_pending")[0]["status"], "failed")
+        self.assertEqual(rows("moltbook_posts")[0]["status"], "verification_failed")
+
+    def test_a_wrong_operator_answer_after_a_429_counts_the_first_failure(self):
+        self.created(ver=verification())
+        self.mb.route("POST", "/verify", {"statusCode": 429, "message": "Rate limit exceeded", "retry_after_minutes": 12},
+                      status=429, headers={"Retry-After": "720"})
+        error = self.refused(actions.post, {"submolt": "general", "title": "t"}, "rate_limit")
+        # The 429 left the challenge pending before the answer was sent, so
+        # nothing was counted yet. (The rate-limit refusal carries no
+        # pending_id; the row is read from the ledger.)
+        self.assertEqual(failures(), 0)
+        pending_id = rows("moltbook_pending")[0]["id"]
+        self.assertTrue(rows("moltbook_pending")[0]["note"].startswith("rate limited"))
+        self.verified(ok=False)
+        with self.assertRaises(hand.Refused) as caught:
+            actions.verify(pending_id, "16")
+        self.assertEqual(caught.exception.detail.get("rule"), "verification_failed")
+        self.assertEqual(caught.exception.detail.get("consecutive_failures"), 1)
+        self.assertEqual(failures(), 1)
         self.assertEqual(rows("moltbook_pending")[0]["status"], "failed")
         self.assertEqual(rows("moltbook_posts")[0]["status"], "verification_failed")
 
