@@ -152,7 +152,18 @@ export interface Assembled {
 
 /** The chain head plus the text of the newest day files (newest first), as the site shows them. */
 export function assemble(head: number, files: string[], latest: number): Assembled {
-  const receipts = files.flatMap((text) => parseReceipts(text))
+  // One receipt per seq, newest first: a seq read twice (a day file listed
+  // twice, a line repeated) is one receipt, and the order the files arrived
+  // in is not the chain's order.
+  const seen = new Set<number>()
+  const receipts = files
+    .flatMap((text) => parseReceipts(text))
+    .filter((receipt) => {
+      if (seen.has(receipt.seq)) return false
+      seen.add(receipt.seq)
+      return true
+    })
+    .sort((a, b) => b.seq - a.seq)
   if (!receipts.length) return { head, latest: [], tally: [] }
   const counts = new Map<string, number>()
   for (const r of receipts) counts.set(r.kind, (counts.get(r.kind) ?? 0) + 1)
@@ -160,11 +171,15 @@ export function assemble(head: number, files: string[], latest: number): Assembl
     .map(([kind, count]) => ({ kind, count }))
     .sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind))
   const oldest = receipts[receipts.length - 1]
+  const effectiveHead = Math.max(head, receipts[0].seq)
   return {
-    head: Math.max(head, receipts[0].seq),
+    head: effectiveHead,
     latest: receipts.slice(0, latest),
     tally,
-    window: { from: oldest.at, count: receipts.length, complete: oldest.seq === 1 },
+    // Complete only when every seq from 1 to the head was read: reaching
+    // seq 1 past a gap (a day file missing from the listing) is not all
+    // of them, however old the oldest receipt read is.
+    window: { from: oldest.at, count: receipts.length, complete: oldest.seq === 1 && receipts.length === effectiveHead },
   }
 }
 
