@@ -75,10 +75,11 @@ def load_state(path):
         value = json.loads(raw)
         if not isinstance(value, dict):
             raise ValueError("state is not an object")
-        if not isinstance(value.get("hash"), str) or parse_time(value.get("next_at")) is None:
+        digest = value.get("hash")
+        gap_seconds = value.get("gap_seconds")
+        if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None or parse_time(value.get("next_at")) is None:
             raise ValueError("incomplete state")
-        gap = dt.timedelta(seconds=value["gap_seconds"])
-        if not dt.timedelta(0) < gap <= MAX_GAP:
+        if type(gap_seconds) is not int or not 0 < gap_seconds <= int(MAX_GAP.total_seconds()):
             raise ValueError("bad gap")
         return value
     except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError, json.JSONDecodeError):
