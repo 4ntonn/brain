@@ -65,6 +65,6 @@ Kinds: R = read: no side effect beyond its read cache; A = acting: posts, sends,
 
 Verbs named in the hand's source: `dm-callback`, `dm-connect`, `dm-mark`, `dm-send`, `dms`, `follow-up`, `get`, `ingest`, `like`, `links`, `mark`, `mentions`, `metrics`, `peer-suggest`, `peers`, `post`, `post-thread`, `quoted`, `reply`, `report`, `requests`, `search`, `skip-unreplyable`, `slot`, `subscribe`, `suggestions`, `thread`, `trending`, `twitr-accounts`, `twitr-connect`, `unsay`, `upload`, `user`, `users`, `whoami`.
 
-Flags named in the hand's source: `--alt`, `--confirm`, `--days`, `--file`, `--format`, `--ids`, `--limit`, `--max`, `--max-age-hours`, `--no-offer`, `--note`, `--per-peer`, `--per-story`, `--poll`, `--quote`, `--redirect-uri`, `--reuse-hours`, `--skip-quoted`, `--status`, `--stories`, `--to`, `--webhook-id`.
+Flags named in the hand's source: `--alt`, `--confirm`, `--days`, `--file`, `--format`, `--ids`, `--kind`, `--limit`, `--max`, `--max-age-hours`, `--no-offer`, `--note`, `--per-peer`, `--per-story`, `--poll`, `--quote`, `--redirect-uri`, `--reuse-hours`, `--skip-quoted`, `--status`, `--stories`, `--to`, `--webhook-id`.
 
 For one verb's exact flags, run `hands/x <verb> --help` (never put a VAR= in front of a command: the shell refuses it, and DRY_RUN is not yours to set). The full account is in docs/hands.md.
