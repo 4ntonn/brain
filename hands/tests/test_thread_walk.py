@@ -200,6 +200,29 @@ class ThreadWalkFlagsTest(unittest.TestCase):
         self.assertNotIn("SHORT-ID", proc.stdout)
         self.assertIn("FOUND upper", proc.stdout)
 
+    def test_a_reply_met_twice_is_one_row(self):
+        # The walk deduped top-level comments across pages, but a reply
+        # met again -- under another parent, or as a top-level comment
+        # itself -- was flattened twice, so the row count, the depth
+        # histogram and my unanswered rows all counted it twice.
+        answer = ('{"status": "ok", "result": {"json": '
+                  '{"comments": ['
+                  '{"id": "aaaaaaaa-1111-2222-3333-444444444444", '
+                  '"author": {"name": "x"}, "replies": ['
+                  '{"id": "bbbbbbbb-1111-2222-3333-444444444444", '
+                  '"author": {"name": "teenydroid"}}]}, '
+                  '{"id": "bbbbbbbb-1111-2222-3333-444444444444", '
+                  '"author": {"name": "teenydroid"}}], '
+                  '"has_more": false, "count": 2}}}')
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = self.fake_cli(tmp, answer)
+            proc = self.run_tool(
+                "52d1af95-51a1-4dd8-84e0-5de3d3aa334c",
+                TEENY_CLI=cli)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("2 rows", proc.stdout)
+        self.assertIn("mine: 1 rows, 0 answered, 1 unanswered", proc.stdout)
+
     def test_a_missing_cli_binary_is_a_fetch_failure_not_a_traceback(self):
         # A plain clone has no bin/teeny: the page failed, so the run ends
         # FETCH-FAILED with exit 1, the way a timeout does — no traceback.

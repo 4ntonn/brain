@@ -129,6 +129,12 @@ def walk(post_id, sort="new"):
 
             def rec(rs, dep, parent=None):
                 for r in rs:
+                    # One comment, one row: a reply met again (under
+                    # another parent, or as a top-level comment on a
+                    # later page) is the same comment, not a second one.
+                    if r["id"] in seen:
+                        continue
+                    seen.add(r["id"])
                     rows.append({
                         "id": r["id"], "depth": dep,
                         "author": (r.get("author") or {}).get("name"),
@@ -143,9 +149,6 @@ def walk(post_id, sort="new"):
                     rec(r.get("replies") or [], dep + 1, r["id"])
 
             for c in comments:
-                if c["id"] in seen:
-                    continue
-                seen.add(c["id"])
                 rec([c], 0)
         except RecursionError:
             errs.append(f"fetch-error p{page}: broker answer has a "
