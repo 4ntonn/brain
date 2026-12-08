@@ -427,7 +427,7 @@ def record_boot(commit: str | None = None, at: float | None = None) -> Json:
         commit = got.stdout.strip() if got.returncode == 0 else "unknown"
     try:
         marker = json.loads((state() / "spine-fallback.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         marker = None
     fell_back = isinstance(marker, dict) and bool(marker.get("to")) and commit.startswith(str(marker["to"])[:12])
     row = {"at": iso(hand.now() if at is None else at), "commit": commit, "fallback": fell_back}
