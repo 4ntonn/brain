@@ -728,6 +728,62 @@ class Restarts(EvolveCase):
         self.assertTrue(json.loads((old / "result.json").read_text())["interrupted"])
 
 
+class UnresumableGenerations(unittest.TestCase):
+    """evolve.resumable: a generation.json I cannot read as a generation to
+    resume (torn by a partial write, nested too deeply, not an object, or
+    naming learnings but no base) is marked interrupted, not a crash out of
+    the run: the same defect class as #1103's read_jsonl, in the resume gate
+    none of those touched."""
+
+    def setUp(self):
+        self.saved = {k: os.environ.get(k) for k in ("TEENY_ROOT", "TEENY_STATE", "TEENY_SECRETS", "EVOLVE_NOW")}
+        self.tmps: list[tempfile.TemporaryDirectory] = []
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for tmp in self.tmps:
+            tmp.cleanup()
+
+    def _root_with(self, content: bytes) -> Path:
+        """A fresh data root holding one unfinished generation whose meta is
+        CONTENT: a fresh root per case, so one case's leftovers cannot
+        pollute the next."""
+        tmp = tempfile.TemporaryDirectory()
+        self.tmps.append(tmp)
+        root = Path(tmp.name)
+        (root / "state").mkdir()
+        (root / "secrets").mkdir()
+        os.environ.update(TEENY_ROOT=str(root), TEENY_STATE=str(root / "state"),
+                          TEENY_SECRETS=str(root / "secrets"), EVOLVE_NOW=str(T0))
+        gen = evolve.gen_dir(8)
+        gen.mkdir(parents=True)
+        (gen / "generation.json").write_bytes(content)
+        return gen
+
+    def test_a_generation_whose_meta_i_cannot_read_is_marked_interrupted_not_a_crash(self):
+        cases = {
+            "torn": b'{"gen": 8, "learnings": [',
+            "nested": ('{"learnings": ' + "[" * 1_000_000 + "]" * 1_000_000 + "}").encode(),
+            "not-an-object": b'[1, 2, 3]',
+            "no-base": json.dumps({"gen": 8, "started_at": evolve.iso(T0), "learnings": []}).encode(),
+        }
+        for name, content in cases.items():
+            with self.subTest(case=name):
+                gen = self._root_with(content)
+                self.assertIsNone(evolve.resumable())
+                self.assertTrue(json.loads((gen / "result.json").read_text())["interrupted"])
+
+    def test_a_readable_generation_still_resumes(self):
+        gen = self._root_with(json.dumps({"gen": 8, "started_at": evolve.iso(T0), "base": "abc",
+                                          "learnings": []}).encode())
+        self.assertEqual(evolve.resumable(), 8)
+        self.assertFalse((gen / "result.json").exists())
+
+
 class NearDuplicates(EvolveCase):
     def test_changed_lines_ignore_context_order_and_whitespace(self):
         a = "--- a/x\n+++ b/x\n@@ -1,3 +1,4 @@\n ctx\n+new  line\n-old line\n"
