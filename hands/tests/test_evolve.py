@@ -792,6 +792,32 @@ class UnresumableGenerations(unittest.TestCase):
         self.assertIsNone(evolve.resumable())
         self.assertTrue(json.loads((gen / "result.json").read_text())["interrupted"])
 
+    def test_a_generation_with_a_learning_missing_its_id_is_marked_interrupted_not_a_crash(self):
+        # A mapping learning still crashes the resumed run when it lacks the
+        # fields the resume path reads: {"id"} is indexed for every pick
+        # (learning_text also reads "section" and "text"), so [{}] dies with
+        # KeyError and [{"id": "l1"}] dies one step later. Both must read as
+        # interrupted, not resumable.
+        cases = {
+            "no-id": [{}],
+            "id-only": [{"id": "l1"}],
+        }
+        for name, learnings in cases.items():
+            with self.subTest(case=name):
+                gen = self._root_with(json.dumps({"gen": 8, "started_at": evolve.iso(T0), "base": "abc",
+                                                  "learnings": learnings}).encode())
+                self.assertIsNone(evolve.resumable())
+                self.assertTrue(json.loads((gen / "result.json").read_text())["interrupted"])
+
+    def test_a_generation_with_a_valid_learning_still_resumes(self):
+        # A nonempty learning in the shape Learning.ref() writes (id, hash,
+        # section, text) still counts as resumable.
+        gen = self._root_with(json.dumps({"gen": 8, "started_at": evolve.iso(T0), "base": "abc",
+                                          "learnings": [{"id": "l1", "hash": "h", "section": "s",
+                                                         "text": "t"}]}).encode())
+        self.assertEqual(evolve.resumable(), 8)
+        self.assertFalse((gen / "result.json").exists())
+
     def test_the_daily_counter_survives_the_nested_generation_it_cannot_read(self):
         # resumable() marks the nested generation interrupted, but the run
         # then reaches preconditions -> generations_today(), which scans the
