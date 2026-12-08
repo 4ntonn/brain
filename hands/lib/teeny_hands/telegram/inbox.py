@@ -135,7 +135,9 @@ def ingest(limit: int = 100, bot: client.Bot | None = None) -> Mapping[str, Any]
             text = message.get("text") or message.get("caption")
             if not isinstance(text, str) or not text.strip():
                 continue
-            chat, sender = message["chat"], message.get("from") or {}
+            chat = message["chat"]
+            sender = message.get("from")
+            sender = sender if isinstance(sender, Mapping) else {}
             chat_id, mid = chat.get("id"), message.get("message_id")
             if not isinstance(chat_id, int) or not isinstance(mid, int):
                 continue
