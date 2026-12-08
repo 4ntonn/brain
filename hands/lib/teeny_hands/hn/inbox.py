@@ -50,7 +50,9 @@ def _time(item: Mapping[str, Any]) -> float | None:
         at = float(value)
     except OverflowError:
         return None
-    return at if math.isfinite(at) else None
+    # Storage (stimuli.at, hn_watch.last_seen) cannot take an integer past
+    # SQLite's range, and a time that far out is not a time HN sent.
+    return at if math.isfinite(at) and abs(at) <= 2**63 - 1 else None
 
 
 def _screen(text: str, context: Mapping[str, Any]) -> Any:
@@ -108,6 +110,9 @@ class _Run:
         """One comment someone else wrote: screened, then into the inbox."""
         if not reads.alive(item) or self.mine(item):
             return
+        at = _time(item)
+        if at is None:
+            return  # no usable time: not filed, on either scan path
         text = reads.plain(item.get("text"))
         if not text:
             return
@@ -126,7 +131,7 @@ class _Run:
             return
         payload: Json = {"story_id": story_id, "parent_id": parent.get("id"),
                          "url": f"{reads.ITEM_PAGE}{cid}", "to_teeny": self.mine(parent), **more}
-        if stimuli.add("hn", "comment", cid, text, who=author or None, payload=payload, at=item.get("time")):
+        if stimuli.add("hn", "comment", cid, text, who=author or None, payload=payload, at=at):
             self.counts["added"] += 1
 
 
