@@ -638,6 +638,14 @@ def archive() -> dict[str, Json]:
     return entries
 
 
+def _gen(value: Any) -> int | float:
+    """A generation as a number for sorting. The archive's own writer stores
+    an int, but a hand-edited or torn line may carry anything else, and
+    comparing an int generation with a string one raises TypeError and kills
+    the run; carried_back guards the same field with isinstance before int()."""
+    return value if isinstance(value, (int, float)) else 0
+
+
 def seed_entry() -> Json:
     return {"id": SEED_ID, "parent": None, "verdict": "seed", "gate": {"ok": True, "checks": []},
             "scores": None, "at": iso(now())}
@@ -699,7 +707,7 @@ def summary(entries: Mapping[str, Json]) -> Json:
             out["learning"] = e["learning"].get("id")
         return out
 
-    recent = sorted(real, key=lambda e: (e.get("gen") or 0, e.get("cand") or 0))[-12:]
+    recent = sorted(real, key=lambda e: (_gen(e.get("gen")), _gen(e.get("cand"))))[-12:]
     merged = [brief_of(e) for e in real if e.get("merged_at")]
     return {"entries": len(real), "verdicts": verdicts, "recent": [brief_of(e) for e in recent],
             "open": [brief_of(e) for e in open_prs(entries)], "merged": merged[-10:]}
@@ -860,7 +868,7 @@ def history(entries: Mapping[str, Json], item_id: str) -> list[Json]:
     oldest first."""
     return sorted((e for e in entries.values() if isinstance(e.get("learning"), Mapping)
                    and e["learning"].get("id") == item_id),
-                  key=lambda e: (e.get("gen") or 0, e.get("cand") or 0))
+                  key=lambda e: (_gen(e.get("gen")), _gen(e.get("cand"))))
 
 
 def carries(entry: Mapping[str, Any], item: Learning) -> bool:
@@ -2681,7 +2689,7 @@ def tried_before(entries: Mapping[str, Json], learning: Mapping[str, Any], files
         touched = sorted(_patch_files(e) & files) if files and not same else []
         if same or touched:
             rows.append((e, touched))
-    rows = sorted(rows, key=lambda r: (r[0].get("gen") or 0, r[0].get("cand") or 0))
+    rows = sorted(rows, key=lambda r: (_gen(r[0].get("gen")), _gen(r[0].get("cand"))))
     settling = [r for r in rows if not r[1] and _settles(r[0])]
     kept = rows[-MAX_TRIED:]
     if settling and settling[-1] not in kept:
@@ -6049,7 +6057,7 @@ class HandsPublisher:
 def open_prs(entries: Mapping[str, Json]) -> list[Json]:
     """The evolve pull requests still open, as the archive last heard."""
     return sorted((e for e in entries.values() if e.get("pr_number") and not e.get("merged_at") and not e.get("closed")),
-                  key=lambda e: (e.get("gen") or 0, e.get("cand") or 0))
+                  key=lambda e: (_gen(e.get("gen")), _gen(e.get("cand"))))
 
 
 def refresh_prs(entries: dict[str, Json], publisher: Publisher | None) -> list[str]:
@@ -7488,7 +7496,7 @@ def waiting(entries: Mapping[str, Json], learnings: list[Learning]) -> list[Json
     stale: its learning is open again, for a new candidate."""
     current = {item.id: item for item in learnings}
     out = []
-    for e in sorted(entries.values(), key=lambda e: (e.get("gen") or 0, e.get("cand") or 0)):
+    for e in sorted(entries.values(), key=lambda e: (_gen(e.get("gen")), _gen(e.get("cand")))):
         if e.get("verdict") != "waiting":
             continue
         ref = e.get("learning") or {}
@@ -9263,9 +9271,9 @@ def status() -> Json:
         "candidates": [{"id": e["id"], "learning": (e.get("learning") or {}).get("id"), "verdict": e.get("verdict"),
                         **({"eval": (e.get("eval") or {}).get("verdict")} if e.get("eval") else {}),
                         **({"pr_url": e["pr_url"]} if e.get("pr_url") else {})}
-                       for e in sorted([*current, *waits], key=lambda e: (e.get("gen") or 0, e.get("cand") or 0))],
+                       for e in sorted([*current, *waits], key=lambda e: (_gen(e.get("gen")), _gen(e.get("cand"))))],
         "deferred": [{"id": e["id"], "learning": (e.get("learning") or {}).get("id"), "reason": e.get("reason")}
-                     for e in sorted(entries.values(), key=lambda e: (e.get("gen") or 0, e.get("cand") or 0))
+                     for e in sorted(entries.values(), key=lambda e: (_gen(e.get("gen")), _gen(e.get("cand"))))
                      if e.get("verdict") == DEFERRED and e.get("gen") == latest],
         "merged": [{"id": e["id"], "title": e.get("title"), "merged_at": e.get("merged_at"),
                     "check": evolve_outcomes.describe(e.get("check")),
