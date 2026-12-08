@@ -445,12 +445,36 @@ def write_json(path: Path, value: Any) -> None:
 MAX_JSON_STARTS = 8
 
 
+def _carries_lone_surrogate(value: Any) -> bool:
+    """Whether VALUE, or a string nested in it (keys included), holds a lone
+    surrogate: a `\\ud800`-`\\udfff` a model's JSON escape can carry, which
+    strict UTF-8 cannot encode, so no file, prompt or pull request of it can
+    be written. Iterative: an answer nested past the interpreter's stack
+    parses, and a recursive walk of it would not."""
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            if any(0xD800 <= ord(ch) <= 0xDFFF for ch in item):
+                return True
+        elif isinstance(item, Mapping):
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return False
+
+
 def first_json(text: str) -> Any:
     """The first JSON object in a model's answer, in a code fence or not.
     A raw newline or tab inside a string is taken as written (models write
     markdown hypotheses that way), and a `{` in a line of prose before the
     answer is stepped over: the first of the next few that parses wins. An
-    answer cut off mid-string still fails, saying so."""
+    answer cut off mid-string still fails, saying so. So does one carrying
+    a lone surrogate: JSON allows the escape, but strict UTF-8 cannot write
+    it, so the answer could never be saved, shown or published; it is
+    stepped over the same way, and failing that the turn is asked once more
+    (see _json_turn)."""
     text = text.strip()
     if text.startswith("```"):
         text = text.split("\n", 1)[1] if "\n" in text else ""
@@ -471,7 +495,11 @@ def first_json(text: str) -> Any:
             first_error = first_error or "nested too deeply"
         else:
             if isinstance(value, dict):
-                return value
+                if _carries_lone_surrogate(value):
+                    first_error = first_error or ("a lone surrogate (\\ud800-\\udfff): "
+                                                  "text strict UTF-8 cannot write")
+                else:
+                    return value
         start = text.find("{", start + 1)
         if start < 0:
             break

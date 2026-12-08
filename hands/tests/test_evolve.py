@@ -1185,6 +1185,26 @@ class AnswersThatDoNotParse(unittest.TestCase):
             evolve.first_json(nested)
         self.assertIn("nested too deeply", str(err.exception))
 
+    def test_an_answer_with_a_lone_surrogate_is_not_json(self):
+        # A model answer may carry a lone surrogate as a JSON escape
+        # ("\ud800"): valid JSON, but strict UTF-8 cannot write it, so no
+        # file, prompt or pull request of it can be written either. It is
+        # no answer, the same as one cut off mid-string.
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.first_json('{"title": "t\\ud800"}')
+        self.assertIn("not JSON", str(err.exception))
+
+    def test_a_lone_surrogate_nested_in_the_answer_is_not_json(self):
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.first_json('{"title": "t", "edits": [{"new": "x\\udfff"}]}')
+        self.assertIn("not JSON", str(err.exception))
+
+    def test_a_clean_answer_after_a_surrogate_one_is_read(self):
+        # The surrogate object is stepped over like any other unusable
+        # parse: the first clean object that parses wins.
+        got = evolve.first_json('{"note": "x\\ud800"}\n{"title": "t", "component": "attention"}')
+        self.assertEqual(got["title"], "t")
+
 
 class RunJsonThatDoesNotParse(unittest.TestCase):
     """evolve.run_json: a hand answer nested too deeply is no answer, not a
