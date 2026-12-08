@@ -130,9 +130,9 @@ describe("startCore", () => {
     const badSpawnAttempts: unknown[] = [];
     const opts = {
       log: () => undefined,
-    spawn: (_cmd, args) => {
-      badSpawnAttempts.push(args);
-      throw new Error("gateway must not spawn on a bad port");
+      spawn: (_cmd: unknown, args: unknown) => {
+        badSpawnAttempts.push(args);
+        throw new Error("gateway must not spawn on a bad port");
       },
     };
     for (const bad of ["nope", "70000", "18789.5", "-1"]) {
