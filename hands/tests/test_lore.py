@@ -65,6 +65,14 @@ class EventsTest(LoreScratch):
         self.assertIn("night shift", got[0]["chronicle"])
         self.assertEqual(got[0]["title"], "open with what shipped")
 
+    def test_an_undecodable_chronicle_page_is_no_chronicle_not_no_generation(self):
+        self.archive({"id": "g3c1", "gen": 3, "merged_at": iso(T0 - 3600)})
+        page = self.root / "brain" / "narrative" / "chronicle" / "gen-3.md"
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_bytes(b"\xff\xfe not utf-8")
+        got = events.recent(1)["events"]
+        self.assertEqual([(e["kind"], e["gen"], e["chronicle"]) for e in got], [("generation", 3, None)])
+
     def test_a_promoted_generation_was_merged_by_the_loop(self):
         self.archive({"id": "g1c1", "gen": 1, "merged_at": iso(T0 - 60), "promoted_at": iso(T0 - 60)})
         self.assertEqual(events.recent(1)["events"][0]["merged_by"], "the loop")
