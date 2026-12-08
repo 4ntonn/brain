@@ -114,6 +114,7 @@ class ThreadTest(Scratch):
         self.assertFalse(got["truncated"])
 
     def test_a_kids_that_is_not_a_list_is_no_replies_not_a_crash(self):
+        self.configure(HN_CACHE_ENABLED="0")
         root = story(1, "the root", kids=[2])
         root["kids"] = 2
         self.items(root)
