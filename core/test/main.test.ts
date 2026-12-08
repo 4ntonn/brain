@@ -127,10 +127,12 @@ describe("startCore", () => {
       OPENHUMAN_CORE_TOKEN: "core-token-xyz",
       OPENHUMAN_KEYRING_MASTER_KEY_FILE: "/nonexistent",
     };
+    const badSpawnAttempts: unknown[] = [];
     const opts = {
       log: () => undefined,
-      spawn: () => {
-        throw new Error("gateway must not spawn on a bad port");
+    spawn: (_cmd, args) => {
+      badSpawnAttempts.push(args);
+      throw new Error("gateway must not spawn on a bad port");
       },
     };
     for (const bad of ["nope", "70000", "18789.5", "-1"]) {
@@ -138,6 +140,7 @@ describe("startCore", () => {
         /OPENCLAW_GATEWAY_PORT is not a port/,
     );
     }
+      expect(badSpawnAttempts).toHaveLength(0);
     const spawned: unknown[] = [];
     const core = await startCore(
       { ...base, OPENCLAW_GATEWAY_PORT: "18789" },
