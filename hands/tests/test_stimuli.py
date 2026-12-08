@@ -179,6 +179,10 @@ class FollowUpTest(Scratch):
             stimuli.follow_up(T0 + 400 * 86400, "next year")
         with self.assertRaises(hand.HandError):
             stimuli.follow_up(float("nan"), "never")
+        with self.assertRaises(hand.HandError):
+            stimuli.follow_up(-(10**400), "long ago")
+        with self.assertRaises(hand.HandError):
+            stimuli.follow_up(10**400, "far future")
         self.assertEqual(stimuli.follow_ups(), {"follow_ups": []})
 
     def test_open_follow_ups_are_listed_soonest_first(self):
