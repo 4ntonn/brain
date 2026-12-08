@@ -56,6 +56,33 @@ class DefaultsTest(unittest.TestCase):
             with self.subTest(key=key, value=value), self.assertRaises(settings.SettingsError):
                 settings.load({**day, key: value})
 
+    def test_more_than_two_decimals_gets_its_own_error(self) -> None:
+        # The shape check allows any number of decimals on purpose, so this
+        # still says what is wrong instead of "must be a plain amount".
+        with self.assertRaises(settings.SettingsError) as caught:
+            settings.load({"RENT_MAX_PER_BOUNTY_USD": "20.505", "RENT_MAX_PER_DAY_USD": "300",
+                           "RENT_MAX_PER_MONTH_USD": "500"})
+        self.assertIn("more than two decimals", str(caught.exception))
+
+    def test_a_leading_or_trailing_dot_or_a_sign_is_an_error(self) -> None:
+        # `.50`, `20.` and `+20` used to load through Decimal; the narrowing
+        # is intended (see the module docstring), so they fail here.
+        day = {"RENT_MAX_PER_DAY_USD": "300", "RENT_MAX_PER_MONTH_USD": "500"}
+        for value in (".50", "20.", "+20"):
+            with self.subTest(value=value), self.assertRaises(settings.SettingsError) as caught:
+                settings.load({**day, "RENT_MAX_PER_BOUNTY_USD": value})
+            self.assertIn("plain amount", str(caught.exception))
+
+    def test_unicode_digits_are_an_error(self) -> None:
+        # `\d` matches them and Decimal/int would read them as 20, so the
+        # check must be ASCII digits only, for amounts and counts alike.
+        day = {"RENT_MAX_PER_DAY_USD": "300", "RENT_MAX_PER_MONTH_USD": "500"}
+        for key, value in (("RENT_MAX_PER_BOUNTY_USD", "٢٠"),
+                           ("RENT_MAX_PER_BOUNTY_USD", "２０"),
+                           ("RENT_OPEN_MAX", "٢٠")):
+            with self.subTest(key=key, value=value), self.assertRaises(settings.SettingsError):
+                settings.load({**day, key: value})
+
     def test_plain_amounts_still_load(self) -> None:
         found = settings.load({"RENT_MAX_PER_BOUNTY_USD": "20.50", "RENT_MAX_PER_DAY_USD": "300",
                                "RENT_MAX_PER_MONTH_USD": "500"})
