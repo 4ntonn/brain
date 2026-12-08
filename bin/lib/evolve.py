@@ -485,7 +485,7 @@ def first_json(text: str) -> Any:
         raise EvolveError("no JSON in the answer")
     for _ in range(MAX_JSON_STARTS):
         try:
-            value, _ = decoder.raw_decode(text[start:])
+            value, end = decoder.raw_decode(text[start:])
         except json.JSONDecodeError as exc:
             first_error = first_error or exc
         except RecursionError:
@@ -498,8 +498,14 @@ def first_json(text: str) -> Any:
                 if _carries_lone_surrogate(value):
                     first_error = first_error or ("a lone surrogate (\\ud800-\\udfff): "
                                                   "text strict UTF-8 cannot write")
-                else:
-                    return value
+                    # A rejected answer is one answer, nested objects included:
+                    # resume after its end, so a clean object nested inside it
+                    # is not read as a separate answer (review on #1131).
+                    start = text.find("{", start + end)
+                    if start < 0:
+                        break
+                    continue
+                return value
         start = text.find("{", start + 1)
         if start < 0:
             break

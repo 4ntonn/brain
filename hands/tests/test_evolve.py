@@ -1205,6 +1205,14 @@ class AnswersThatDoNotParse(unittest.TestCase):
         got = evolve.first_json('{"note": "x\\ud800"}\n{"title": "t", "component": "attention"}')
         self.assertEqual(got["title"], "t")
 
+    def test_a_clean_object_nested_in_a_rejected_answer_is_not_an_answer(self):
+        # A rejected answer is one answer, nested objects included: the clean
+        # object nested inside it is not read as a separate answer; the later
+        # clean answer is (review on #1131).
+        got = evolve.first_json('{"note": "x\\ud800", "inner": {"title": "nested"}}\n'
+                                '{"title": "t", "component": "attention"}')
+        self.assertEqual(got["title"], "t")
+
 
 class RunJsonThatDoesNotParse(unittest.TestCase):
     """evolve.run_json: a hand answer nested too deeply is no answer, not a
