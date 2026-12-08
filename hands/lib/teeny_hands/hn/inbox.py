@@ -22,6 +22,7 @@ is free: the inbox ignores a comment it already has.
 
 from __future__ import annotations
 
+import math
 from typing import Any, Mapping
 
 from .. import hand, stimuli
@@ -36,6 +37,20 @@ WATCH_DEPTH = 20
 _ROOT_STEPS = 20
 
 Json = dict[str, Any]
+
+
+def _time(item: Mapping[str, Any]) -> float | None:
+    """An item's time, or None when it is not a usable one: a string, a bool,
+    a huge int or a non-finite number from the answer must neither crash the
+    scan nor, as infinity, move a watch's last_seen past every real comment."""
+    value = item.get("time")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        at = float(value)
+    except OverflowError:
+        return None
+    return at if math.isfinite(at) else None
 
 
 def _screen(text: str, context: Mapping[str, Any]) -> Any:
@@ -128,7 +143,10 @@ def _own(run: _Run, days: int, max_items: int) -> int:
             break
         if not isinstance(item, Mapping):
             continue
-        if float(item.get("time") or 0) < since:
+        at = _time(item)
+        if at is None:
+            continue  # no usable time: not evidence the rest are old
+        if at < since:
             break  # newest first: the rest are older still
         if not reads.alive(item):
             continue
@@ -158,7 +176,9 @@ def _watched(run: _Run, follow: Json) -> None:
     by_id = {root["id"]: root, **{c["id"]: c for c, _ in found}}
     newest = follow["last_seen"]
     for comment, _ in found:
-        at = float(comment.get("time") or 0)
+        at = _time(comment)
+        if at is None:
+            continue
         newest = max(newest, at)
         if at <= follow["last_seen"]:
             continue
