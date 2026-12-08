@@ -101,6 +101,13 @@ def alive(item: Any) -> bool:
     return isinstance(item, Mapping) and not item.get("deleted") and not item.get("dead")
 
 
+def kids(item: Mapping[str, Any]) -> list[Any]:
+    """An item's reply ids; [] when the answer's kids is not a list, so a
+    shape-corrupt kids neither crashes the walk nor, as a string, is read
+    character by character as reply ids."""
+    got = item.get("kids")
+    return got if isinstance(got, list) else []
+
 def shape(item: Mapping[str, Any]) -> Json:
     """An item for a reader: its text as plain text, and the page it is on."""
     out: Json = {}
@@ -159,7 +166,7 @@ def walk(root: Mapping[str, Any], max_depth: int, budget: Budget,
     under it are judged on their own. True as well when the budget ran out
     with comments still unread."""
     out: list[tuple[Json, int]] = []
-    stack = [(kid, 1) for kid in reversed(root.get("kids") or [])]
+    stack = [(kid, 1) for kid in reversed(kids(root))]
     while stack:
         if budget.left <= 0:
             return out, True
@@ -171,7 +178,7 @@ def walk(root: Mapping[str, Any], max_depth: int, budget: Budget,
         if alive(got):
             out.append((dict(got), depth))
         if depth < max_depth:
-            stack.extend((k, depth + 1) for k in reversed(got.get("kids") or []))
+            stack.extend((k, depth + 1) for k in reversed(kids(got)))
     return out, False
 
 
