@@ -160,6 +160,14 @@ class InboxTest(Scratch):
             stimuli.add("myspace", "poke", "1", "hi")
 
 
+    def test_an_unusable_arrival_stamp_files_the_event_at_now(self):
+        stimuli.add("hn", "comment", "43", "a", at=float("nan"))
+        stimuli.add("hn", "comment", "44", "b", at=10**400)
+        stimuli.add("hn", "comment", "45", "c", at="soon")
+        batch = stimuli.take(max_items=10, max_chars=10_000)
+        self.assertEqual([s["at"] for s in batch["stimuli"]], [T0, T0, T0])
+
+
 class FollowUpTest(Scratch):
     def test_a_follow_up_arrives_when_it_comes_due(self):
         stimuli.follow_up(T0 + 3600, "check whether ana's cli shipped", ref="x:111")
