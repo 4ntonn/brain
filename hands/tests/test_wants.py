@@ -795,6 +795,23 @@ class DeepReads(WantsCase):
                                              + (json.dumps({"want": "w:m15"}) + "\n").encode())
         self.assertEqual(wants.read_filed(), [{"want": "w:m15"}])
 
+    def test_an_append_after_an_unterminated_damaged_tail_stays_on_its_own_line(self):
+        # A filed.jsonl ending in a damaged fragment with no trailing
+        # newline: the fragment is skipped on read, and the next filing
+        # must land on its own line, not join the fragment — joined, the
+        # combined line is skipped too, and the filing that returned
+        # success is absent from the daily gate and from want standing.
+        # The same tail shape with valid UTF-8 (truncated JSON) loses
+        # the record the same way.
+        for name, tail in (("bad-byte", b'{"want": "w:tail\xff"}'),
+                           ("truncated-json", b'{"want": "w:tail')):
+            with self.subTest(tail=name):
+                folder = wants.wants_dir()
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "filed.jsonl").write_bytes(tail)
+                wants._append("filed.jsonl", {"want": "w:m15"})
+                self.assertEqual(wants.read_filed(), [{"want": "w:m15"}])
+
     def test_a_rubric_nested_too_deeply_names_no_hands(self):
         self.assertEqual(wants._hands_of(self.DEEP), [])
 

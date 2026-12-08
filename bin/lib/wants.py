@@ -327,8 +327,19 @@ def _read_jsonl(path: Path) -> list[Json]:
 
 def _append(name: str, record: Json) -> None:
     wants_dir().mkdir(parents=True, exist_ok=True)
-    with open(wants_dir() / name, "a", encoding="utf-8") as fh:
-        fh.write(json.dumps(record, sort_keys=True) + "\n")
+    path = wants_dir() / name
+    with open(path, "a+b") as fh:
+        # A file ending in a damaged fragment with no trailing newline
+        # (invalid UTF-8, or truncated JSON): the fragment is skipped on
+        # read, so a record written straight after it joins the fragment
+        # and is skipped with it, though the filing returned success.
+        # End the damaged line first, so the new record stays on its own.
+        fh.seek(0, 2)
+        if fh.tell() > 0:
+            fh.seek(-1, 2)
+            if fh.read(1) != b"\n":
+                fh.write(b"\n")
+        fh.write((json.dumps(record, sort_keys=True) + "\n").encode("utf-8"))
 
 
 def read_filed() -> list[Json]:
