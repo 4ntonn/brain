@@ -213,9 +213,14 @@ def parse_url(absolute: str) -> Url | None:
     host, colon, port_text = authority.partition(":")
     port: int | None = None
     if colon and port_text:
-        if not port_text.isascii() or not port_text.isdigit() or int(port_text) > 65535:
+        if not port_text.isascii() or not port_text.isdigit():
             return None
-        port = int(port_text)
+        digits = port_text.lstrip("0")
+        if len(digits) > 5:
+            return None
+        port = int(digits or "0")
+        if port > 65535:
+            return None
         if port == _DEFAULT_PORTS[scheme]:
             port = None
     host = urllib.parse.unquote(host)

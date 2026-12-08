@@ -124,6 +124,11 @@ class JudgeLinkTest(unittest.TestCase):
         # The WHATWG parser the Rust used: the scheme's own port is no port,
         # and a backslash is a path separator, not part of the credentials.
         self.assertIs(verdict("https://tinyhumans.ai:443/"), ALLOWED)
+        # A port with thousands of digits is not a parseable URL, not a crash
+        # on Python's integer-string conversion limit; leading zeroes still
+        # read as the port they name.
+        self.assertEqual(verdict("https://tinyhumans.ai:" + "9" * 5000 + "/"), "not a parseable URL")
+        self.assertIs(verdict("https://tinyhumans.ai:" + "0" * 5000 + "443/"), ALLOWED)
         self.assertIsNot(verdict("https://evil.example\\@tinyhumans.ai/"), ALLOWED)
         self.assertEqual(verdict("https://evil.example\\@tinyhumans.ai/"), "evil.example is not on the link allowlist")
 
