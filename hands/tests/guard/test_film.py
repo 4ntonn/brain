@@ -103,6 +103,13 @@ class ScreenTest(support.Scratch):
                            "brings in '$T'")
         self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $ABCDEFGHIJKL banner hangs behind it."), STORY),
                            "brings in '$ABCDEFGHIJKL'")
+        # tiny-terminal on #1120: the trailing `\b` let a 17-letter ticker
+        # through (no boundary after any shorter run either) and one
+        # followed by a non-ASCII letter, so the arm matches a prefix now.
+        self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $ABCDEFGHIJKLMNOPQ banner hangs behind it."), STORY),
+                           "brings in '$ABCDEFGHIJKLMNOP'")
+        self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $TINYé sign glows."), STORY),
+                           "brings in '$TINY'")
         self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $TINY_TOO banner hangs behind it."), STORY),
                            "brings in '$TINY_TOO'")
         self.assertEqual(film.screen(with_beat(2, action=TEENY_ACTION + " A $5 note lies on the floor."), STORY),
