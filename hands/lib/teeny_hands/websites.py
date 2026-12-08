@@ -55,6 +55,14 @@ def load(root: Path | None = None) -> list[str]:
     return parse(path(root).read_text())
 
 
+def _bad_port(parts) -> bool:
+    try:
+        port = parts.port
+    except ValueError:
+        return True
+    return port is not None and not 1 <= port <= 65535
+
+
 def allowed(url: str, hosts: list[str]) -> bool:
     """An https (or http) URL whose host is on the list or under one of its
     hosts. No credentials in the URL, no other scheme."""
@@ -62,7 +70,7 @@ def allowed(url: str, hosts: list[str]) -> bool:
         parts = urlsplit(url)
     except ValueError:
         return False
-    if parts.scheme not in ("https", "http") or parts.username or parts.password:
+    if parts.scheme not in ("https", "http") or parts.username or parts.password or _bad_port(parts):
         return False
     host = (parts.hostname or "").lower().rstrip(".")
     return any(host == h or host.endswith("." + h) for h in hosts)
@@ -122,6 +130,8 @@ def open_web(url: str) -> str | None:
         return "only https pages"
     if parts.username or parts.password:
         return "no credentials in the URL"
+    if _bad_port(parts):
+        return "it is not a URL"
     if _not_a_public_name(host_of(url)):
         return "not a public host"
     return None
