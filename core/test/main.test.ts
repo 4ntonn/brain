@@ -129,7 +129,7 @@ describe("startCore", () => {
     };
     const opts = {
       log: () => undefined,
-      spawn: (_cmd, args, opts) => {
+      spawn: () => {
         throw new Error("gateway must not spawn on a bad port");
       },
     };
@@ -143,7 +143,7 @@ describe("startCore", () => {
       { ...base, OPENCLAW_GATEWAY_PORT: "18789" },
       {
         log: () => undefined,
-        spawn: (_cmd, args, opts) => {
+        spawn: (_cmd, args) => {
           spawned.push(args);
           return new QuietChild() as never;
         },
