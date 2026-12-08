@@ -113,6 +113,16 @@ class ThreadTest(Scratch):
                                               "text": "second & last"})
         self.assertFalse(got["truncated"])
 
+    def test_a_kids_that_is_not_a_list_is_no_replies_not_a_crash(self):
+        root = story(1, "the root", kids=[2])
+        root["kids"] = 2
+        self.items(root)
+        self.assertEqual(reads.thread("1", depth=3, max_items=30)["comments"], [])
+        root["kids"] = "2"
+        self.items(root)
+        self.assertEqual(reads.thread("1", depth=3, max_items=30)["comments"], [])
+        self.assertEqual(self.fetched(2), 0)
+
     def test_depth_and_max_bound_the_walk(self):
         self.assertEqual([c["id"] for c in reads.thread("1", depth=2, max_items=30)["comments"]], [2, 6, 7])
         self.assertEqual(self.fetched(5), 0)
