@@ -136,6 +136,11 @@ class UserAndSearchTest(Scratch):
         with self.assertRaises(hand.HandError):
             reads.user("../item/1")
 
+    def test_a_user_submitted_ids_that_are_not_ids_are_left_out(self):
+        self.user("pg", [100, "x", None, True, 99])
+        got = reads.user("pg")["user"]
+        self.assertEqual((got["submitted"], got["recent"]), (2, [100, 99]))
+
     def test_search_goes_to_algolia(self):
         self.hn.route("GET", "/api/v1/search", {"hits": [
             {"objectID": "11", "_tags": ["story", "author_ana", "story_11"], "title": "OpenHuman", "url": "https://oh.dev",
