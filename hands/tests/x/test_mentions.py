@@ -68,6 +68,16 @@ class IngestBase(Scratch):
         rows = hand.db().execute("SELECT name, since_id FROM x_cursor").fetchall()
         return {r["name"]: r["since_id"] for r in rows}
 
+    def _seed_cursor(self, since_id: str) -> None:
+        """A cursor from an earlier read, so a multi-page read has a window
+        to catch up: with no cursor a read takes one page only (below)."""
+        conn = mentions._db()
+        with hand.transaction(conn):
+            conn.execute(
+                "INSERT INTO x_cursor (name, since_id, at) VALUES ('mentions', ?, ?)",
+                (since_id, T0),
+            )
+
     def _cap_pages(self, pages: int) -> None:
         old = mentions.MAX_MENTION_PAGES
         mentions.MAX_MENTION_PAGES = pages
@@ -97,6 +107,7 @@ class IngestTest(IngestBase):
         self.assertEqual(second.query["since_id"], "11")
 
     def test_a_full_page_does_not_drop_the_older_mentions(self):
+        self._seed_cursor("100")
         self.x.route(
             "GET",
             MENTIONS,
@@ -116,6 +127,7 @@ class IngestTest(IngestBase):
     def test_a_paused_second_page_keeps_the_first_page(self):
         # CodeRabbit on #1119: when a later page paused, ingest discarded the
         # posts the earlier pages already brought back.
+        self._seed_cursor("100")
         self.x.route(
             "GET",
             MENTIONS,
@@ -132,7 +144,7 @@ class IngestTest(IngestBase):
         out = mentions.ingest(max_results=2)
         self.assertEqual((out["read"], out["new"]), (2, {"pending": 2}))
         self.assertEqual(self.statuses(), {"102": "offered", "103": "offered"})
-        self.assertIsNone(out["cursor"], "the unread tail is re-read from the old cursor")
+        self.assertEqual(out["cursor"], "100", "the cursor stays where it was")
         self.assertTrue(out["poll"]["skipped"], "the paused read is tried again next run")
         self.assertEqual(len(self.x.requests("GET", MENTIONS)), 2)
 
@@ -140,6 +152,7 @@ class IngestTest(IngestBase):
         # CodeRabbit on #1119: a poll that hit the page cap dropped the
         # next-page token, so the next run re-read the same newest pages and
         # the mentions past the cap were never fetched.
+        self._seed_cursor("100")
         self._cap_pages(2)
         self.x.route(
             "GET",
@@ -162,21 +175,26 @@ class IngestTest(IngestBase):
         out = mentions.ingest(max_results=2)
         self.assertEqual((out["read"], out["new"]), (4, {"pending": 4}))
         self.assertEqual(self.statuses(), {"102": "offered", "103": "offered", "104": "offered", "105": "offered"})
-        self.assertIsNone(out["cursor"], "the unread tail is still ahead of the cursor")
+        self.assertEqual(out["cursor"], "100", "the unread tail is still ahead of the cursor")
         self.assertEqual(self._cursor_rows().get("mentions_page"), "tok2", "the token is kept across runs")
         self.assertEqual(self._cursor_rows().get("mentions_window"), "105")
         self.assertEqual(len(self.x.requests("GET", MENTIONS)), 2)
         out = mentions.ingest(max_results=2)
-        self.assertEqual((out["read"], out["new"], out["cursor"]), (1, {"pending": 1}, "105"))
+        # The second run asks for the newest page above the window first
+        # (the two posts it brings back are already stored), then resumes
+        # from the stored token for the one post past the cap.
+        self.assertEqual((out["read"], out["new"], out["cursor"]), (3, {"pending": 1}, "105"))
         self.assertEqual(self.statuses()["101"], "offered")
         reqs = self.x.requests("GET", MENTIONS)
-        self.assertEqual(len(reqs), 3, "the second run reads one page, not the first window again")
-        self.assertEqual(reqs[2].query.get("pagination_token"), "tok2")
+        self.assertEqual(len(reqs), 4)
+        self.assertNotIn("pagination_token", reqs[2].query, "the newest page is asked for first")
+        self.assertEqual(reqs[3].query.get("pagination_token"), "tok2")
         self.assertNotIn("mentions_page", self._cursor_rows(), "the token is dropped once the read finishes")
 
     def test_a_paused_poll_resumes_from_the_stored_token_on_the_next_run(self):
         # CodeRabbit on #1119: a paused run kept the pages but not the token,
         # so the next run restarted from the newest results the same way.
+        self._seed_cursor("100")
         self.x.route(
             "GET",
             MENTIONS,
@@ -193,7 +211,7 @@ class IngestTest(IngestBase):
         out = mentions.ingest(max_results=2)
         self.assertEqual((out["read"], out["new"]), (2, {"pending": 2}))
         self.assertEqual(self.statuses(), {"102": "offered", "103": "offered"})
-        self.assertIsNone(out["cursor"], "the unread tail is re-read from the old cursor")
+        self.assertEqual(out["cursor"], "100", "the unread tail is re-read from the old cursor")
         self.assertEqual(self._cursor_rows().get("mentions_page"), "tok1", "the token is kept across runs")
         self.assertEqual(self._cursor_rows().get("mentions_window"), "103")
         # The pause X's 402 started has lifted (900 seconds), so the next
@@ -206,11 +224,196 @@ class IngestTest(IngestBase):
             when=lambda s: s.query.get("pagination_token") == "tok1",
         )
         out = mentions.ingest(max_results=2)
-        self.assertEqual((out["read"], out["new"], out["cursor"]), (1, {"pending": 1}, "103"))
+        # The second run asks for the newest page above the window first
+        # (the two posts it brings back are already stored), then resumes
+        # from the stored token for the one post past the pause.
+        self.assertEqual((out["read"], out["new"], out["cursor"]), (3, {"pending": 1}, "103"))
         self.assertEqual(self.statuses()["101"], "offered")
         reqs = self.x.requests("GET", MENTIONS)
-        self.assertEqual(len(reqs), 3, "the second run reads one page, not the first window again")
-        self.assertEqual(reqs[2].query.get("pagination_token"), "tok1")
+        self.assertEqual(len(reqs), 4)
+        self.assertNotIn("pagination_token", reqs[2].query, "the newest page is asked for first")
+        self.assertEqual(reqs[3].query.get("pagination_token"), "tok1")
+
+    def test_a_transient_error_on_a_later_page_keeps_the_pages_already_read(self):
+        # tiny-terminal on #1119: a 429, a 5xx or a network error on a later
+        # page threw away the pages already read and dropped the token with
+        # them, so the next poll paid to re-read the same pages and never
+        # got further when the backlog was deeper than one rate-limit budget.
+        self._seed_cursor("100")
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("103", "9", "third"), ("102", "8", "second"), next_token="tok1"),
+            when=lambda s: "pagination_token" not in s.query,
+        )
+        self.x.route(
+            "GET",
+            MENTIONS,
+            {"title": "Too Many Requests"},
+            status=429,
+            when=lambda s: s.query.get("pagination_token") == "tok1",
+        )
+        with self.assertRaises(hand.HandError):
+            mentions.ingest(max_results=2)
+        self.assertEqual(self.statuses(), {"102": "pending", "103": "pending"},
+                         "the pages already read stay stored, to be offered next run")
+        self.assertEqual(self._cursor_rows().get("mentions_page"), "tok1", "the token is kept for the next poll")
+        self.assertEqual(self._cursor_rows().get("mentions_window"), "103")
+        self.assertEqual(self._cursor_rows().get("mentions"), "100", "the cursor stays behind the unread tail")
+        # The next poll resumes past the stored pages instead of re-reading them.
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("101", "7", "first"), newest="103"),
+            when=lambda s: s.query.get("pagination_token") == "tok1",
+        )
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"], out["cursor"]), (3, {"pending": 1}, "103"))
+        self.assertEqual(self.statuses(), {"101": "offered", "102": "offered", "103": "offered"})
+        reqs = self.x.requests("GET", MENTIONS)
+        self.assertEqual(len(reqs), 4)
+        self.assertNotIn("pagination_token", reqs[2].query, "the newest page is asked for first")
+        self.assertEqual(reqs[3].query.get("pagination_token"), "tok1")
+
+    def test_a_rejected_token_is_dropped_but_the_pages_already_read_are_kept(self):
+        # tiny-terminal on #1119: only a token X itself refuses should go —
+        # a stale token must not wedge the poll, but the pages read before
+        # it failed stay stored, and the next poll starts from the cursor.
+        self._seed_cursor("100")
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("103", "9", "third"), ("102", "8", "second"), next_token="tok1"),
+            when=lambda s: "pagination_token" not in s.query,
+        )
+        self.x.route(
+            "GET",
+            MENTIONS,
+            {"title": "Invalid pagination token"},
+            status=400,
+            when=lambda s: s.query.get("pagination_token") == "tok1",
+        )
+        with self.assertRaises(hand.HandError):
+            mentions.ingest(max_results=2)
+        self.assertEqual(self.statuses(), {"102": "pending", "103": "pending"})
+        self.assertNotIn("mentions_page", self._cursor_rows(), "a token X refused is dropped")
+        self.assertEqual(self._cursor_rows().get("mentions"), "100", "the cursor stays behind the unread tail")
+        # The next poll starts from the cursor again and re-reads the window.
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("101", "7", "first"), newest="103"),
+            when=lambda s: s.query.get("pagination_token") == "tok1",
+        )
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"], out["cursor"]), (3, {"pending": 1}, "103"))
+        self.assertEqual(self.statuses(), {"101": "offered", "102": "offered", "103": "offered"})
+
+    def test_a_fresh_timeline_reads_only_the_first_page(self):
+        # tiny-terminal on #1119: with no cursor yet, following next_token
+        # paged back through the whole timeline — up to 50 paid reads, and
+        # weeks-old mentions flooding the inbox. One page only, as before.
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("103", "9", "third"), ("102", "8", "second"), next_token="tok1"),
+            when=lambda s: "pagination_token" not in s.query,
+        )
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("101", "7", "first"), newest="103"),
+            when=lambda s: s.query.get("pagination_token") == "tok1",
+        )
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"], out["cursor"]), (2, {"pending": 2}, "103"))
+        self.assertEqual(self.statuses(), {"102": "offered", "103": "offered"})
+        self.assertNotIn("mentions_page", self._cursor_rows(), "no token is kept for a one-page read")
+        self.assertEqual(len(self.x.requests("GET", MENTIONS)), 1, "the second page is never asked for")
+
+    def test_a_token_left_behind_with_no_cursor_is_dropped(self):
+        # tiny-terminal on #1119: a token an older read left behind has no
+        # cursor to resume from, so following it would re-read the old pages.
+        conn = mentions._db()
+        with hand.transaction(conn):
+            conn.execute("INSERT INTO x_cursor (name, since_id, at) VALUES ('mentions_page', 'tok9', ?)", (T0,))
+            conn.execute("INSERT INTO x_cursor (name, since_id, at) VALUES ('mentions_window', '109', ?)", (T0,))
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("103", "9", "third"), ("102", "8", "second"), next_token="tok1"),
+            when=lambda s: "pagination_token" not in s.query,
+        )
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("101", "7", "first"), newest="103"),
+            when=lambda s: s.query.get("pagination_token") == "tok9",
+        )
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"], out["cursor"]), (2, {"pending": 2}, "103"))
+        self.assertNotIn("mentions_page", self._cursor_rows(), "the stale token goes with the one-page read")
+        self.assertEqual(len(self.x.requests("GET", MENTIONS)), 1, "the stored token is never followed")
+
+    def test_the_window_falls_back_to_the_newest_post_when_newest_id_is_absent(self):
+        # tiny-terminal on #1119: the window's newest came only from
+        # meta.newest_id, so a first page with posts but no newest_id saved
+        # the window empty — and the next poll re-read posts it already had.
+        self._seed_cursor("100")
+        self._cap_pages(1)
+        first = page(("103", "9", "third"), ("102", "8", "second"), next_token="tok1")
+        first["meta"].pop("newest_id")
+        self.x.route("GET", MENTIONS, first, when=lambda s: "pagination_token" not in s.query)
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"], out["cursor"]), (2, {"pending": 2}, "100"))
+        self.assertEqual(self._cursor_rows().get("mentions_window"), "103",
+                         "the newest id on the page, not an empty window")
+        self.assertEqual(self._cursor_rows().get("mentions_page"), "tok1")
+
+    def test_a_resumed_poll_reads_the_newest_page_above_the_window_first(self):
+        # tiny-terminal on #1119: while a window was unfinished, each poll
+        # only followed the stored token into older pages, so a mention the
+        # webhook dropped after the window started waited until the whole
+        # backlog was read — past the 1-hour backstop the poll describes.
+        self._seed_cursor("100")
+        self._cap_pages(2)
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("105", "9", "fifth"), ("104", "8", "fourth"), next_token="tok1"),
+            when=lambda s: "pagination_token" not in s.query,
+        )
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("103", "9", "third"), ("102", "8", "second"), next_token="tok2"),
+            when=lambda s: s.query.get("pagination_token") == "tok1",
+        )
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"]), (4, {"pending": 4}))
+        self.assertEqual(self._cursor_rows().get("mentions_page"), "tok2")
+        # A mention the webhook dropped after the window started arrives
+        # above it: the second run offers it this poll, not after the
+        # backlog drains.
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("106", "9", "sixth"), ("105", "9", "fifth"), next_token="tok1"),
+            when=lambda s: "pagination_token" not in s.query,
+        )
+        self.x.route(
+            "GET",
+            MENTIONS,
+            page(("101", "7", "first"), newest="106"),
+            when=lambda s: s.query.get("pagination_token") == "tok2",
+        )
+        out = mentions.ingest(max_results=2)
+        self.assertEqual((out["read"], out["new"], out["cursor"]), (3, {"pending": 2}, "106"))
+        self.assertEqual(self.statuses()["106"], "offered", "seen this poll, not after the backlog drains")
+        reqs = self.x.requests("GET", MENTIONS)
+        self.assertEqual(len(reqs), 4)
+        self.assertNotIn("pagination_token", reqs[2].query, "the newest page is asked for first")
+        self.assertEqual(reqs[3].query.get("pagination_token"), "tok2")
 
     def test_a_mention_seen_twice_is_not_queued_or_offered_twice(self):
         self.x.route("GET", MENTIONS, page(("11", "8", "wen moon")))
