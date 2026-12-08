@@ -2297,6 +2297,21 @@ class MixedGenerationSort(unittest.TestCase):
         entries = self.entries(gen=2, cand="x")
         self.assertEqual([e["id"] for e in evolve.open_prs(entries)], ["aa-1", "g2c1"])
 
+    def test_a_non_finite_generation_sorts_as_zero(self):
+        # A hand-edited archive line may carry NaN, and 1e999 parses as inf;
+        # either compares False either way, so without the guard it could sit
+        # ahead of genuinely newer generations.
+        for gen in (float("nan"), float("inf")):
+            entries = self.entries(gen=gen)
+            self.assertEqual([e["id"] for e in evolve.open_prs(entries)], ["aa-1", "g2c1"])
+            self.assertEqual([e["id"] for e in evolve.history(entries, "m1")], ["aa-1", "g2c1"])
+            self.assertEqual([b["id"] for b in evolve.summary(entries)["recent"]], ["aa-1", "g2c1"])
+            tried = evolve.tried_before(entries, {"id": "m1", "section": "", "text": "", "hash": "h1"})
+            self.assertEqual([r["id"] for r in tried], ["aa-1", "g2c1"])
+            waiting = evolve.waiting({k: {**v, "verdict": "waiting"} for k, v in entries.items()},
+                                     [evolve.Learning("m1", "", "t", "h1", 0)])
+            self.assertEqual([e["id"] for e in waiting], ["aa-1", "g2c1"])
+
 
 if __name__ == "__main__":
     unittest.main()

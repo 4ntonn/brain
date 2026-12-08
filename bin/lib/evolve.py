@@ -642,8 +642,13 @@ def _gen(value: Any) -> int | float:
     """A generation as a number for sorting. The archive's own writer stores
     an int, but a hand-edited or torn line may carry anything else, and
     comparing an int generation with a string one raises TypeError and kills
-    the run; carried_back guards the same field with isinstance before int()."""
-    return value if isinstance(value, (int, float)) else 0
+    the run; carried_back guards the same field with isinstance before int().
+    A non-finite float (NaN from a hand-edited archive line, inf from 1e999)
+    compares False either way, so it could sit ahead of genuinely newer
+    generations; it sorts as 0."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else 0
+    return value if isinstance(value, int) else 0
 
 
 def seed_entry() -> Json:
