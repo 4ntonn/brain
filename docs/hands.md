@@ -1244,7 +1244,7 @@ names no URL in an error. HN's text is HTML; every title, text and `about`
 reaches a reader as plain text: entities decoded, a `<p>` a blank line, a
 link its address (or its words and then the address in brackets, when they
 differ), every other tag dropped. A dead (flagged or killed) or deleted
-item is never listed, and `item` answers it as missing.
+item is never listed, and `item` answers it as missing. An item whose `kids` is not a list is read as having no replies, in both `thread` and `inbox`, instead of crashing or walking it character by character.
 
 | Verb | | Does |
 |---|---|---|
