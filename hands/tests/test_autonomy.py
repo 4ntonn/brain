@@ -120,6 +120,13 @@ class DoctorCheckTest(Scratch):
     def test_nothing_on_is_ok(self):
         self.assertEqual(self.check()["status"], "ok")
 
+    def test_a_deeply_nested_ledger_line_is_skipped_not_a_crash(self):
+        path = self.state / "evolve" / "archive.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('{"id": "a"}\n' + "[" * 20000 + "]" * 20000 + '\n{"id": "b"}\n')
+        rows = autonomy._jsonl(path)
+        self.assertEqual([r["id"] for r in rows], ["a", "b"])
+
     def test_auto_promote_is_refused_while_merge_is_below_l5(self):
         self.env("evolve.env", EVOLVE="1", EVOLVE_AUTO_PROMOTE="1")
         out = self.check()

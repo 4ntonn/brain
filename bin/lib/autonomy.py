@@ -209,7 +209,7 @@ def _jsonl(path: Path) -> list[Json]:
     for line in lines:
         try:
             entry = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(entry, dict):
             out.append(entry)
