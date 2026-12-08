@@ -37,8 +37,13 @@ class HatefulTest(unittest.TestCase):
         # The country Niger, and the idioms "spic and span" and "a chink of
         # light": the guard's screen lets them through, and so does this one.
         for text in ("news from Niger today", "everything is spic and span",
-                     "a chink of light through the blinds"):
+                     "a chink of light through the blinds", "Spic & Span cleaner",
+                     "chinks of light through the blinds", "a chink in his armour",
+                     "everything is $pic and span"):
             self.assertFalse(slurs.hateful(text), text)
+        # A hostile one-g spelling is the slur spelled short, not the country.
+        self.assertTrue(slurs.hateful("dirty niger scum"))
+        self.assertTrue(slurs.hateful("you niger"))
         # The leet single-g spellings are the slur, not the country.
         self.assertTrue(slurs.hateful("say n1ger now"))
         self.assertTrue(slurs.hateful("say n!ger now"))

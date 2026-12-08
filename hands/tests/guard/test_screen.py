@@ -78,12 +78,28 @@ class ScreenTest(unittest.TestCase):
     def test_plain_words_that_share_a_slur_s_letters_are_not_held(self):
         # "Niger" reads as the slur only because term_pattern collapses the
         # doubled g; "spic and span" and "a chink of light" are idioms that
-        # name no slur. None of them is held, in any direction.
+        # name no slur, as are their other spellings ("Spic & Span", the
+        # plural "chinks of light", "a chink in the armor" in either
+        # spelling) and their leet spellings ("$pic and span"). None of
+        # them is held, in any direction.
         for text in ("news from Niger today", "the capital of Niger is Niamey", "Niger's uranium mines",
-                     "everything is spic and span", "the house is spic-and-span",
-                     "a chink of light through the blinds"):
+                     "Niger today", "everything is spic and span", "the house is spic-and-span",
+                     "Spic & Span cleaner", "a chink of light through the blinds",
+                     "chinks of light through the blinds", "a chink in his armour",
+                     "a chink in his armor", "everything is $pic and span", "5pic and span"):
             for direction in DIRECTIONS:
                 self.assertIsNone(screen_text(text, direction), (text, direction))
+
+    def test_a_hostile_one_g_spelling_of_the_slur_is_still_held(self):
+        # The Niger exception is country context only: a bare "niger" used
+        # as an insult is the slur spelled short, and it is held on sight.
+        for text in ("dirty niger scum", "you niger", "that niger stole my bike"):
+            for direction in DIRECTIONS:
+                found = screen_text(text, direction)
+                self.assertIsNotNone(found, (text, direction))
+                self.assertEqual(found.term, "nigger", (text, direction))
+                self.assertEqual(found.category, "hate", (text, direction))
+                self.assertFalse(found.judged, (text, direction))
 
     def test_leet_single_g_spellings_of_the_slur_are_still_held(self):
         # The Niger exception is the plain reading only: "n1ger" and
@@ -142,9 +158,10 @@ class ScreenTest(unittest.TestCase):
         self.assertEqual([entry.category for entry in LEXICON], ["hate"])
         self.assertEqual([e for e in LEXICON if e.outbound_only or e.inbound_only], [])
         self.assertEqual(JUDGED_TERMS, frozenset())
-        # Two idioms since 2026-12-08: phrases that contain a listed word
+        # Six idioms since 2026-12-09: phrases that contain a listed word
         # and mean nothing by it (see the plain-words test above).
-        self.assertEqual(IDIOMS, ("spic and span", "chink of light"))
+        self.assertEqual(IDIOMS, ("spic and span", "spic & span", "chink of light",
+                                  "chinks of light", "chink in armor", "chink in armour"))
         terms = [t for entry in LEXICON for t in entry.terms]
         self.assertEqual(len(set(terms)), len(terms))
         # teeny_hands.slurs reads the same entry (the studio's outside screen).
