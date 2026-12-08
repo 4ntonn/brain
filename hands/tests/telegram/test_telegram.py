@@ -159,6 +159,16 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(out["cursor"], 3)
         self.assertIn("telegram:dm:42:10", self.pending())
 
+    def test_a_sender_id_that_is_not_an_int_is_no_sender_not_a_crash(self):
+        self.configure(TELEGRAM_GROUPS="1")
+        bad = msg(1, GROUP, 5, "teeny hi")
+        bad["message"]["from"] = {"id": [1]}
+        self.updates(bad, msg(2, OWNER, 10, "hey teeny", sender_id=OWNER))
+        out = inbox.ingest()
+        self.assertEqual(out["new"], {"offered": 2})
+        self.assertEqual(out["cursor"], 3)
+        self.assertIn("telegram:dm:42:10", self.pending())
+
     def test_what_the_inbound_guard_holds_never_reaches_the_mind(self):
         self.updates(msg(1, OWNER, 10, "what a retard", sender_id=OWNER))
         out = inbox.ingest()
