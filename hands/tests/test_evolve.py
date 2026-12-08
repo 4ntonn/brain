@@ -783,6 +783,31 @@ class UnresumableGenerations(unittest.TestCase):
         self.assertEqual(evolve.resumable(), 8)
         self.assertFalse((gen / "result.json").exists())
 
+    def test_a_generation_with_non_mapping_learnings_is_marked_interrupted_not_a_crash(self):
+        # {"base": "abc", "learnings": [123]} reads as resumable (a list is a
+        # list), but run() then does learning["id"] on each pick: 123 is not
+        # subscriptable, so the run crashes instead of marking it interrupted.
+        gen = self._root_with(json.dumps({"gen": 8, "started_at": evolve.iso(T0), "base": "abc",
+                                          "learnings": [123]}).encode())
+        self.assertIsNone(evolve.resumable())
+        self.assertTrue(json.loads((gen / "result.json").read_text())["interrupted"])
+
+    def test_the_daily_counter_survives_the_nested_generation_it_cannot_read(self):
+        # resumable() marks the nested generation interrupted, but the run
+        # then reaches preconditions -> generations_today(), which scans the
+        # same file again (and every later run scans it too): the counter
+        # must skip it, not raise RecursionError.
+        gen = self._root_with(('{"learnings": ' + "[" * 1_000_000 + "]" * 1_000_000 + "}").encode())
+        self.assertIsNone(evolve.resumable())
+        self.assertTrue(json.loads((gen / "result.json").read_text())["interrupted"])
+        self.assertEqual(evolve.generations_today(), 0)
+        # ...and a valid generation today is still counted beside it.
+        gen9 = evolve.gen_dir(9)
+        gen9.mkdir(parents=True)
+        (gen9 / "generation.json").write_text(json.dumps({"gen": 9, "started_at": evolve.iso(T0),
+                                                          "base": "abc", "learnings": []}))
+        self.assertEqual(evolve.generations_today(), 1)
+
 
 class NearDuplicates(EvolveCase):
     def test_changed_lines_ignore_context_order_and_whitespace(self):

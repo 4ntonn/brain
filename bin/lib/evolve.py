@@ -7604,8 +7604,14 @@ def resumable() -> int | None:
         # an object naming its learnings and its base. Anything else (torn
         # by a partial write, nested too deeply, not an object, or from
         # before a base was recorded) is interrupted, not a crash, and the
-        # run below would fail on meta["base"] for a base-less one.
-        if resume_gen is None and isinstance(meta.get("learnings"), list) and isinstance(meta.get("base"), str):
+        # run below would fail on meta["base"] for a base-less one. Every
+        # learning must be a mapping too: run() does learning["id"] on each
+        # pick, so a learnings list holding a bare number or string would
+        # crash the resumed run the same way.
+        learnings = meta.get("learnings")
+        if (resume_gen is None and isinstance(learnings, list)
+                and all(isinstance(learning, dict) for learning in learnings)
+                and isinstance(meta.get("base"), str)):
             resume_gen = gen
             continue
         write_json(gen_dir(gen) / "result.json", {"gen": gen, "interrupted": True, "at": iso(now()),
