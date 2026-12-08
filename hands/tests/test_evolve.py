@@ -2700,6 +2700,7 @@ class ProposerPromptFitsTheScreenTest(unittest.TestCase):
 
 
 
+
 class MixedGenerationSort(unittest.TestCase):
     """Entries sort by (generation, candidate) in summary, history,
     tried_before, open_prs, waiting and status. The archive's writer stores
@@ -2762,6 +2763,107 @@ class MixedGenerationSort(unittest.TestCase):
             out = evolve.status()
         self.assertEqual([e["id"] for e in out["candidates"]], ["aa-1", "g2c1", "g2c2"])
         self.assertEqual([e["id"] for e in out["deferred"]], ["g2c1", "g2c2"])
+
+
+class EvalStateWrongShape(unittest.TestCase):
+    """evolve eval/state reads: a report, doctor file or task list whose JSON
+    parses but has the wrong shape is its fallback (no notes, no run, no
+    tasks, doctor not red), not a crash — the same defect class as the
+    too-deeply-nested reads, at the shape the run reads back."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.state = self.root / "state"
+        self._old = {k: os.environ.get(k) for k in
+                     ("TEENY_ROOT", "TEENY_STATE", "TEENY_SECRETS", "EVOLVE_DOCTOR")}
+        os.environ["TEENY_ROOT"] = str(self.root)
+        os.environ["TEENY_STATE"] = str(self.state)
+        os.environ["TEENY_SECRETS"] = str(self.root / "secrets")
+        os.environ["EVOLVE_DOCTOR"] = "/bin/true"
+
+    def tearDown(self):
+        for key, value in self._old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        self.tmp.cleanup()
+
+    def _write(self, rel, text):
+        path = evolve.evolve_dir() / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_judge_notes_from_a_report_that_is_a_list_are_no_notes(self):
+        self._write("gen-1/eval/cand-1/report.json", "[]")
+        self.assertEqual(
+            evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()), [])
+
+    def test_judge_notes_from_a_report_that_is_a_string_are_no_notes(self):
+        self._write("gen-1/eval/cand-1/report.json", '"x"')
+        self.assertEqual(
+            evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()), [])
+
+    def test_judge_notes_that_parse_still_read(self):
+        self._write("gen-1/eval/cand-1/report.json", json.dumps(
+            {"pairs": [{"task": "t1", "winner": "base", "notes": ["n1", "n2", "n3"]}]}))
+        self.assertEqual(
+            evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()),
+            [{"task": "t1", "notes": ["n1", "n2"]}])
+
+    def test_a_send_back_with_a_report_that_is_a_list_still_sends_back(self):
+        self._write("1/cand-1.rounds.json", json.dumps(
+            {"learning": {"hash": "h"}, "rounds": [{"outcome": "approved"}]}))
+        self._write("1/eval/cand-1/report.json", "[]")
+        cfg = evolve.Config({"EVOLVE_REVISE_ROUNDS": 3})
+        cand = {"gen": 1, "cand": 1, "learning": {"hash": "h"},
+                "report": "1/eval/cand-1/report.json"}
+        self.assertTrue(evolve.send_back(cfg, cand, set()))
+
+    def test_a_send_back_with_a_report_that_is_a_string_still_sends_back(self):
+        self._write("1/cand-1.rounds.json", json.dumps(
+            {"learning": {"hash": "h"}, "rounds": [{"outcome": "approved"}]}))
+        self._write("1/eval/cand-1/report.json", '"x"')
+        cfg = evolve.Config({"EVOLVE_REVISE_ROUNDS": 3})
+        cand = {"gen": 1, "cand": 1, "learning": {"hash": "h"},
+                "report": "1/eval/cand-1/report.json"}
+        self.assertTrue(evolve.send_back(cfg, cand, set()))
+
+    def test_a_doctor_report_with_null_checks_is_not_a_crash(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "doctor.json").write_text(
+            json.dumps({"ok": False, "checks": None}), encoding="utf-8")
+        self.assertEqual(evolve.doctor_red(), "it failed")
+
+    def test_a_doctor_report_with_failed_checks_still_names_them(self):
+        self.state.mkdir(parents=True, exist_ok=True)
+        (self.state / "doctor.json").write_text(
+            json.dumps({"ok": False, "checks": [{"check": "disk", "status": "fail"}]}),
+            encoding="utf-8")
+        self.assertEqual(evolve.doctor_red(), "disk")
+
+    def test_a_task_list_that_is_an_object_is_no_tasks(self):
+        base = evolve.Baseline("abc", 1, "k", root=self.root / "baseline")
+        base.folder.mkdir(parents=True, exist_ok=True)
+        (base.folder / "tasks.json").write_text('{"t1": 1}', encoding="utf-8")
+        self.assertEqual(base.tasks(), set())
+        self.assertEqual(base.missing(["t1"]), ["t1"])
+
+    def test_a_task_list_that_is_a_string_is_no_tasks(self):
+        base = evolve.Baseline("abc", 1, "k", root=self.root / "baseline")
+        base.folder.mkdir(parents=True, exist_ok=True)
+        (base.folder / "tasks.json").write_text('"t1"', encoding="utf-8")
+        self.assertEqual(base.tasks(), set())
+        self.assertEqual(base.missing(["t1"]), ["t1"])
+
+    def test_a_task_list_that_is_a_list_still_reads(self):
+        base = evolve.Baseline("abc", 1, "k", root=self.root / "baseline")
+        base.folder.mkdir(parents=True, exist_ok=True)
+        (base.folder / "tasks.json").write_text('["t1", "t2"]', encoding="utf-8")
+        self.assertEqual(base.tasks(), {"t1", "t2"})
+        self.assertEqual(base.missing(["t1", "t3"]), ["t3"])
 
 
 if __name__ == "__main__":

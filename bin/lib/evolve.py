@@ -3717,6 +3717,10 @@ def _judge_notes(entry: Mapping[str, Any], heldout_ids: set[str]) -> list[Json]:
         report = json.loads((evolve_dir() / rel).read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
         return []
+    # A report that parses but is not an object (a list, a string) has no
+    # pairs: it reads as no notes, the same fallback as an unreadable one.
+    if not isinstance(report, dict):
+        return []
     return lost_pairs(report, heldout_ids)[:6]
 
 
@@ -4771,9 +4775,16 @@ class Baseline:
 
     def tasks(self) -> set[str]:
         try:
-            return set(json.loads((self.folder / "tasks.json").read_text(encoding="utf-8")))
+            raw = json.loads((self.folder / "tasks.json").read_text(encoding="utf-8"))
         except (OSError, ValueError, RecursionError, TypeError):
             return set()
+        # A task list that is not a list of strings (an object, a string)
+        # is no task list: set() of it would be its keys or its characters,
+        # and missing() would then skip drafting a baseline that is really
+        # missing. Only a list of strings reads as tasks.
+        if not isinstance(raw, list) or not all(isinstance(t, str) for t in raw):
+            return set()
+        return set(raw)
 
     def missing(self, tasks: Iterable[str]) -> list[str]:
         return sorted(set(tasks) - self.tasks())
@@ -5367,7 +5378,11 @@ def doctor_red() -> str | None:
         return None
     if not isinstance(report, dict) or report.get("ok") is not False:
         return None
-    failed = [c.get("check") for c in report.get("checks", []) if isinstance(c, dict) and c.get("status") == "fail"]
+    # A checks field that is not a list (null, a string) is no list of
+    # checks: the doctor is still red, but no check is named.
+    checks = report.get("checks")
+    checks = checks if isinstance(checks, list) else []
+    failed = [c.get("check") for c in checks if isinstance(c, dict) and c.get("status") == "fail"]
     return ", ".join(str(f) for f in failed[:5]) or "it failed"
 
 
@@ -7663,7 +7678,16 @@ def send_back(cfg: Config, cand: Json, heldout_ids: set[str], findings: list[Jso
             report = json.loads((evolve_dir() / cand["report"]).read_text(encoding="utf-8"))
         except (OSError, ValueError, RecursionError):
             report = {}
-    if (cand.get("eval") or {}).get("fences") or report.get("fences") or (report.get("heldout") or {}).get("fences"):
+    # A report that parses but is not an object (a list, a string) carries
+    # no fences: it reads as empty, the same fallback as an unreadable one.
+    # The held-out section is read the same way — a truthy non-object there
+    # has no fences either.
+    if not isinstance(report, dict):
+        report = {}
+    heldout = report.get("heldout")
+    if not isinstance(heldout, dict):
+        heldout = {}
+    if (cand.get("eval") or {}).get("fences") or report.get("fences") or heldout.get("fences"):
         return False
     rounds[-1]["eval"] = {"verdict": cand.get("verdict"),
                           "reason": str((cand.get("reason") if findings else None) or cand.get("eval_reason")
