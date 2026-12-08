@@ -284,6 +284,13 @@ def read(answer: Any) -> JudgeVerdict | None:
         # Swearing is clean in every direction (RULES): a verdict that holds
         # a text only for it holds nothing.
         return JudgeVerdict("clean", None, reason)
+    if verdict == "clean" and category != "none":
+        # A clean verdict names no prohibited line (ANSWER_SHAPE: `none`
+        # when the text is clean): a judge that still names one contradicts
+        # itself, so the answer is not in the shape asked for and fails
+        # closed like any other unreadable answer, instead of letting the
+        # text through.
+        return None
     return JudgeVerdict(verdict, None if category == "none" else category, reason)
 
 
