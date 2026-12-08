@@ -845,7 +845,10 @@ class OutwardTest(Posting):
         self.assertEqual(result["kind"], "quote")
 
     def test_a_short_git_commit_hash_is_not_a_mint_address_either(self):
-        result = publish.post({"text": "see 0123456789abcdef0123456789abcdef for the fix", "quote_of": "555"})
+        # A 32-character hex run with no `0` in it: `0` is not base58, so
+        # a hash spelling with one would never match the mint pattern and
+        # this test would pass even without the exemption.
+        result = publish.post({"text": "see abcdef123456789abcdef123456789ab for the fix", "quote_of": "555"})
         self.assertEqual(result["kind"], "quote")
 
     def test_a_commit_hash_before_a_real_mint_does_not_hide_it(self):
@@ -859,8 +862,11 @@ class OutwardTest(Posting):
         self.assertEqual(self.posted(), [])
 
     def test_two_commit_hashes_and_no_mint_still_go_out(self):
+        # Both hashes are 40 hex characters with no `0`: each one matches
+        # the mint pattern on its own, so if the check looked at only the
+        # first (or only the last) match this test would still pass.
         result = publish.post({"text": "fixed in aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, "
-                                      "see also 0123456789abcdef0123456789abcdef",
+                                      "see also abcdef123456789abcdef123456789abcdef1234",
                                "quote_of": "555"})
         self.assertEqual(result["kind"], "quote")
 

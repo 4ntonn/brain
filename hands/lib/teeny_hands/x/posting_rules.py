@@ -759,11 +759,6 @@ def check_voice(text: str, kind: str, asked: str = "") -> None:
 #: What an outward quote never carries: a cashtag, `TINY` in capitals, a
 #: Solana mint (base58, 32 to 44 characters), an EVM contract address, or
 #: pump.fun. Teeny's own token is for its own posts and for whoever asks.
-#: A run that is all hex is a commit hash, not a mint: hex is a subset of
-#: base58, so a 40-hex SHA matched the mint pattern and refused the quote.
-#: Every base58 run is checked, so a hash earlier in the quote must not
-#: hide a real mint after it.
-_HEX = frozenset("0123456789abcdefABCDEF")
 _OUTWARD = (
     ("a cashtag", re.compile(r"(?<![A-Za-z0-9_$])\$[A-Za-z][A-Za-z0-9_]{0,15}")),
     ("TINY", re.compile(r"(?<![A-Za-z0-9_])TINY(?![A-Za-z0-9_])")),
@@ -771,6 +766,12 @@ _OUTWARD = (
     ("a mint address", re.compile(r"(?<![1-9A-HJ-NP-Za-km-z])[1-9A-HJ-NP-Za-km-z]{32,44}(?![1-9A-HJ-NP-Za-km-z])")),
     ("pump.fun", re.compile(r"pump\s*\.?\s*fun", re.IGNORECASE)),
 )
+
+#: A run that is all hex is a commit hash, not a mint: hex is a subset of
+#: base58, so a 40-hex SHA matched the mint pattern and refused the quote.
+#: Every base58 run is checked, so a hash earlier in the quote must not
+#: hide a real mint after it.
+_HEX = frozenset("0123456789abcdefABCDEF")
 
 
 def check_outward(text: str) -> None:
