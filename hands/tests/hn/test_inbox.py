@@ -213,6 +213,18 @@ class WatchedThreadTest(Inbox):
                                                 "watched": 50})
         self.assertEqual(watch.listing()["watches"][0]["last_seen"], int(T0 + 20 * MINUTE))
 
+    def test_a_comment_with_no_usable_time_neither_crashes_nor_blinds_the_watch(self):
+        bad = comment(54, 50, "bad clock", by="cy", at=T0 + 40 * MINUTE)
+        bad["time"] = "soon"
+        endless = comment(55, 50, "endless clock", by="dee", at=T0 + 50 * MINUTE)
+        endless["time"] = float("inf")
+        self.items(story(50, "a thread worth following", kids=[51, 52, 54, 55]), bad, endless)
+        self.at(T0 + 30 * MINUTE)
+        out = inbox.scan()
+        self.assertEqual(out["added"], 2)
+        self.assertEqual(sorted(self.batch()), ["52", "53"])
+        self.assertEqual(watch.listing()["watches"][0]["last_seen"], int(T0 + 20 * MINUTE))
+
     def test_only_comments_newer_than_last_seen_are_filed(self):
         self.at(T0 + 30 * MINUTE)
         inbox.scan()
