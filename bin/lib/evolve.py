@@ -5341,7 +5341,7 @@ def preconditions(cfg: Config, new_generation: bool = True,
         with contextlib.suppress(FileNotFoundError):
             doctor_red_path().unlink()
     fb = None
-    with contextlib.suppress(OSError, ValueError):
+    with contextlib.suppress(OSError, ValueError, RecursionError):
         fb = json.loads(fallback_path().read_text(encoding="utf-8"))
     if fallback_path().exists():
         fb = fb if isinstance(fb, dict) else {}
@@ -7840,9 +7840,16 @@ def _run_generation(cfg: Config, n: int | None, proposals: str | None, publisher
     progress.update(gen=gen, picks=picks)
     held = heldout_tasks()
     markers = [m for t in held for m in t["markers"]]
+    evidence = None
     if (gdir / "evidence.json").is_file():
-        evidence = json.loads((gdir / "evidence.json").read_text(encoding="utf-8"))
-    else:
+        # A resumed run re-reads what the run before the restart observed;
+        # a file it cannot read (torn by a partial write, nested too deeply,
+        # not an object) is re-observed, not a crash out of the run.
+        with contextlib.suppress(OSError, ValueError, RecursionError):
+            evidence = json.loads((gdir / "evidence.json").read_text(encoding="utf-8"))
+        if not isinstance(evidence, dict):
+            evidence = None
+    if evidence is None:
         evidence = observe(entries)
         write_json(gdir / "evidence.json", evidence)
     proposer = make_proposer(cfg, proposals)
@@ -8711,7 +8718,7 @@ def watch(cfg: Config, publisher: Publisher | None = None, ask: probes_lib.Ask |
     fb = None
     try:
         fb = json.loads(fallback_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         pass
     if isinstance(fb, dict) and (_when_of(fb) or 0) >= t0:
         said = [(str(e["id"]), *boot_blame(e, fb)) for e in group]
