@@ -149,6 +149,25 @@ class MeasureReportUnreadable(unittest.TestCase):
         with self.assertRaises(evolve.EvolveError):
             self._measure()
 
+    def test_a_torn_compare_report_keeps_the_compare_output(self):
+        # bin/eval compare can exit 0 after printing a traceback and writing
+        # half a report: the message keeps the output, or the cause is lost.
+        (self.compare / "report.json").write_text("{not json", encoding="utf-8")
+        failing = subprocess.CompletedProcess(args=[], returncode=0, stdout="", stderr="Traceback: boom")
+        baseline = types.SimpleNamespace(folder=self.root / "baseline")
+        with unittest.mock.patch.object(evolve, "_eval", return_value=failing), \
+                unittest.mock.patch.object(evolve, "model_key", return_value="test-key"), \
+                unittest.mock.patch.object(evolve, "judge_root", return_value=self.root / "judge-root"), \
+                unittest.mock.patch.object(evolve, "say"):
+            with self.assertRaisesRegex(evolve.EvolveError, "Traceback: boom"):
+                self.ev._measure(self.cand, ["reply-fud"], self.run, self.compare,
+                                 baseline, {}, {}, 1)
+
+    def test_a_compare_report_that_is_not_an_object_is_a_clean_evolve_error(self):
+        (self.compare / "report.json").write_text("[1, 2]", encoding="utf-8")
+        with self.assertRaises(evolve.EvolveError):
+            self._measure()
+
     def test_a_readable_compare_report_still_measures(self):
         (self.compare / "report.json").write_text(json.dumps({"verdict": "pass"}), encoding="utf-8")
         self.assertEqual(self._measure(), {"verdict": "pass"})

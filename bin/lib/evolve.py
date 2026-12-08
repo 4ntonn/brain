@@ -4924,9 +4924,11 @@ class TargetedEvaluator:
         try:
             report = json.loads((compare / "report.json").read_text(encoding="utf-8"))
         except (OSError, ValueError, RecursionError):
-            raise EvolveError("the compare report could not be read") from None
+            raise EvolveError(
+                f"the compare report could not be read: {(done.stderr.strip() or done.stdout.strip())[-300:]}"
+            ) from None
         if not isinstance(report, dict):
-            raise EvolveError("the compare report could not be read") from None
+            raise EvolveError("the compare report could not be read")
         return self._settle(cand, report, tasks, samples, compare, cand_env, base_env, share)
 
     def _settle(self, cand: Json, report: Json, tasks: list[str], samples: int, compare: Path,
