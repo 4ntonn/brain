@@ -332,9 +332,9 @@ def follow_up(due_at: float, about: str, ref: str | None = None) -> Json:
     now = hand.now()
     if not isinstance(about, str) or not about.strip():
         raise hand.HandError("a follow-up needs `about`")
-    if isinstance(due_at, bool) or not isinstance(due_at, (int, float)) or not math.isfinite(due_at) or due_at <= now:
+    if isinstance(due_at, bool) or not isinstance(due_at, (int, float)) or (isinstance(due_at, float) and not math.isfinite(due_at)) or due_at <= now:
         raise hand.HandError("a follow-up is due in the future")
-    if due_at - now > MAX_FOLLOW_UP_SECS:
+    if due_at > now + MAX_FOLLOW_UP_SECS:
         raise hand.HandError(f"a follow-up is due within {MAX_FOLLOW_UP_SECS // 86400} days")
     ref = ref.strip() if isinstance(ref, str) and ref.strip() else None
     conn = db()
