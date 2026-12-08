@@ -598,6 +598,14 @@ class WebsitesTest(unittest.TestCase):
                      "news.ycombinator.com"):
             self.assertIn(host, hosts)
 
+    def test_a_url_with_no_usable_port_is_not_a_page_i_may_start_on(self):
+        for url in ("https://github.com:0/", "https://github.com:65536/", "https://github.com:99999/"):
+            with self.subTest(url=url):
+                self.assertFalse(websites.allowed(url, ["github.com"]))
+                self.assertIsNotNone(websites.open_web(url))
+        self.assertTrue(websites.allowed("https://github.com:443/", ["github.com"]))
+        self.assertIsNone(websites.open_web("https://github.com:443/"))
+
     def test_a_typo_or_a_wildcard_is_an_error(self):
         for text in ("*\n", "github.com\n*.example.com\n", "https://github.com\n", "# only comments\n", ""):
             with self.subTest(text=text), self.assertRaises(websites.BadList):
