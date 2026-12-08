@@ -1284,7 +1284,9 @@ however many runs see it (the guard keeps one pending outage hold per item,
 whatever the error said), and goes in on the first run the judge reads it
 clean. That run lets it in and leaves the hold for the operator. The rest are added once, ref the comment id, `who` its author, with
 `{story_id, parent_id, url, to_teeny}` (and `watched`, the watch's item,
-when it came from one). One run reads at most 100 items, one request each,
+when it came from one). A comment whose `time` is not a usable time (not a
+finite number storage can hold) is skipped, never filed, and never moves a
+watch's `last_seen`. One run reads at most 100 items, one request each,
 whatever the threads hold; `truncated` says it stopped there. Everything
 comes fresh, but finding a comment's story goes up its parents through the
 cache. It writes only the stimuli and the watches, so it runs under
