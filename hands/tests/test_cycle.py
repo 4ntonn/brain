@@ -825,6 +825,23 @@ class GatherTest(unittest.TestCase):
             self.assertEqual(cycle_gather.last_cycle(cycles, "2026-11-30")["cycle"], "2026-11-29")
             self.assertIsNone(cycle_gather.last_cycle(cycles, "2026-11-28")["cycle"])
 
+    def test_last_cycle_skips_a_filing_nested_too_deeply(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cycles = Path(tmp)
+            deep = "[" * 20000 + "]" * 20000
+            for d in ("2026-11-28", "2026-11-29"):
+                (cycles / d).mkdir()
+            (cycles / "2026-11-28" / "filed.json").write_text(json.dumps({"tracking": 1, "issues": []}))
+            (cycles / "2026-11-29" / "filed.json").write_text(deep)
+            self.assertEqual(cycle_gather.last_cycle(cycles, "2026-11-30")["cycle"], "2026-11-28")
+
+    def test_last_cycle_with_no_readable_filing_says_none(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cycles = Path(tmp)
+            (cycles / "2026-11-29").mkdir()
+            (cycles / "2026-11-29" / "filed.json").write_text("[" * 20000 + "]" * 20000)
+            self.assertIsNone(cycle_gather.last_cycle(cycles, "2026-11-30")["cycle"])
+
 
 class PromptsTest(unittest.TestCase):
     def test_the_claude_audit_is_told_how_its_shell_takes_a_command(self):
