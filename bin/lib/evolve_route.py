@@ -69,6 +69,7 @@ Frozen with bin/: a candidate cannot change what is routed or where.
 from __future__ import annotations
 
 import json
+import math
 import re
 import tomllib
 from pathlib import Path
@@ -179,6 +180,18 @@ def _entry_family(entry: Mapping[str, Any]) -> str | None:
     return family_of(entry.get("check"))
 
 
+def _gen(value: Any) -> int | float:
+    """A generation as a number for sorting. The archive's own writer stores
+    an int, but a hand-edited or torn line may carry anything else, and
+    comparing an int generation with a string one raises TypeError and kills
+    the sort; a non-finite float (NaN, inf) compares False either way. Both
+    sort as 0, like other non-numeric values. Mirrors evolve._gen (importing
+    it would be circular: evolve imports this module)."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else 0
+    return value if isinstance(value, int) else 0
+
+
 def attempts(entries: Mapping[str, Json], item: Any) -> list[Json]:
     """The prompt-level candidates on ITEM's family, oldest first."""
     mine = family_of(getattr(item, "check", None))
@@ -186,7 +199,7 @@ def attempts(entries: Mapping[str, Json], item: Any) -> list[Json]:
         return []
     out = [e for e in entries.values() if e.get("verdict") in ATTEMPTED and isinstance(e.get("learning"), Mapping)
            and ((e["learning"].get("id") == item.id) or _same(mine, _entry_family(e)))]
-    return sorted(out, key=lambda e: (str(e.get("at") or ""), e.get("gen") or 0, e.get("cand") or 0))
+    return sorted(out, key=lambda e: (str(e.get("at") or ""), _gen(e.get("gen")), _gen(e.get("cand"))))
 
 
 #: What one candidate touched (its patch on record), or None when there is

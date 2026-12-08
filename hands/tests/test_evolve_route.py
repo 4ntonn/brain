@@ -16,6 +16,7 @@ import sys
 import unittest
 import unittest.mock
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -350,6 +351,37 @@ class Families(unittest.TestCase):
         import re
         self.assertRegex(evolve_route.want_id("refusals:moltbook:duplicate"), r"^w:[a-z0-9:_-]{1,60}$")
         self.assertTrue(re.fullmatch(r"w:[a-z0-9:_-]{1,60}", evolve_route.want_id("act_failed:" + "x" * 80)))
+
+
+class AttemptsSort(unittest.TestCase):
+    """attempts() sorts by (at, gen, cand): a non-numeric gen or cand on an
+    entry sharing another's `at` used to raise TypeError, and decide() calls
+    attempts() for every routable finding, so finding selection could still
+    fail after the history() fix. Both now sort as 0."""
+
+    def entries(self, gen="aa/20261208T000000Z", cand=1):
+        at = "2026-12-08T00:00:00Z"
+        return {
+            "a": {"id": "a", "gen": 2, "cand": 1, "verdict": "rejected",
+                  "learning": {"id": "f1"}, "at": at},
+            "b": {"id": "b", "gen": gen, "cand": cand, "verdict": "rejected",
+                  "learning": {"id": "f1"}, "at": at},
+        }
+
+    def item(self):
+        return SimpleNamespace(id="f1", check={"kind": "refusals", "rule": "duplicate"})
+
+    def test_a_non_numeric_generation_sorts_as_zero(self):
+        self.assertEqual([e["id"] for e in evolve_route.attempts(self.entries(), self.item())], ["b", "a"])
+
+    def test_a_non_numeric_candidate_sorts_as_zero_when_the_generations_tie(self):
+        self.assertEqual([e["id"] for e in evolve_route.attempts(self.entries(gen=2, cand="x"), self.item())],
+                         ["b", "a"])
+
+    def test_a_non_finite_generation_sorts_as_zero(self):
+        for gen in (float("nan"), float("inf")):
+            self.assertEqual([e["id"] for e in evolve_route.attempts(self.entries(gen=gen), self.item())],
+                             ["b", "a"])
 
 
 if __name__ == "__main__":
