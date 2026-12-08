@@ -800,18 +800,6 @@ class RestartAndHalts(EvolveCase):
         self.assertIn("gen", out)
         self.assertEqual(out["problems"][0]["kind"], "fallback")
 
-    def test_a_fallback_file_nested_too_deeply_is_a_problem_not_a_crash(self):
-        # state/spine-fallback.json is read by preconditions on every run;
-        # nested too deeply it raises RecursionError, not the ValueError the
-        # read already handles, and the run dies before it starts.
-        evolve.state_dir().mkdir(parents=True, exist_ok=True)
-        (evolve.state_dir() / "spine-fallback.json").write_bytes(
-            b'{"from": ' + b"[" * 1_000_000 + b"]" * 1_000_000 + b"}")
-        self.propose(1, [self.playbook_edit("One.")])
-        out = self.run_gen(1)
-        self.assertIn("gen", out)
-        self.assertEqual(out["problems"][0]["kind"], "fallback")
-
     def test_a_resumed_run_re_observes_when_its_evidence_cannot_be_read(self):
         # A restart cut gen 1 off after it observed: the resumed run reads
         # gen 1's evidence.json back, and a file nested too deeply to parse

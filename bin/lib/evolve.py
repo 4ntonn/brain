@@ -5341,7 +5341,7 @@ def preconditions(cfg: Config, new_generation: bool = True,
         with contextlib.suppress(FileNotFoundError):
             doctor_red_path().unlink()
     fb = None
-    with contextlib.suppress(OSError, ValueError, RecursionError):
+    with contextlib.suppress(OSError, ValueError):
         fb = json.loads(fallback_path().read_text(encoding="utf-8"))
     if fallback_path().exists():
         fb = fb if isinstance(fb, dict) else {}
