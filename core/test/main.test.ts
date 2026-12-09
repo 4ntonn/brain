@@ -135,7 +135,7 @@ describe("startCore", () => {
         throw new Error("gateway must not spawn on a bad port");
       },
     };
-    for (const bad of ["nope", "70000", "18789.5", "-1", "0", " "]) {
+    for (const bad of ["nope", "70000", "18789.5", "-1", "0", " ", "0x4965", "1.8789e4"]) {
       await expect(startCore({ ...base, OPENCLAW_GATEWAY_PORT: bad }, opts as never)).rejects.toThrow(
         /OPENCLAW_GATEWAY_PORT is not a port/,
       );
