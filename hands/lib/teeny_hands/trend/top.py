@@ -174,9 +174,9 @@ def top(slot: str | None, limit: int, leading: int, most_posts: int, fresh: bool
     if not fresh and path.is_file():
         try:
             kept = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             kept = None
-        if isinstance(kept, dict) and kept.get("stories"):
+        if isinstance(kept, dict) and isinstance(kept.get("stories"), list) and kept["stories"]:
             return {**kept, "cached": True}
     stories: dict[str, Json] = {}
     unavailable: list[Json] = []
