@@ -46,6 +46,24 @@ describe("checkSnapshot", () => {
     expect(checkSnapshot({ ...HOME, stats: { source: "live" } })).toBeUndefined()
     expect(checkSnapshot({ ...HOME, stats: { ...HOME.stats, stats: "not-an-array" } })).toBeUndefined()
     expect(checkSnapshot({ ...HOME, stats: { ...HOME.stats, date: "yesterday" } })).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        stats: { ...HOME.stats, stats: [{ source: "bogus", metric: "followers", value: 1 }] },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        stats: { ...HOME.stats, stats: [{ source: "constructor", metric: "followers", value: 1 }] },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        stats: { ...HOME.stats, stats: [{ source: "x", metric: "followers", value: 120 }] },
+      }),
+    ).toBeTruthy()
   })
 })
 

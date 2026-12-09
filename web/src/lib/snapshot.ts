@@ -9,7 +9,7 @@
  */
 
 import type { Receipts } from './receipts'
-import type { Stats } from './stats'
+import { STAT_METRICS, type Stats } from './stats'
 
 export type HomeSnapshot = {
   generatedAt: string
@@ -26,6 +26,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 
 const RECEIPT_SOURCES = new Set(['live', 'unavailable'])
 const STATS_SOURCES = new Set(['live', 'missing', 'unavailable'])
+const STAT_SOURCES = new Set<string>(Object.keys(STAT_METRICS))
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 function isRealDate(value: unknown): value is string {
@@ -38,6 +39,7 @@ function isStatEntry(value: unknown): boolean {
   return (
     isObject(value) &&
     typeof value.source === 'string' &&
+    STAT_SOURCES.has(value.source) &&
     typeof value.metric === 'string' &&
     typeof value.value === 'number' &&
     Number.isSafeInteger(value.value) &&
