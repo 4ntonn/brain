@@ -3984,7 +3984,7 @@ search`) is not on the desk; the studio reads those hands itself.
 `<table>:<key>` names a row of `wallet_payments`, `surplus_runs`,
 `people_promises`, `media_assets`, `x_mentions`, `x_posts`, `stimuli` or
 `bounties`; `stats:<date>:<source>:<metric>` a `stats` row; `evolve:<id>` an
-archive entry; `file:<path>` a file inside the checkout. `gh:<repo>#<n>` is
+archive entry; `file:<path>` a file inside the checkout (paths the OS cannot resolve, such as ones carrying a NUL byte or an OS path error, are reported as `no such file`). `gh:<repo>#<n>` is
 not checked offline and is listed under `unchecked`. A beat on X must also
 name a post `x_posts` holds, and a beat with no refs is reported. The answer
 is `{storylines: [{key, status, beats, refs, unsourced: [{beat_id, ref, why}]}],
