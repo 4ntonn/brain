@@ -150,6 +150,58 @@ class CheckOfferTest(unittest.TestCase):
         page = (REPO / "docs" / "offer.md").read_text(encoding="utf-8")
         self.assertNotRegex(page, r"(?i)within \d+ (hour|day|week)")
 
+    def test_four_space_or_tab_indented_fences_follow_commonmark_rules(self):
+        # CommonMark 0.31.2 section 4.5: fences may be indented by 0..3 spaces.
+        # A 4-space or tab-indented ``` must neither open a fenced block (hiding
+        # later headings) nor close an active fenced block early (exposing example
+        # headings inside it).
+        for prefix in ("    ", "\t"):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(
+                    page.read_text(encoding="utf-8").replace(
+                        "REMOVED", f"{prefix}```\n## Price\n"
+                    ),
+                    encoding="utf-8",
+                )
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertTrue(ok, (prefix, missing))
+
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(
+                    page.read_text(encoding="utf-8").replace(
+                        "REMOVED", f"```\n{prefix}```\n## Price\n```\n"
+                    ),
+                    encoding="utf-8",
+                )
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertFalse(ok, (prefix, missing))
+                self.assertTrue(any("Price" in m for m in missing), missing)
+
+    def test_a_readme_mention_only_inside_a_code_block_does_not_count(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "offer.md"
+            shutil.copy(REPO / "docs" / "offer.md", page)
+            readme = Path(tmp) / "README.md"
+            readme.write_text("# README\n\n```\nsee docs/offer.md\n```\n", encoding="utf-8")
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("README" in m for m in missing), missing)
+
+    def test_an_unusable_path_with_nul_byte_is_reported_cleanly_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "offer.md"
+            shutil.copy(REPO / "docs" / "offer.md", page)
+            readme = Path(tmp) / "README.md"
+            shutil.copy(REPO / "README.md", readme)
+            ok, missing = check_offer.check_offer(f"{tmp}/offer\x00.md", readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("cannot read offer page" in m for m in missing), missing)
+            ok, missing = check_offer.check_offer(page, f"{tmp}/README\x00.md")
+            self.assertFalse(ok)
+            self.assertTrue(any("cannot read README" in m for m in missing), missing)
+
 
 if __name__ == "__main__":
     unittest.main()
