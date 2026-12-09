@@ -1230,7 +1230,6 @@ class GenerationMetaNestedTooDeeply(unittest.TestCase):
         self.assertEqual(evolve.generations_today(), 1)
 
 
-
 class Credit(EvolveCase):
     def history(self, points):
         path = self.root / "history.json"
