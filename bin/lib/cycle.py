@@ -166,6 +166,21 @@ def read_json(path: Path, default: Any = None) -> Any:
 Claude = Callable[..., Json]
 
 
+def _append_cost_row(cost_log: Path, row: Json) -> None:
+    """Append one cost row, first terminating a torn last line.
+
+    A run killed mid-write leaves a partial line with no newline; appending
+    the next row straight onto it fuses the two into one unparseable line
+    and the new cost is silently lost with the fragment. A lone newline
+    quarantines the fragment so the next row parses on its own line."""
+    with cost_log.open("a+b") as fh:
+        if fh.tell() > 0:
+            fh.seek(-1, os.SEEK_END)
+            if fh.read(1) != b"\n":
+                fh.write(b"\n")
+        fh.write((json.dumps(row) + "\n").encode())
+
+
 def claude_run(prompt: str, *, model: str, cwd: Path, tools: list[str] | None, max_turns: int,
                timeout: int, cost_log: Path, stage: str, budget_usd: float | None = None) -> Json:
     """One headless Claude Code session. `tools` None means none at all.
@@ -217,10 +232,8 @@ def claude_run(prompt: str, *, model: str, cwd: Path, tools: list[str] | None, m
               "error": None if out else "timeout", "events": len(events)}
     if out and out.returncode != 0:
         answer["error"] = (out.stderr.decode("utf-8", "replace") or result.get("subtype") or "")[:300]
-    with cost_log.open("a") as fh:
-        fh.write(json.dumps({"stage": stage, "runner": "claude", "model": model,
-                             **{k: answer[k] for k in ("ok", "cost_usd", "turns", "seconds", "error", "events")}})
-                 + "\n")
+    _append_cost_row(cost_log, {"stage": stage, "runner": "claude", "model": model,
+                                **{k: answer[k] for k in ("ok", "cost_usd", "turns", "seconds", "error", "events")}})
     return answer
 
 
@@ -346,12 +359,10 @@ def core_run(prompt: str, *, stage: str, cost_log: Path, timeout: int, tools: li
     cost = core_cost(started, ended, CORE_AGENT)
     answer = {"ok": bool(text) and error is None, "text": text, "cost_usd": cost.get("cost_usd"), "turns": tries,
               "seconds": round(ended - started), "error": error}
-    with cost_log.open("a") as fh:
-        fh.write(json.dumps({"stage": stage, "runner": "core", "agent": CORE_AGENT,
-                             "model": CORE_MODEL or cost.get("model") or "the agent's own",
-                             **{k: answer[k] for k in ("ok", "cost_usd", "turns", "seconds", "error")},
-                             "bytes": size, **{k: cost[k] for k in ("window_usd", "window_calls") if k in cost}})
-                 + "\n")
+    _append_cost_row(cost_log, {"stage": stage, "runner": "core", "agent": CORE_AGENT,
+                                "model": CORE_MODEL or cost.get("model") or "the agent's own",
+                                **{k: answer[k] for k in ("ok", "cost_usd", "turns", "seconds", "error")},
+                                "bytes": size, **{k: cost[k] for k in ("window_usd", "window_calls") if k in cost}})
     return answer
 
 
@@ -863,13 +874,20 @@ def status() -> Json:
         return {"cycles": 0}
     day = days[-1]
     costs: list[Json] = []
+    cost_read_error = False
     try:
-        lines = (day / "cost.jsonl").read_text().splitlines() if (day / "cost.jsonl").exists() else []
-    except (OSError, ValueError):
-        # ValueError covers UnicodeDecodeError: a cost.jsonl with invalid
-        # UTF-8 bytes is unreadable the same way a missing one is, so it
-        # reads as no costs instead of crashing status(). Matches read_json.
+        path = day / "cost.jsonl"
+        # Bytes + errors="replace": a torn multi-byte UTF-8 character must
+        # spoil only its own line, not the valid rows around it — the old
+        # read_text() raised UnicodeDecodeError for the whole file and a
+        # valid $1.50 row read back as cost_usd 0.
+        lines = path.read_bytes().decode("utf-8", "replace").splitlines() if path.exists() else []
+    except OSError:
+        # A ledger that cannot be read at all still reads as no costs, but
+        # now says so: without the flag a failed read is indistinguishable
+        # from a genuine zero.
         lines = []
+        cost_read_error = True
     for line in lines:
         # A torn, deeply nested or wrong-shaped cost line is skipped, not a
         # crash: the ledger is append-only, and a run killed mid-write leaves
@@ -886,6 +904,7 @@ def status() -> Json:
             "stages": {s: (day / OUTPUT[s]).exists() for s in STAGES},
             "error": read_json(day / "error.json"),
             "cost_usd": round(sum(c.get("cost_usd") or 0 for c in costs), 2),
+            "cost_read_error": cost_read_error,
             "tracking": (read_json(day / "filed.json", {}) or {}).get("tracking"),
             "stopped": (CYCLES / "STOP").exists()}
 

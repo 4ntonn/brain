@@ -693,16 +693,60 @@ class StatusTest(unittest.TestCase):
         self._write_costs('{"cost_usd": 1.5}\n' + "[" * 2000 + "]" * 2000 + "\n")
         self.assertEqual(cycle.status()["cost_usd"], 1.5)
 
-    def test_invalid_utf8_bytes_in_cost_ledger_read_as_no_costs(self):
-        # Invalid UTF-8 raises UnicodeDecodeError (a ValueError, not an
-        # OSError) on read_text(); status() must still run and report no
-        # costs instead of crashing.
+    def test_invalid_utf8_bytes_spoil_only_their_own_line(self):
+        # Invalid UTF-8 used to raise UnicodeDecodeError on read_text() and
+        # discard the whole ledger; now only the undecodable line is
+        # skipped and the valid rows around it still count.
         (self.day / "cost.jsonl").write_bytes(b'{"cost_usd": 1.5}\n\xff\xfe\n')
-        self.assertEqual(cycle.status()["cost_usd"], 0)
+        out = cycle.status()
+        self.assertEqual(out["cost_usd"], 1.5)
+        self.assertFalse(out["cost_read_error"])
+
+    def test_an_unreadable_cost_ledger_reports_zero_and_a_read_error(self):
+        # A ledger that cannot be read at all still reads as no costs, but
+        # now says so: without the flag a failed read looks like a genuine
+        # zero. A directory in place of the ledger raises OSError on read.
+        (self.day / "cost.jsonl").mkdir()
+        out = cycle.status()
+        self.assertEqual(out["cost_usd"], 0)
+        self.assertTrue(out["cost_read_error"])
+
+    def test_a_readable_cost_ledger_reports_no_read_error(self):
+        self._write_costs('{"cost_usd": 1.5}\n{"cost_usd": 0.5}\n')
+        out = cycle.status()
+        self.assertEqual(out["cost_usd"], 2.0)
+        self.assertFalse(out["cost_read_error"])
 
     def test_clean_cost_lines_still_sum(self):
         self._write_costs('{"cost_usd": 1.5}\n{"cost_usd": 0.5}\n')
         self.assertEqual(cycle.status()["cost_usd"], 2.0)
+
+
+class AppendCostRowTest(unittest.TestCase):
+    """_append_cost_row: a torn last line is terminated before the next row,
+    so the new cost is not fused into the fragment and silently lost."""
+
+    def test_a_torn_last_line_is_terminated_before_the_next_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "cost.jsonl"
+            log.write_bytes(b'{"cost_usd": 1.5, "sta')  # torn, no newline
+            cycle._append_cost_row(log, {"stage": "audit", "cost_usd": 2.0})
+            lines = log.read_text().splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertEqual(json.loads(lines[1])["cost_usd"], 2.0)
+
+    def test_a_clean_ledger_gets_no_extra_blank_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "cost.jsonl"
+            log.write_text('{"cost_usd": 1.5}\n')
+            cycle._append_cost_row(log, {"stage": "audit", "cost_usd": 2.0})
+            self.assertEqual(log.read_text(), '{"cost_usd": 1.5}\n{"stage": "audit", "cost_usd": 2.0}\n')
+
+    def test_append_creates_a_missing_ledger(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "cost.jsonl"
+            cycle._append_cost_row(log, {"stage": "audit", "cost_usd": 2.0})
+            self.assertEqual(json.loads(log.read_text())["cost_usd"], 2.0)
 
 
 class SynthesizeTest(unittest.TestCase):
