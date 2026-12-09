@@ -137,6 +137,30 @@ class PostQueueTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(data["entry"]["id"], "offset01")
 
+    def test_next_orders_by_sub_second_ready_time(self):
+        # I keep the fraction in my age key, so a row ready at
+        # .100Z is older than one ready at .900Z even when the
+        # younger row carries the higher priority.
+        rows = [
+            {"id": "late0900", "ref": "notes/late.md", "priority": 1,
+             "kind": "thought", "status": "queued",
+             "ready": "2026-01-01T01:00:00.900Z",
+             "added": "2026-01-01T01:00:00.900Z", "expires": None,
+             "next_try": None, "refusals": [], "refusal_count": 0},
+            {"id": "early0100", "ref": "notes/early.md", "priority": 0,
+             "kind": "thought", "status": "queued",
+             "ready": "2026-01-01T01:00:00.100Z",
+             "added": "2026-01-01T01:00:00.100Z", "expires": None,
+             "next_try": None, "refusals": [], "refusal_count": 0},
+        ]
+        Path(self.queue).write_text(
+            "".join(json.dumps(row) + chr(10) for row in rows),
+            encoding="utf-8")
+        code, data = self.run_tool("next", "--now", "2026-01-01T02:00:00Z")
+        self.assertEqual(code, 0)
+        self.assertEqual(data["entry"]["id"], "early0100")
+
+
     def test_legacy_entry_without_new_fields_still_loads_and_runs(self):
         legacy = {"id": "legacy01", "ref": "notes/legacy.md", "priority": 4,
                   "added": T0, "expires": None, "status": "queued",
