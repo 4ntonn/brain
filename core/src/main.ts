@@ -213,7 +213,7 @@ async function startCoreInner(env: Env, opts: StartOptions): Promise<RunningCore
   const rawGatewayPort = env.OPENCLAW_GATEWAY_PORT;
   const gatewayPort = Number(rawGatewayPort || DEFAULT_GATEWAY_PORT);
   const gatewayPortIsPlainDigits =
-      rawGatewayPort === undefined || rawGatewayPort === "" || /^\d{1,5}$/.test(rawGatewayPort.trim());
+    rawGatewayPort === undefined || rawGatewayPort === "" || /^\d{1,5}$/.test(rawGatewayPort.trim());
   if (!gatewayPortIsPlainDigits || !Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535) {
     throw new Error(`OPENCLAW_GATEWAY_PORT is not a port: ${env.OPENCLAW_GATEWAY_PORT}`);
   }
