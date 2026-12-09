@@ -58,15 +58,21 @@ def _int(value: Any) -> int | None:
         # every other malformed field here.
         return None
     if isinstance(value, (int, float)):
-        return int(value)
-    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        cleaned = int(value)
+    elif isinstance(value, str) and value.strip().lstrip("-").isdigit():
         # lstrip("-") also accepts "--1", which int() rejects; a malformed
         # karma is left out, never a crash that rolls back the settle.
         try:
-            return int(value.strip())
+            cleaned = int(value.strip())
         except ValueError:
             return None
-    return None
+    else:
+        return None
+    # sqlite binds a signed 64-bit INTEGER: a karma past that (10**400,
+    # 1e300, a long numeric string) raised OverflowError at the INSERT
+    # inside the settle transaction, rolling back the rows, the seen
+    # items and the usable karma beside it. Left out like the rest.
+    return cleaned if -(2**63) <= cleaned <= 2**63 - 1 else None
 
 
 def _items(conn: sqlite3.Connection, task_id: int, items: Any) -> int:
@@ -97,15 +103,17 @@ def _items(conn: sqlite3.Connection, task_id: int, items: Any) -> int:
 
 def _age(value: Any) -> float | None:
     """An account age in days, or None when it is not a usable number: a
-    huge int overflows float(), and an infinite float is no age at all.
-    Either is left out, like every other malformed field here."""
+    huge int overflows float(), an infinite float is no age at all, and
+    no account is older than Reddit itself (rules.max_age_days), so a
+    finite 1e300 is left out too instead of passing the posting ramp at
+    once. All are left out, like every other malformed field here."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     try:
         age = float(value)
     except (OverflowError, ValueError):
         return None
-    return age if age >= 0 and math.isfinite(age) else None
+    return age if 0 <= age <= rules.max_age_days() and math.isfinite(age) else None
 
 
 def _account(conn: sqlite3.Connection, report: Mapping[str, Any], found: Json | None) -> bool:
@@ -139,7 +147,7 @@ def _account(conn: sqlite3.Connection, report: Mapping[str, Any], found: Json | 
         # age keeps its own timestamp: age_checked_at only moves when the
         # report brings an age, so rules.account() extrapolates age_days
         # from when it was read. The coalesce covers a row predating the
-        # column, whose checked_at still meant the age's moment.
+        # column, keeping the extrapolation the old code already gave.
         " checked_at = excluded.checked_at,"
         " age_checked_at = CASE WHEN excluded.age_days IS NULL"
         " THEN coalesce(reddit_account.age_checked_at, reddit_account.checked_at)"

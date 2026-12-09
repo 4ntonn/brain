@@ -71,7 +71,7 @@ class SettleTest(Scratch):
         self.assertEqual(age_days(), 30)
         # Time moves on so a checked_at the settle rewrites is visible.
         self.at(T0 + 5 * DAY)
-        for i, bad in enumerate((10**400, float("inf"), -1, "thirty")):
+        for i, bad in enumerate((10**400, float("inf"), 1e300, -1, "thirty")):
             thread = f"https://www.reddit.com/r/AI_Agents/comments/abc12{i}/how_do_you_retry_tool_calls/"
             out = actions.comment({"thread": thread, "body": "a comment"})
             settled = self.finish(out["task_id"], reddit={"handle": "teenydroid", "age_days": bad})
@@ -222,6 +222,41 @@ class SettleTest(Scratch):
             conn.close()
         self.assertEqual((row["karma_post"], row["karma_comment"]), (5, 131))
 
+    def test_a_too_big_karma_field_is_left_out_not_a_crash(self):
+        # tiny-terminal on #963: _int turned 10**400, 1e300 or a long
+        # numeric string into a Python int sqlite cannot bind, so the
+        # INSERT raised OverflowError inside the settle transaction and
+        # rolled back the rows, the seen items and the usable karma.
+        from teeny_hands.reddit import rules
+
+        for i, bad in enumerate((10**400, 1e300, "9" * 25, -(2**63) - 1)):
+            thread = f"https://www.reddit.com/r/AI_Agents/comments/abc15{i}/how_do_you_retry_tool_calls/"
+            out = actions.comment({"thread": thread, "body": "a comment"})
+            settled = self.finish(out["task_id"], reddit={"handle": "teenydroid",
+                                                          "karma": {"post": bad, "comment": 131 + i}})
+            self.assertEqual(settled["reddit"]["status"], "done")
+            self.assertEqual(self.rows()[-1]["status"], "done")
+            self.assertTrue(settled["reddit"]["account"])
+            conn = rules.db()
+            try:
+                row = dict(conn.execute("SELECT * FROM reddit_account WHERE handle = 'teenydroid'").fetchone())
+            finally:
+                conn.close()
+            self.assertEqual((row["karma_post"], row["karma_comment"]), (5, 131 + i),
+                             "the too-big field is left out, the usable one lands")
+        # The sqlite INTEGER bounds themselves still land.
+        out = actions.comment({"thread": "https://www.reddit.com/r/AI_Agents/comments/abc159/how_do_you_retry_tool_calls/",
+                               "body": "a comment"})
+        settled = self.finish(out["task_id"], reddit={"handle": "teenydroid",
+                                                      "karma": {"post": 2**63 - 1, "comment": -(2**63)}})
+        self.assertTrue(settled["reddit"]["account"])
+        conn = rules.db()
+        try:
+            row = dict(conn.execute("SELECT * FROM reddit_account WHERE handle = 'teenydroid'").fetchone())
+        finally:
+            conn.close()
+        self.assertEqual((row["karma_post"], row["karma_comment"]), (2**63 - 1, -(2**63)))
+
     def test_an_old_account_table_gains_age_checked_at_backfilled(self):
         # A database written before age_checked_at existed gains the column
         # on open, backfilled from checked_at, so the stored age keeps
@@ -251,11 +286,13 @@ class SettleTest(Scratch):
         from teeny_hands.reddit import rules
 
         conn = rules.db()
-        conn.execute("UPDATE reddit_account SET age_days = ? WHERE handle = 'teenydroid'", (float("inf"),))
-        conn.close()
-        found = rules.account()
-        self.assertEqual(found["age_days"], 30.0)
-        self.assertNotIn("Infinity", json.dumps(found))
+        for bad in (float("inf"), 1e300):
+            conn.execute("UPDATE reddit_account SET age_days = ? WHERE handle = 'teenydroid'", (bad,))
+            conn.close()
+            found = rules.account()
+            self.assertEqual(found["age_days"], 30.0)
+            self.assertNotIn("Infinity", json.dumps(found))
+            conn = rules.db()
 
     def test_a_settle_that_fails_never_breaks_the_desk(self):
         out = actions.comment({"thread": THREAD, "body": "a comment"})
