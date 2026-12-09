@@ -109,10 +109,36 @@ class DripsplanTest(unittest.TestCase):
         self.assertEqual(got["note"], 'say "hi" # kept')
 
     def test_a_bad_quoted_scalar_is_refused_not_echoed(self):
-        for note in ('"bad\\qescape"', '"unterminated', "'unterminated"):
+        for note in ('"bad\\qescape"', '"unterminated', "'unterminated",
+                     # '' inside is one escaped apostrophe, so this never
+                     # closes: the last two quotes are an escape, not a close.
+                     "'abc''",
+                     # The close check runs for every single-quoted scalar,
+                     # not only ''-ending ones: 'a' b' closes early and then
+                     # carries trailing junk, so it is refused too.
+                     "'a' b'"):
             with self.assertRaises(config.ConfigError):
                 config.validate(config.read_text(
                     f"note: {note}\nentries: [a/b]\nweights: [100]\n"))
+
+    def test_the_close_error_says_which_case_it_hit(self):
+        # 'abc'' never closes, so the error says unterminated; 'a' b'
+        # does close, after a, so the error names the text after the
+        # close instead of sending the reader looking for a closing
+        # quote that is not missing.
+        for note, message in (("'abc''", "unterminated single-quoted scalar"),
+                              ("'a' b'", "text after closing quote in single-quoted scalar")):
+            with self.assertRaises(config.ConfigError) as ctx:
+                config.validate(config.read_text(
+                    f"note: {note}\nentries: [a/b]\nweights: [100]\n"))
+            self.assertIn(message, "; ".join(ctx.exception.issues))
+
+    def test_a_single_quoted_scalar_ending_in_an_escaped_quote_closes(self):
+        # The twin of the refusal above: 'a''' does close, after its escaped
+        # quote, and still reads as a'.
+        got = config.validate(config.read_text(
+            "note: 'a'''\nentries: [a/b]\nweights: [100]\n"))
+        self.assertEqual(got["note"], "a'")
 
     def test_a_decoded_scalar_is_not_read_a_second_time(self):
         # "\"a/b\"" is the text "a/b" with its quotes, not a slug: decoding
