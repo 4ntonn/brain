@@ -162,7 +162,7 @@ def _own(run: _Run, days: int, max_items: int) -> int:
             continue
         looked += 1
         story_id = item.get("id") if item.get("type") != "comment" else None
-        for kid in item.get("kids") or []:
+        for kid in reads.kids(item):
             reply = run.fetch(kid)
             if reply is None and run.truncated:
                 return looked
