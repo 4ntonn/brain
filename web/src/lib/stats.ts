@@ -44,7 +44,7 @@ export type Stats =
 
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 
-function realDate(value: unknown): value is string {
+export function realDate(value: unknown): value is string {
   if (typeof value !== 'string') return false
   const match = DATE.exec(value)
   if (!match) return false

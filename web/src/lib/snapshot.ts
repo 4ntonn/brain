@@ -9,7 +9,7 @@
  */
 
 import type { Receipts } from './receipts'
-import { STAT_METRICS, type Stats } from './stats'
+import { realDate, STAT_METRICS, type StatSource, type Stats } from './stats'
 
 export type HomeSnapshot = {
   generatedAt: string
@@ -27,20 +27,30 @@ function isObject(v: unknown): v is Record<string, unknown> {
 const RECEIPT_SOURCES = new Set(['live', 'unavailable'])
 const STATS_SOURCES = new Set(['live', 'missing', 'unavailable'])
 const STAT_SOURCES = new Set<string>(Object.keys(STAT_METRICS))
-const DATE = /^\d{4}-\d{2}-\d{2}$/
 
-function isRealDate(value: unknown): value is string {
-  if (typeof value !== 'string' || !DATE.test(value)) return false
-  const parsed = new Date(`${value}T00:00:00Z`)
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+function isGitHubUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  try {
+    const parsed = new URL(value)
+    return (
+      parsed.origin === 'https://github.com' &&
+      !parsed.username &&
+      !parsed.password &&
+      parsed.pathname.length > 1
+    )
+  } catch {
+    return false
+  }
 }
 
 function isStatEntry(value: unknown): boolean {
+  if (!isObject(value) || typeof value.source !== 'string' || !STAT_SOURCES.has(value.source)) {
+    return false
+  }
+  const allowedMetrics: readonly string[] = STAT_METRICS[value.source as StatSource]
   return (
-    isObject(value) &&
-    typeof value.source === 'string' &&
-    STAT_SOURCES.has(value.source) &&
     typeof value.metric === 'string' &&
+    allowedMetrics.includes(value.metric) &&
     typeof value.value === 'number' &&
     Number.isSafeInteger(value.value) &&
     value.value >= 0
@@ -59,7 +69,7 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
   if (
     typeof receipts.source !== 'string' ||
     !RECEIPT_SOURCES.has(receipts.source) ||
-    typeof receipts.url !== 'string' ||
+    !isGitHubUrl(receipts.url) ||
     !Array.isArray(receipts.latest) ||
     !Array.isArray(receipts.tally)
   ) {
@@ -72,12 +82,12 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
     return undefined
   }
   const stats = body.stats as Record<string, unknown>
-  if (typeof stats.source !== 'string' || !STATS_SOURCES.has(stats.source) || typeof stats.url !== 'string') {
+  if (typeof stats.source !== 'string' || !STATS_SOURCES.has(stats.source) || !isGitHubUrl(stats.url)) {
     return undefined
   }
   if (
     stats.source === 'live' &&
-    (!isRealDate(stats.date) || !Array.isArray(stats.stats) || !stats.stats.every(isStatEntry))
+    (!realDate(stats.date) || !Array.isArray(stats.stats) || !stats.stats.every(isStatEntry))
   ) {
     return undefined
   }

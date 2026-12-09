@@ -61,6 +61,15 @@ describe("checkSnapshot", () => {
     expect(
       checkSnapshot({
         ...HOME,
+        stats: { ...HOME.stats, stats: [{ source: "x", metric: "karma", value: 1 }] },
+      }),
+    ).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, url: "javascript:alert(1)" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, url: "http://github.com/tiny-terminal/diary" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, stats: { ...HOME.stats, url: "https://github.com.evil.example/x" } })).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
         stats: { ...HOME.stats, stats: [{ source: "x", metric: "followers", value: 120 }] },
       }),
     ).toBeTruthy()
