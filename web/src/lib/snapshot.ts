@@ -26,6 +26,24 @@ function isObject(v: unknown): v is Record<string, unknown> {
 
 const RECEIPT_SOURCES = new Set(['live', 'unavailable'])
 const STATS_SOURCES = new Set(['live', 'missing', 'unavailable'])
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+function isRealDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !DATE.test(value)) return false
+  const parsed = new Date(`${value}T00:00:00Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+}
+
+function isStatEntry(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    typeof value.source === 'string' &&
+    typeof value.metric === 'string' &&
+    typeof value.value === 'number' &&
+    Number.isSafeInteger(value.value) &&
+    value.value >= 0
+  )
+}
 
 /** The snapshot if it has the expected shape, otherwise undefined. */
 export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
@@ -39,13 +57,26 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
   if (
     typeof receipts.source !== 'string' ||
     !RECEIPT_SOURCES.has(receipts.source) ||
+    typeof receipts.url !== 'string' ||
     !Array.isArray(receipts.latest) ||
     !Array.isArray(receipts.tally)
   ) {
     return undefined
   }
+  if (
+    receipts.source === 'live' &&
+    (typeof receipts.head !== 'number' || !Number.isSafeInteger(receipts.head) || receipts.head < 0)
+  ) {
+    return undefined
+  }
   const stats = body.stats as Record<string, unknown>
-  if (typeof stats.source !== 'string' || !STATS_SOURCES.has(stats.source)) {
+  if (typeof stats.source !== 'string' || !STATS_SOURCES.has(stats.source) || typeof stats.url !== 'string') {
+    return undefined
+  }
+  if (
+    stats.source === 'live' &&
+    (!isRealDate(stats.date) || !Array.isArray(stats.stats) || !stats.stats.every(isStatEntry))
+  ) {
     return undefined
   }
   return body as HomeSnapshot

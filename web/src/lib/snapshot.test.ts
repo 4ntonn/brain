@@ -4,8 +4,19 @@ import { checkSnapshot } from "./snapshot"
 
 const HOME = {
   generatedAt: "2026-11-28T12:00:00.000Z",
-  receipts: { source: "live", latest: [], tally: [] },
-  stats: { source: "live" },
+  receipts: {
+    source: "live",
+    url: "https://github.com/tiny-terminal/diary/tree/main/receipts",
+    head: 0,
+    latest: [],
+    tally: [],
+  },
+  stats: {
+    source: "live",
+    url: "https://github.com/tiny-terminal/diary/blob/main/stats/latest.json",
+    date: "2026-11-28",
+    stats: [],
+  },
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -23,13 +34,18 @@ describe("checkSnapshot", () => {
     expect(checkSnapshot(null)).toBeUndefined()
   })
 
-  it("refuses snapshots whose receipts or stats sections lack required source or array fields", () => {
+  it("refuses snapshots whose receipts or stats sections lack required source, url, or live fields", () => {
     expect(checkSnapshot({ ...HOME, receipts: {} })).toBeUndefined()
-    expect(checkSnapshot({ ...HOME, receipts: { source: "bogus", latest: [], tally: [] } })).toBeUndefined()
-    expect(checkSnapshot({ ...HOME, receipts: { source: "live", latest: "bad", tally: [] } })).toBeUndefined()
-    expect(checkSnapshot({ ...HOME, receipts: { source: "live", latest: [], tally: null } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, source: "bogus" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, latest: "bad" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, tally: null } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { source: "live", latest: [], tally: [] } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, head: -1 } })).toBeUndefined()
     expect(checkSnapshot({ ...HOME, stats: {} })).toBeUndefined()
-    expect(checkSnapshot({ ...HOME, stats: { source: "bogus" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, stats: { ...HOME.stats, source: "bogus" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, stats: { source: "live" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, stats: { ...HOME.stats, stats: "not-an-array" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, stats: { ...HOME.stats, date: "yesterday" } })).toBeUndefined()
   })
 })
 
