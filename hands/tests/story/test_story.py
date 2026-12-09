@@ -543,6 +543,14 @@ class AuditTest(StoryScratch):
         self.assertFalse(got["clean"])
         self.assertFalse(got["model_checked"])
 
+    def test_unusable_file_ref_is_flagged_instead_of_crashing(self):
+        bad_ref = "file:foo\x00bar"
+        store.beat({**BEAT, "refs": [bad_ref]})
+        got = audit.audit("rent")
+        flagged = {u["ref"]: u["why"] for u in got["storylines"][0]["unsourced"]}
+        self.assertEqual(flagged, {bad_ref: "no such file"})
+        self.assertFalse(got["clean"])
+
     def test_a_clean_beat_passes_and_one_with_no_post_or_refs_does_not(self):
         store.beat(BEAT)
         self.assertTrue(audit.audit("rent")["clean"])

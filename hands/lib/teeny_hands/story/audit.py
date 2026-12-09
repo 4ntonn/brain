@@ -81,10 +81,13 @@ class Resolver:
             return None if key in self._archive else "no such evolve entry"
         if kind == "file":
             root = hand.root().resolve()
-            target = (root / key).resolve()
-            if not target.is_relative_to(root):
-                return "outside the checkout"
-            return None if target.is_file() else "no such file"
+            try:
+                target = (root / key).resolve()
+                if not target.is_relative_to(root):
+                    return "outside the checkout"
+                return None if target.is_file() else "no such file"
+            except (ValueError, OSError, RuntimeError):
+                return "no such file"
         if kind == "stats":
             parts = key.split(":")
             if len(parts) != 3:
