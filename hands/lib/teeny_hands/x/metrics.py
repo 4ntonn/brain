@@ -118,6 +118,17 @@ def refresh(x: XApi | None = None) -> Json:
     return out
 
 
+def _thread_head_sql(conn: sqlite3.Connection) -> str:
+    """The extra filter the `post` lane adds: a thread head is stored as
+    kind `post`, but it is not a standalone original — only its
+    continuations name it through `thread_of`. A ledger that predates the
+    `thread_of` column has no heads to name, so the filter is skipped and
+    the listing still runs there instead of failing on a missing column."""
+    if any(row[1] == "thread_of" for row in conn.execute("PRAGMA table_info(x_posts)")):
+        return " AND NOT EXISTS (SELECT 1 FROM x_posts c WHERE c.thread_of = p.id)"
+    return ""
+
+
 def listing(days: int = 7, fmt: str | None = None, kind: str | None = None) -> Json:
     """The latest row of each own post measured in the last `days`, newest
     post first, with its kind, format and the first 120 characters. `fmt`
@@ -128,7 +139,13 @@ def listing(days: int = 7, fmt: str | None = None, kind: str | None = None) -> J
     input share) — with the lane's meaning, not the stored one: a studio
     original is stored as kind `quote` with producer `studio`, and the post
     lane counts it as an original (posting_rules.LANE_ROWS), so `kind`
-    `post` keeps it and `quote` skips it. Each row also carries
+    `post` keeps it and `quote` skips it. A thread head is stored as kind
+    `post` too, but the post lane skips it as well: a head is not a
+    standalone original, and only its continuations name it through
+    `thread_of` — so `kind` `post` keeps only posts no other ledger row
+    names as a head. A ledger that predates the `thread_of` column has no
+    such rows to check, so the listing still runs there without the filter.
+    Each row also carries
     `created_iso`, the post's `created_at` as an ISO date, so a playbook
     judging a post by when it went out reads a date, not a raw epoch."""
     kind_sql, kind_params = "", []
@@ -140,6 +157,10 @@ def listing(days: int = 7, fmt: str | None = None, kind: str | None = None) -> J
         kind_sql = " AND p.kind = ?"
         kind_params = [kind]
     conn = db()
+    if kind == "post":
+        # A thread head is stored as kind `post`, but it is not a standalone
+        # original: keep it out of the post lane with the continuations.
+        kind_sql += _thread_head_sql(conn)
     try:
         rows = conn.execute(
             f"SELECT m.post_id, m.checkpoint, m.at, {', '.join('m.' + c for c in COUNTERS)},"

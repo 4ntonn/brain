@@ -136,6 +136,43 @@ class MetricsTest(Scratch):
         got = metrics.listing(7, kind="reply")
         self.assertEqual([m["post_id"] for m in got["metrics"]], ["2"])
 
+    def test_list_kind_post_skips_a_thread_head(self):
+        # A thread head is stored as kind `post`, but it is not a standalone
+        # original: the gm's best-original read must not pick it. Its
+        # continuations (kind `thread`, `thread_of` the head) are already
+        # out of the post lane; the head goes out with them, and a plain
+        # original next to it stays in — while the unfiltered list still
+        # shows the thread.
+        self.own("head")
+        conn = hand.db()
+        posting_rules.ensure_schema(conn)
+        posting_rules.record_post(conn, "cont", "thread", "text of cont",
+                                  created_at=T0 + 5 * MINUTE, thread_of="head")
+        self.own("solo", at=T0 + 10 * MINUTE)
+        self.x_says(counters("head", 9, 900), counters("cont", 1), counters("solo", 4))
+        self.at(T0 + 2 * HOUR)
+        metrics.refresh()
+        got = metrics.listing(7, kind="post")
+        self.assertEqual([m["post_id"] for m in got["metrics"]], ["solo"])
+        got = metrics.listing(7)
+        self.assertEqual([m["post_id"] for m in got["metrics"]], ["solo", "cont", "head"])
+        got = metrics.listing(7, kind="thread")
+        self.assertEqual([m["post_id"] for m in got["metrics"]], ["cont"])
+
+    def test_thread_head_filter_skips_ledgers_without_the_column(self):
+        # A ledger that predates the `thread_of` column has no heads to
+        # name: the filter is skipped and the listing still runs, instead
+        # of failing on a column that is not there.
+        import sqlite3
+
+        conn = sqlite3.connect(":memory:")
+        conn.execute("CREATE TABLE x_posts (id TEXT)")
+        self.assertEqual(metrics._thread_head_sql(conn), "")
+        conn.execute("ALTER TABLE x_posts ADD COLUMN thread_of TEXT")
+        self.assertIn("NOT EXISTS", metrics._thread_head_sql(conn))
+        self.assertIn("thread_of = p.id", metrics._thread_head_sql(conn))
+        conn.close()
+
     def test_list_carries_created_iso_beside_the_epoch(self):
         # x_posts.created_at is a REAL epoch, so the listing returns it as
         # a float — and `created_iso` beside it, the date the playbook's
