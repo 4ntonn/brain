@@ -18,10 +18,12 @@ def counters(post_id: str, likes: int, impressions: int = 100) -> dict:
 
 
 class MetricsTest(Scratch):
-    def own(self, post_id: str, at: float = T0, kind: str = "post", fmt: str | None = None) -> None:
+    def own(self, post_id: str, at: float = T0, kind: str = "post", fmt: str | None = None,
+            producer: str | None = None) -> None:
         conn = hand.db()
         posting_rules.ensure_schema(conn)
-        posting_rules.record_post(conn, post_id, kind, f"text of {post_id}", created_at=at, format=fmt)
+        posting_rules.record_post(conn, post_id, kind, f"text of {post_id}", created_at=at, format=fmt,
+                                  producer=producer)
 
     def x_says(self, *posts: dict) -> None:
         self.x.route("GET", "/2/tweets", {"data": list(posts)})
@@ -114,3 +116,49 @@ class MetricsTest(Scratch):
         self.assertEqual([m["post_id"] for m in got["metrics"]], ["1"])
         got = metrics.listing(7, kind="reply")
         self.assertEqual([m["post_id"] for m in got["metrics"]], ["2"])
+
+    def test_list_kind_post_keeps_a_studio_original(self):
+        # A studio slot's original is stored as kind `quote` with producer
+        # `studio`, and the post lane counts it as an original
+        # (posting_rules.LANE_ROWS): `--kind post` keeps it, `--kind quote`
+        # skips it, so the gm's best-original read does not drop it once
+        # the studio jobs are back on.
+        self.own("1")
+        self.own("3", at=T0 + 5 * MINUTE, kind="quote", producer="studio")
+        self.own("2", at=T0 + 10 * MINUTE, kind="reply")
+        self.x_says(counters("1", 4), counters("2", 1), counters("3", 6))
+        self.at(T0 + 2 * HOUR)
+        metrics.refresh()
+        got = metrics.listing(7, kind="post")
+        self.assertEqual([m["post_id"] for m in got["metrics"]], ["3", "1"])
+        got = metrics.listing(7, kind="quote")
+        self.assertEqual([m["post_id"] for m in got["metrics"]], [])
+        got = metrics.listing(7, kind="reply")
+        self.assertEqual([m["post_id"] for m in got["metrics"]], ["2"])
+
+    def test_list_carries_created_iso_beside_the_epoch(self):
+        # x_posts.created_at is a REAL epoch, so the listing returns it as
+        # a float — and `created_iso` beside it, the date the playbook's
+        # 36-hour rule reads.
+        self.own("1")
+        self.x_says(counters("1", 4))
+        self.at(T0 + 2 * HOUR)
+        metrics.refresh()
+        got = metrics.listing(7)["metrics"]
+        self.assertEqual(len(got), 1)
+        self.assertEqual(got[0]["created_at"], T0)
+        self.assertIsInstance(got[0]["created_at"], float)
+        self.assertEqual(got[0]["created_iso"], posting_rules.iso(T0))
+
+    def test_kind_flag_rejects_a_typo(self):
+        # `--kind posts` used to return an empty metrics list, which the gm
+        # read as "no original drew anyone" with no error.
+        import contextlib
+        import io
+
+        from teeny_hands.x import cli
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                cli.parser().parse_args(["metrics", "list", "--kind", "posts"])
+        self.assertEqual(
+            cli.parser().parse_args(["metrics", "list", "--kind", "quote"]).kind, "quote")

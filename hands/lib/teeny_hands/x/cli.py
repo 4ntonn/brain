@@ -362,7 +362,8 @@ def parser() -> argparse.ArgumentParser:
     measuring.add_argument("action", choices=("refresh", "list"))
     measuring.add_argument("--days", type=_days, default=7)
     measuring.add_argument("--format", default=None, help="list only own posts made in this format")
-    measuring.add_argument("--kind", default=None, help="list only rows of this kind (post, reply, thread)")
+    measuring.add_argument("--kind", default=None, choices=("post", "quote", "reply", "thread"),
+                         help="list only rows of this kind (post, quote, reply, thread)")
     verb("twitr-connect", _twitr_connect, "start linking an X account to the wallet on twitr.sh").add_argument("handle")
     verb("twitr-accounts", _twitr_accounts, "the X accounts linked to the wallet on twitr.sh")
     subscribing = verb("subscribe", _subscribe, "subscribe the webhook to the X Activity events it reads")

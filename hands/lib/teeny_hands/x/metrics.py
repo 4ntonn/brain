@@ -125,7 +125,20 @@ def listing(days: int = 7, fmt: str | None = None, kind: str | None = None) -> J
     reveal ever go out?" reads a long window without every reply); `kind`
     keeps only the rows of that kind (a playbook asking for one original
     reads no reply or thread row, so a busy two days stays inside its
-    input share)."""
+    input share) — with the lane's meaning, not the stored one: a studio
+    original is stored as kind `quote` with producer `studio`, and the post
+    lane counts it as an original (posting_rules.LANE_ROWS), so `kind`
+    `post` keeps it and `quote` skips it. Each row also carries
+    `created_iso`, the post's `created_at` as an ISO date, so a playbook
+    judging a post by when it went out reads a date, not a raw epoch."""
+    kind_sql, kind_params = "", []
+    if kind == "post":
+        kind_sql = " AND (p.kind = 'post' OR (p.kind = 'quote' AND p.producer = 'studio'))"
+    elif kind == "quote":
+        kind_sql = " AND (p.kind = 'quote' AND p.producer IS NOT 'studio')"
+    elif kind:
+        kind_sql = " AND p.kind = ?"
+        kind_params = [kind]
     conn = db()
     try:
         rows = conn.execute(
@@ -135,11 +148,17 @@ def listing(days: int = 7, fmt: str | None = None, kind: str | None = None) -> J
             " JOIN (SELECT post_id, max(checkpoint) AS checkpoint FROM x_post_metrics GROUP BY post_id) newest"
             "   USING (post_id, checkpoint)"
             " JOIN x_posts p ON p.id = m.post_id"
-            " WHERE m.at >= ?" + (" AND p.format = ?" if fmt else "") + (" AND p.kind = ?" if kind else "")
+            " WHERE m.at >= ?" + (" AND p.format = ?" if fmt else "") + kind_sql
             + " ORDER BY p.created_at DESC",
-            (hand.now() - days * DAY, *([fmt] if fmt else []), *([kind] if kind else [])),
+            (hand.now() - days * DAY, *([fmt] if fmt else []), *kind_params),
         ).fetchall()
     finally:
         conn.close()
+    out = []
+    for row in rows:
+        item = {k: row[k] for k in row.keys() if row[k] is not None}
+        if row["created_at"] is not None:
+            item["created_iso"] = rules.iso(float(row["created_at"]))
+        out.append(item)
     return {"days": days, **({"format": fmt} if fmt else {}), **({"kind": kind} if kind else {}),
-            "metrics": [{k: row[k] for k in row.keys() if row[k] is not None} for row in rows]}
+            "metrics": out}
