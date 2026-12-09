@@ -4163,14 +4163,6 @@ Upstream is the npm registry's `latest` openclaw and its release notes at `openc
 | `releases` | R | `{pin, latest, newer}`, and when `newer` the release's `url`, `published_at` and `changelog`: its notes, at most 40 lines of 300 characters, each dropped if the guard's lexicon holds it. |
 | `propose` | A | `{version, why}`, nothing else. Refused for a version that is not the registry's latest or not newer than the pin (`rule: release`) and one already proposed (`once`, `pin_proposals`). It edits `core/package.json` to the exact version, has npm rewrite `core/package-lock.json` (`npm install --package-lock-only --ignore-scripts` in a scratch directory; a lockfile that does not resolve the version from the registry is refused, `rule: lockfile`), pushes both to a new `teeny/pin-bump-openclaw-<version>` branch of `LADDER_ISSUE_REPO` (`tiny-terminal/brain`) and opens one pull request with the changelog and Teeny's `why` through `gh open-pr`'s code (the guard, the caps). It never merges: the operator reviews it and runs the live test. Under `DRY_RUN` it answers with the pull request it would open and touches nothing. |
 
-## `chart`: public OHLC candles and PNG chart
-
-Read-only public market data for the token Teeny holds: no key, no wallet, no trade. `CHART_API_BASE` overrides the default CoinGecko endpoint and must use `https` with a host, or plain `http` only for loopback (`127.0.0.1`, `localhost`, `::1`); HTTP redirects enforce the same rule (and an `https` base never downgrades to plain `http`, even on loopback). Candle timestamps are validated as exact integers in `1` through `2**63 - 1` before storage in `chart_candles`.
-
-| Verb | | Does |
-|---|---|---|
-| `read [--coin COIN] [--days N]` | R | Fetches `days` (`1`, `7`, `14`, `30`, `90`, `180`, or `365`; default `7`) of OHLC candles for `coin` (default `tiny-humans-ai`), stores them in `chart_candles`, draws a PNG under `state/media/`, and returns `path`, `last_close`, `change_pct`, `high`, `low`, `candles`, `coin`, and `days`. |
-
 ## `state/hands.db`
 
 One SQLite file, WAL, beside the checkout's other run-time state. Each hand
@@ -4207,7 +4199,6 @@ creates its own tables:
 | `story` | `storylines`, `story_beats` |
 | `ladder` | `fence_proposals` |
 | `upstream` | `pin_proposals` |
-| `chart` | `chart_candles` |
 | `guard` (review) | `guard_reviews` |
 | `guard` (viewer) | `viewer_checks` |
 | `remake` | `remake_sources`, `remake_studies` **Since 2026-11-22** (the content list, `judge.RULES`): the hard lines keep only what maps to the list: no sexual depiction of a real person, no minors, no private person, no slurs or attack on a protected group, no threat or violence against a real person that could read as real, nothing that passes for real footage or states an invented fact as fact, and the token rule (no real figure seen endorsing Teeny, `$TINY`, a token, a product or an investment; no logo as endorsement). A figure need not be named in the story; cartoon violence, death jokes and mentions of drugs, weapons or suicide go to the judge, which refuses only on a clear breach; tone, dignity and "degrading" lines are gone; the viewer's say-back no longer fails a piece. The description below is older where it says otherwise. |
