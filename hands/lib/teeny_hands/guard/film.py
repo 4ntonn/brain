@@ -54,7 +54,13 @@ HOLD = (1, 8)
 #: The longest clip a beat may ask for (media/narration.py BEAT_MAX).
 PROMPT_SECONDS = 15
 #: (d) for a Teeny beat: no money on screen (the Teeny words are its own).
-MONEY = re.compile(r"\b(" + rules.MONEY_WORDS + r")\b", re.I)
+#: The ticker arm mirrors the outward cashtag (`posting_rules._OUTWARD`):
+#: a letter, then up to 15 letters, digits or underscores. No trailing
+#: boundary on purpose, like `_OUTWARD`: it matches a prefix, so a
+#: 17-letter ticker is still refused, and a ticker followed by a
+#: non-ASCII letter (`$TINYé`) is too — a `\b` would fail both, because
+#: Python's Unicode boundary treats the next letter as a word character.
+MONEY = re.compile(r"(\$[a-z][a-z0-9_]{0,15}|\b(" + rules.MONEY_WORDS + r")\b)", re.I)
 
 #: Said to the skit judge before its own rules: what a film is, and whose
 #: words the narration is.
