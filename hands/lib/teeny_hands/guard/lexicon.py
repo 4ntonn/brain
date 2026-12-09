@@ -87,8 +87,8 @@ JUDGED_TERMS: frozenset[str] = frozenset()
 # before matching. Nine since 2026-12-09: "spic and span" (and its "&"
 # spellings) and "a chink of light" (and its plural) name no slur, and
 # neither does "a chink in the armor" in either spelling of armor, singular
-# or plural — the loose gap lets "the" or a possessive stand before it
-# ("his armour").
+# or plural — the loose gap lets "the", a possessive pronoun or a
+# possessive noun stand before it ("his armour", "Russia's armor").
 # Each contains a word the screen still lists. The country "Niger" is
 # not one: it reads as the slur only because the doubled g collapses
 # (screen.py), so it is excepted there, not here.

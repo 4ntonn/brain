@@ -384,15 +384,21 @@ its `&` spellings), "chink(s) of light" and "chink(s) in the armor/armour".
 The screen blanks those phrases out before matching, in their plain and
 leetspeak spellings alike ("$pic and span", "5pic and span!"), so they are
 not held; a stray word the phrase survives ("chink nazi of light", "spic
-naz! and span!") stays in the text and is still screened. The country
-"Niger" is not an idiom: it reads as the slur only because the screen
-collapses the slur's doubled `g`, so a bare "niger" is let through only in
-country context — after "in"/"from", after "capital of" and its like, at
-the start of the text, or possessive in one of those contexts ("Niger's
-uranium") or after "and" ("France and Niger's relations"). A hostile
-one-`g` use ("you niger", "dirty niger scum") and the leet spellings
-("n1ger", "n!ger") are still held. `hands/tests/guard/test_screen.py` and
-`hands/tests/test_slurs.py` pin this.
+naz! and span!", "a chink in Russia's armor") stays in the text and is
+still screened, and a trailing leet letter that makes the plural slur
+("spic$ and span") is not punctuation the phrase may blank away. The
+country "Niger" is not an idiom: it reads as the slur only because the
+screen collapses the slur's doubled `g`, so a bare "niger" is let through
+only in country context — after "in"/"from", after "capital of" and its
+like, or possessive in one of those contexts or after "and" ("France and
+Niger's relations"). A hostile one-`g` use ("you niger", "dirty niger
+scum", one opening the text: "niger scum") and the leet spellings
+("n1ger", "n!ger") are still held. Some common country phrasings are
+still held too, for want of that context: a bare subject at the start of
+the text ("Niger today", "Niger's uranium mines"), after "the" ("the
+Niger Delta", "floods along the Niger River"), or in a list without a
+possessive ("Mali, Niger and Chad signed"). `hands/tests/guard/test_screen.py`
+and `hands/tests/test_slurs.py` pin this.
 
 The judge runs through the core (`inference_agent_chat_simple`), so the model
 key stays in the core's encrypted store. It fails closed: an unreachable core

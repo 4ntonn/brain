@@ -82,13 +82,15 @@ class ScreenTest(unittest.TestCase):
         # plural "chinks of light", "a chink in the armor" in either
         # spelling) and their leet spellings ("$pic and span"). None of
         # them is held, in any direction.
-        for text in ("news from Niger today", "the capital of Niger is Niamey", "Niger's uranium mines",
-                     "Niger today", "everything is spic and span", "the house is spic-and-span",
+        for text in ("news from Niger today", "the capital of Niger is Niamey",
+                     "everything is spic and span", "the house is spic-and-span",
                      "Spic & Span cleaner", "a chink of light through the blinds",
                      "chinks of light through the blinds", "a chink in his armour",
                      "a chink in his armor", "everything is $pic and span", "5pic and span",
-                     "France and Niger\u2019s relations", "Niger\u2019s uranium mines",
+                     "France and Niger\u2019s relations",
                      "news (in Niger) today", "chinks in the armour",
+                     "a chink in Russia's armor", "a chink in Russia\u2019s armour",
+                     "a chink$ of light",
                      "everything is spic&span", "Everything is spic and span!",
                      "a chink of light!", "5pic and span!", "$pic and span!"):
             for direction in DIRECTIONS:
@@ -97,7 +99,13 @@ class ScreenTest(unittest.TestCase):
     def test_a_hostile_one_g_spelling_of_the_slur_is_still_held(self):
         # The Niger exception is country context only: a bare "niger" used
         # as an insult is the slur spelled short, and it is held on sight.
-        for text in ("dirty niger scum", "you niger", "that niger stole my bike",
+        # There is no start-of-text arm: a one-g insult opening the text
+        # ("niger scum", a bare "niger" reply) is held, at the price of a
+        # bare subject headline ("Niger today", "Niger's uranium mines")
+        # being held too, as a later sentence's subject already was.
+        for text in ("niger scum", "Niger go back to the jungle", "!!! niger scum",
+                     "niger", "Niger today", "Niger's uranium mines",
+                     "dirty niger scum", "you niger", "that niger stole my bike",
                      "that niger's bike is mine", "die. niger scum", "hey! niger",
                      "son of niger", "spic and span niger scum",
                      "chink of light niger scum", "chink niger of light"):
@@ -146,11 +154,28 @@ class ScreenTest(unittest.TestCase):
                            # whole stray token, "!" and all, or "nazi" is
                            # deleted with the idiom.
                            ("spic naz! and span!", "nazi"), ("chink naz! of light!", "nazi"),
-                           ("spic nigg@ and span!", "nigga")):
+                           ("spic nigg@ and span!", "nigga"),
+                           # A possessive stray word is restored whole, so
+                           # its slur is still screened.
+                           ("chink nazi's of light", "nazi")):
             for direction in DIRECTIONS:
                 found = screen_text(text, direction)
                 self.assertIsNotNone(found, (text, direction))
                 self.assertEqual(found.term, term, text)
+
+    def test_a_trailing_leet_letter_that_makes_the_plural_slur_is_held(self):
+        # The spaced reading turns a trailing "$" into a space so an idiom
+        # ending in "!" still matches; but in "spic$ and span" that "$" is
+        # the leet "s" of the plural slur, and blanking the idiom deleted
+        # it. The plain plural spelling was held all along.
+        for direction in DIRECTIONS:
+            found = screen_text("you spic$ and span", direction)
+            self.assertIsNotNone(found, direction)
+            self.assertEqual(found.term, "spics", direction)
+        # A trailing leet letter that makes no listed term is still just
+        # punctuation on the idiom.
+        for text in ("spic and span$", "spic! and span", "a chink$ of light"):
+            self.assertIsNone(screen_text(text, OUTBOUND), text)
 
     def test_a_slur_outside_an_idiom_is_not_built_into_another(self):
         # One idiom's removal must not assemble another idiom out of words

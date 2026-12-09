@@ -41,13 +41,15 @@ class HatefulTest(unittest.TestCase):
                      "chinks of light through the blinds", "a chink in his armour",
                      "everything is $pic and span", "France and Niger\u2019s relations",
                      "news (in Niger) today", "chinks in the armour",
+                     "a chink in Russia's armor", "a chink$ of light",
                      "everything is spic&span", "Everything is spic and span!",
                      "a chink of light!", "5pic and span!", "$pic and span!"):
             self.assertFalse(slurs.hateful(text), text)
         # A hostile one-g spelling is the slur spelled short, not the country.
         self.assertTrue(slurs.hateful("dirty niger scum"))
         self.assertTrue(slurs.hateful("you niger"))
-        for text in ("that niger's bike is mine", "die. niger scum", "hey! niger",
+        for text in ("niger scum", "Niger go back to the jungle", "!!! niger scum",
+                     "niger", "that niger's bike is mine", "die. niger scum", "hey! niger",
                      "son of niger", "spic and span niger scum",
                      "chink of light niger scum", "chink niger of light"):
             self.assertTrue(slurs.hateful(text), text)
@@ -63,6 +65,9 @@ class HatefulTest(unittest.TestCase):
         # A stray slur whose last letter is leet punctuation, inside an
         # idiom that ends in punctuation too, is still a slur.
         self.assertTrue(slurs.hateful("spic naz! and span!"))
+        # A trailing "$" that is the leet "s" of the plural slur is not
+        # punctuation the idiom may blank away.
+        self.assertTrue(slurs.hateful("you spic$ and span"))
         # A slur outside an idiom is not built into another idiom by the
         # first idiom's removal (see test_screen).
         self.assertTrue(slurs.hateful("chink spic of and span light"))
