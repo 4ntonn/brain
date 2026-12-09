@@ -309,7 +309,7 @@ hand_deepnest() {
   cat >"$fx/hands/deepnest" <<'EOF'
 #!/bin/sh
 # hands/deepnest: prints one JSON object nested too deeply.
-python3 -c "print('[' * 20000 + ']' * 20000)"
+python3 -c "print('{\"a\":' * 20000 + '0' + '}' * 20000)"
 EOF
   chmod +x "$fx/hands/deepnest"
   cat >"$fx/hands/tests/test_deepnest.py" <<'EOF'
@@ -327,8 +327,8 @@ class TestDeepnest(unittest.TestCase):
         # One JSON object, nested too deeply to parse: the test checks the
         # shape only, it does not json.loads the answer (that raises
         # RecursionError here too).
-        self.assertTrue(proc.stdout.startswith("["))
-        self.assertTrue(proc.stdout.rstrip().endswith("]"))
+        self.assertTrue(proc.stdout.startswith("{"))
+        self.assertTrue(proc.stdout.rstrip().endswith("}"))
 
 if __name__ == "__main__":
     unittest.main()
