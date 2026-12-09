@@ -116,8 +116,8 @@ class _Run:
         if not reads.alive(item) or self.mine(item):
             return
         at = _time(item)
-        if at is None:
-            return  # no usable time: not filed, on either scan path
+        if at is None and "time" in item:
+            return  # unusable time: not filed; no time at all files at now, as before
         text = reads.plain(item.get("text"))
         if not text:
             return
