@@ -377,7 +377,13 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
                     # exhausted — otherwise the mentions between the old
                     # window top and the fresh page's oldest post would
                     # never be fetched, and the cursor would jump past
-                    # them when the backlog finishes.
+                    # them when the backlog finishes. The chain leaves
+                    # one page of the budget for the backlog below: a
+                    # fresh chain that spent the whole cap would starve
+                    # the stored token on every poll (its own token is
+                    # saved nowhere, so it would restart from the newest
+                    # page and hit the cap again), and the cursor would
+                    # never move.
                     fresh_since = window_newest or since_id
                     fresh = x.mentions_page(me["id"], since_id=fresh_since, max_results=wanted)
                     posts = list(fresh["posts"])
@@ -386,7 +392,7 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
                         fresh_newest = max((p["id"] for p in posts), key=int)
                     fresh_token = fresh.get("nextToken")
                     pages = 1
-                    while fresh_token and pages < MAX_MENTION_PAGES:
+                    while fresh_token and pages < MAX_MENTION_PAGES - 1:
                         fresh = x.mentions_page(
                             me["id"], since_id=fresh_since, max_results=wanted, pagination_token=fresh_token)
                         pages += 1
@@ -397,8 +403,9 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
                         # above the window is still unread, so the window
                         # must not move up past it. Keeping the old top
                         # (or the cursor, when no top was stored) leaves
-                        # the next poll to read the chain again from
-                        # there; the posts already fetched stay stored.
+                        # the gap to be read again once the backlog below
+                        # finishes and the cursor reaches that top; the
+                        # posts already fetched stay stored.
                         window_newest = window_newest or since_id
                     elif fresh_newest is not None:
                         window_newest = fresh_newest
