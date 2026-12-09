@@ -49,16 +49,16 @@ def bot() -> Bot:
 
 
 def _id_or_none(part: str) -> int | None:
-        """One chat/user id from a comma-separated entry, or None when the entry
-            is not a whole number. isdigit() is True for superscripts ("²") while
-                int() refuses them, and int() also refuses over-long digit strings, so
-                    a bad entry is skipped instead of crashing the read."""
-        text = part.strip().lstrip("-")
-        if not text.isdecimal():
-                    return None
-                try:
-                            return int(part.strip())
-except ValueError:
+    """One chat/user id from a comma-separated entry, or None when the entry
+    is not a whole number. isdigit() is True for superscripts ("²") while
+        int() refuses them, and int() also refuses over-long digit strings, so
+            a bad entry is skipped instead of crashing the read."""
+    text = part.strip().lstrip("-")
+    if not text.isdecimal():
+                return None
+        try:
+                    return int(part.strip())
+    except ValueError:
         return None
 
 def owners() -> set[int]:
@@ -66,9 +66,9 @@ def owners() -> set[int]:
     comma separated). Their DMs always reach the mind, even at night."""
     out = set()
     for part in (hand.setting("TELEGRAM_OWNERS") or "").split(","):
-                ident = _id_or_none(part)
-                if ident is not None:
-                                out.add(ident)
+        ident = _id_or_none(part)
+        if ident is not None:
+            out.add(ident)
     return out
 
 
@@ -90,12 +90,12 @@ def allowed_chats() -> set[int] | None:
     raw = (hand.setting("TELEGRAM_CHATS") or "").strip()
     if not raw or raw == "*":
         return None
-        out = set()
+    out = set()
     for part in raw.split(","):
-                ident = _id_or_none(part)
-                if ident is not None:
-                                out.add(ident)
-                        return out
+        ident = _id_or_none(part)
+        if ident is not None:
+            out.add(ident)
+    return out
 
 
 def name_of(user: Mapping[str, Any] | None) -> str:
