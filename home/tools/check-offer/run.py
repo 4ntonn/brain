@@ -11,6 +11,7 @@ JSON object: {"ok": true|false, "missing": [...]}.
 """
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -31,36 +32,83 @@ REQUIRED_SECTIONS = (
 )
 
 
+_LIST_MARKER = re.compile(r"([-+*]|\d{1,9}[.)])([ \t]+|$)")
+
+
+def _opening_fence(text):
+    if text and text[0] in "`~":
+        run = len(text) - len(text.lstrip(text[0]))
+        if run >= 3 and not (text[0] == "`" and "`" in text[run:]):
+            return text[0], run
+    return None
+
+
 def _visible_lines(page):
     """Lines outside fenced code blocks: a line inside a ``` or ~~~ block
     is an example, not a section of the page.
 
-    Fence rules follow CommonMark 0.31.2 section 4.5: an opening or closing
-    fence may be indented by at most three spaces (four spaces or a tab is
-    not a fence), an opening fence is a run of at least three backticks or
-    tildes, and a backtick fence's info string must not contain a backtick,
-    so an inline-code line like ```example``` never opens a block. A block
-    closes only on a line of the same fence character, at least as long as
-    the opening run, with only optional trailing spaces or tabs after it.
+    Fence rules follow CommonMark 0.31.2 sections 4.5 and 5.2: an opening or
+    closing fence may be indented by 0 to 3 spaces relative to its enclosing
+    container (top-level or active list item's content column); four spaces
+    or a tab past that column is not a fence. A backtick fence's info string
+    must not contain a backtick, so an inline-code line like ```example```
+    never opens a block. A block closes on a matching fence at least as long
+    as the opening run (with only optional trailing spaces or tabs), or when
+    an enclosing list item ends.
     """
     lines = []
+    list_cols = []
     fence_char = None
     fence_len = 0
+    fence_base = 0
     for line in page.splitlines():
+        blank = not line.strip()
         lead = len(line) - len(line.lstrip(" "))
-        after = line[lead:]
-        if fence_char is None:
-            if lead <= 3 and after and after[0] in "`~":
-                run = len(after) - len(after.lstrip(after[0]))
-                if run >= 3 and not (after[0] == "`" and "`" in after[run:]):
-                    fence_char, fence_len = after[0], run
-                    continue
-            lines.append(line)
-        elif lead <= 3:
-            closing = after.rstrip(" \t")
-            if closing and set(closing) == {fence_char} and len(closing) >= fence_len:
+        if fence_char is not None:
+            if not blank and fence_base > 0 and lead < fence_base:
+                # Enclosing list item ended; close its nested fence and process this line.
                 fence_char = None
                 fence_len = 0
+                fence_base = 0
+            else:
+                if fence_base <= lead <= fence_base + 3:
+                    closing = line[lead:].rstrip(" \t")
+                    if closing and set(closing) == {fence_char} and len(closing) >= fence_len:
+                        fence_char = None
+                        fence_len = 0
+                        fence_base = 0
+                continue
+        if not blank:
+            while list_cols and lead < list_cols[-1]:
+                list_cols.pop()
+            base = list_cols[-1] if list_cols else 0
+            if base <= lead <= base + 3:
+                after = line[lead:]
+                opened = _opening_fence(after)
+                if opened is not None:
+                    fence_char, fence_len = opened
+                    fence_base = base
+                    continue
+                match = _LIST_MARKER.match(after)
+                if match:
+                    marker, sep = match.group(1), match.group(2)
+                    rest = after[match.end():]
+                    if not rest.strip():
+                        col = lead + len(marker) + 1
+                    elif "\t" in sep:
+                        col = lead + len(marker) + 1
+                    elif len(sep) <= 4:
+                        col = lead + len(marker) + len(sep)
+                    else:
+                        col = lead + len(marker) + 1
+                    list_cols.append(col)
+                    if not sep or len(sep) <= 4:
+                        opened = _opening_fence(rest)
+                        if opened is not None:
+                            fence_char, fence_len = opened
+                            fence_base = col
+                            continue
+        lines.append(line)
     return lines
 
 
@@ -72,7 +120,11 @@ def check_offer(page_path, readme_path):
     except (OSError, ValueError) as e:
         return False, [f"cannot read offer page {page_path}: {e}"]
     lines = _visible_lines(page)
-    headings = {line.strip() for line in lines}
+    headings = {
+        line.strip()
+        for line in lines
+        if (len(line) - len(line.lstrip(" ")) <= 3) and not line.lstrip(" ").startswith("\t")
+    }
     text = "\n".join(lines)
     for section in REQUIRED_SECTIONS:
         # A required heading must be a heading: as a substring, "## Price"

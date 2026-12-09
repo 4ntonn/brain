@@ -202,6 +202,49 @@ class CheckOfferTest(unittest.TestCase):
             self.assertFalse(ok)
             self.assertTrue(any("cannot read README" in m for m in missing), missing)
 
+    def test_nested_list_item_fences_and_indented_code_headings_do_not_satisfy_sections(self):
+        # Fenced blocks inside list items (indented relative to the item's content
+        # column) must hide example headings and tokens, while closing cleanly when
+        # the list item ends.
+        for snippet in (
+            "1.  Example\n\n    ```\n    ## Price\n    ```\n",
+            "- ```\n  ## Price\n  ```\n",
+            "    ## Price\n",
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(
+                    page.read_text(encoding="utf-8").replace("REMOVED", snippet),
+                    encoding="utf-8",
+                )
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertFalse(ok, snippet)
+                self.assertTrue(any("Price" in m for m in missing), missing)
+
+        # An unclosed fence inside a list item ends when the list item ends, so a
+        # real top-level heading after the list still counts.
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "## Price")
+            page.write_text(
+                page.read_text(encoding="utf-8").replace(
+                    "REMOVED", "1.  Example\n\n    ```\n    example\n\n## Price\n"
+                ),
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
+
+        # A required non-heading token inside a list-item fence also stays hidden.
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "[order]")
+            page.write_text(
+                page.read_text(encoding="utf-8") + "\n1.  Example\n\n    ```\n    [order]\n    ```\n",
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("[order]" in m for m in missing), missing)
+
 
 if __name__ == "__main__":
     unittest.main()
