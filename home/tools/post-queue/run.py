@@ -298,7 +298,7 @@ def next_score(entry, at):
         0 if entry.get("kind", "thought") == "release" else 1,
         0 if stale else 1,
         fmt_time(expires) if stale else "",
-        fmt_time(parse_time(entry.get("ready") or entry.get("added"))) or "",
+        (ready_dt.isoformat(timespec="microseconds") if (ready_dt := parse_time(entry.get("ready") or entry.get("added"))) else ""),
         -int(entry.get("priority", 0)),
         entry.get("id", ""),
     )
