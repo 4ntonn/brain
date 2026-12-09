@@ -209,9 +209,20 @@ def summarize(post_id, rows, meta, errors, targets):
             print(f"   MISSING {label} ({prefix})")
 
 
+def _load_config(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        raise
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as e:
+        sys.exit(f"config {path}: {type(e).__name__}: {e}; fix the file")
+
+
 def main():
     args = sys.argv[1:]
     threads, targets, out, quiet, sort = [], [], None, False, "new"
+    sort_from_cli = False
     cfg = None
     i = 0
     def need_value(flag):
@@ -224,7 +235,10 @@ def main():
     while i < len(args):
         a = args[i]
         if a == "--sort":
-            sort = need_value(a); i += 2
+            sort = need_value(a)
+            if not sort:
+                sys.exit("--sort needs a value")
+            sort_from_cli = True; i += 2
         elif a == "--find":
             value = need_value(a)
             if "," not in value:
@@ -239,14 +253,19 @@ def main():
             cfg = need_value(a); i += 2
         elif a.startswith("-"):
             sys.exit(__doc__)
-        elif "=" in a and "," in a:
-            # box-safe flag form: find=<prefix>,<label>
+        elif "=" in a:
+            # box-safe flag form: find=<prefix>,<label> or sort=<order>
             key, val = a.split("=", 1)
             if key == "find":
+                if "," not in val:
+                    sys.exit("find= takes <id-prefix>,<label>")
                 prefix, label = val.split(",", 1)
                 targets.append((label, prefix))
             elif key == "sort":
+                if not val:
+                    sys.exit("sort= needs a value")
                 sort = val
+                sort_from_cli = True
             else:
                 sys.exit(f"unknown config arg {a!r}")
             i += 1
@@ -256,39 +275,46 @@ def main():
         cfg = config_path()
     if cfg:
         try:
-            c = json.load(open(cfg))
+            c = _load_config(cfg)
         except FileNotFoundError:
             if cfg == config_path() and os.path.isfile(shipped_path()):
                 cfg = shipped_path()
-                c = json.load(open(cfg))
+                try:
+                    c = _load_config(cfg)
+                except FileNotFoundError:
+                    sys.exit(f"config {cfg} not found; pass thread ids or "
+                             f"create it (shipped defaults: {shipped_path()})")
             else:
                 sys.exit(f"config {cfg} not found; pass thread ids or "
                          f"create it (shipped defaults: {shipped_path()})")
-        except json.JSONDecodeError as e:
-            sys.exit(f"config {cfg}: JSONDecodeError: {e}; fix the file")
         # Valid JSON of the wrong shape (a list, threads as a string, a
         # find entry that is not a [label, prefix] pair) is a config
         # error to say plainly, not an AttributeError/TypeError traceback
         # from the lines below.
         if not isinstance(c, dict):
             sys.exit(f"config {cfg}: expected a JSON object; fix the file")
-        cfg_threads = c.get("threads") or []
-        cfg_find = c.get("find") or []
+        cfg_threads = [] if c.get("threads") is None else c.get("threads")
+        cfg_find = [] if c.get("find") is None else c.get("find")
+        cfg_sort = c.get("sort")
+        cfg_quiet = False if c.get("quiet") is None else c.get("quiet")
         if (not isinstance(cfg_threads, list)
                 or not all(isinstance(t, str) for t in cfg_threads)
                 or not isinstance(cfg_find, list)
                 or not all(isinstance(x, (list, tuple)) and len(x) == 2
                            and all(isinstance(v, str) for v in x)
                            for x in cfg_find)
-                or not isinstance(c.get("json"), (str, type(None)))):
-            sys.exit(f"config {cfg}: threads must be a list of ids and "
-                     f"find a list of [label, prefix] pairs; fix the file")
+                or not isinstance(c.get("json"), (str, type(None)))
+                or (cfg_sort is not None and (not isinstance(cfg_sort, str) or not cfg_sort))
+                or not isinstance(cfg_quiet, bool)):
+            sys.exit(f"config {cfg}: threads must be a list of ids, find a list "
+                     f"of [label, prefix] pairs, sort a non-empty string, and "
+                     f"quiet a bool; fix the file")
         threads = threads or cfg_threads
         targets = targets + [tuple(x) for x in cfg_find]
         out = out or c.get("json")
-        quiet = quiet or c.get("quiet", False)
-        if "--sort" not in args:
-            sort = c.get("sort", sort)
+        quiet = quiet or cfg_quiet
+        if not sort_from_cli and cfg_sort is not None:
+            sort = cfg_sort
     if not threads:
         sys.exit(f"no threads given: pass ids or --config {config_path()}")
     bad = [t for t in threads if not UUID_RE.match(t)]
