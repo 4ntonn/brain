@@ -131,6 +131,14 @@ class MetricsTest(Scratch):
         metrics.refresh()
         got = metrics.listing(7, kind="post")
         self.assertEqual([m["post_id"] for m in got["metrics"]], ["3", "1"])
+        # The row carries the lane kind, not the stored one: the studio
+        # original arrives as kind `post`, so the gm — told the list holds
+        # posts only and a quote is not an original — does not drop it.
+        self.assertEqual([(m["post_id"], m["kind"]) for m in got["metrics"]],
+                         [("3", "post"), ("1", "post")])
+        got = metrics.listing(7)
+        self.assertEqual([(m["post_id"], m["kind"]) for m in got["metrics"]],
+                         [("2", "reply"), ("3", "post"), ("1", "post")])
         got = metrics.listing(7, kind="quote")
         self.assertEqual([m["post_id"] for m in got["metrics"]], [])
         got = metrics.listing(7, kind="reply")
@@ -172,6 +180,57 @@ class MetricsTest(Scratch):
         self.assertIn("NOT EXISTS", metrics._thread_head_sql(conn))
         self.assertIn("thread_of = p.id", metrics._thread_head_sql(conn))
         conn.close()
+
+    def test_list_checkpoint_one_returns_each_posts_1h_row(self):
+        # The gm's best-original read compares rows at the same age: a post
+        # from the last 24 hours only has its 1h row, so the latest-row read
+        # left it out whenever an older candidate already had a 24h row —
+        # a post from 20 hours ago that drew 40 replies at 1h lost to one
+        # from 30 hours ago that drew 1 reply at 24h. --checkpoint 1
+        # returns every post's 1h row instead.
+        self.own("old")
+        self.own("new", at=T0 + 20 * HOUR)
+        self.x_says({"id": "old", "text": "t", "public_metrics": {
+            "like_count": 1, "reply_count": 40, "retweet_count": 0,
+            "quote_count": 0, "impression_count": 100}})
+        self.at(T0 + 2 * HOUR)
+        metrics.refresh()
+        self.x_says({"id": "new", "text": "t", "public_metrics": {
+            "like_count": 1, "reply_count": 1, "retweet_count": 0,
+            "quote_count": 0, "impression_count": 100}})
+        self.at(T0 + 21 * HOUR)
+        metrics.refresh()
+        self.x_says({"id": "old", "text": "t", "public_metrics": {
+            "like_count": 1, "reply_count": 1, "retweet_count": 0,
+            "quote_count": 0, "impression_count": 100}})
+        self.at(T0 + 25 * HOUR)
+        metrics.refresh()
+        got = metrics.listing(7, kind="post")
+        self.assertEqual([(m["post_id"], m["checkpoint"], m["replies"]) for m in got["metrics"]],
+                         [("new", 1, 1), ("old", 24, 1)])
+        got = metrics.listing(7, kind="post", checkpoint=1)
+        self.assertEqual(got["checkpoint"], 1)
+        self.assertEqual([(m["post_id"], m["checkpoint"], m["replies"]) for m in got["metrics"]],
+                         [("new", 1, 1), ("old", 1, 40)])
+
+    def test_list_checkpoint_rejects_an_unknown_checkpoint(self):
+        with self.assertRaises(ValueError):
+            metrics.listing(7, checkpoint=5)
+
+    def test_checkpoint_flag(self):
+        # --checkpoint 1 parses; anything but 1, 24 or 72 is refused, as a
+        # typo in --kind is.
+        import contextlib
+        import io
+
+        from teeny_hands.x import cli
+        self.assertEqual(
+            cli.parser().parse_args(["metrics", "list", "--checkpoint", "1"]).checkpoint, 1)
+        self.assertEqual(
+            cli.parser().parse_args(["metrics", "list"]).checkpoint, None)
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                cli.parser().parse_args(["metrics", "list", "--checkpoint", "5"])
 
     def test_list_carries_created_iso_beside_the_epoch(self):
         # x_posts.created_at is a REAL epoch, so the listing returns it as

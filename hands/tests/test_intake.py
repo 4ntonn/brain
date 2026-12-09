@@ -362,19 +362,27 @@ class IntakeTest(unittest.TestCase):
             # `show-made` (#764): today's own `show` posts, at most one row.
             "show-made": {"posts": [{"format": "show", "text": "T" * 270}]},
             # `best-original` (#987): yesterday's best original, a heavy two
-            # days of `metrics list` rows, kind `post` only: ten rows at 120
-            # characters of text, the shape `listing` returns — `created_at`
-            # a real epoch (x_posts stores it as REAL, not an ISO string),
-            # with `created_iso` beside it.
-            "best-original": {"days": 2, "kind": "post", "metrics": [
-                {"post_id": f"19900000000000000{i}", "checkpoint": 72,
+            # days of `metrics list` rows, kind `post` only, each post's 1h
+            # row: 25 rows at 120 characters of text, the shape `listing`
+            # returns — `created_at` a real epoch (x_posts stores it as
+            # REAL, not an ISO string), with `created_iso` beside it.
+            # `--days 2` filters on `m.at`, when the checkpoint was read,
+            # not when the post went out, so the read also returns posts up
+            # to about 5 days old whose 24h or 72h row was read in the last
+            # 2 days: at about five own posts a day (three studio slots,
+            # the gm, the brief) that is closer to 25 rows than 10, so the
+            # fixture tests the real worst case at that size. The read is
+            # checkpoint 1 now, so 25 rows is the conservative case — the
+            # fit test has margin, not a surprise.
+            "best-original": {"days": 2, "kind": "post", "checkpoint": 1, "metrics": [
+                {"post_id": f"19900000000000000{i}", "checkpoint": 1,
                  "at": 1796000000.0 + i * 3600, "likes": 40 + i, "replies": 12 + i,
                  "reposts": 9, "quotes": 1, "impressions": 2400 + i * 100,
                  "bookmarks": 3, "kind": "post", "format": "take",
                  "text": "T" * 120,
-                 "created_at": 1796457600.0 if i < 5 else 1796544000.0,
-                 "created_iso": f"2026-12-0{5 if i < 5 else 6}T08:00:00.000Z"}
-                for i in range(10)]},
+                 "created_at": 1796198400.0 + (i // 5) * 86400.0,
+                 "created_iso": f"2026-12-0{2 + i // 5}T08:00:00.000Z"}
+                for i in range(25)]},
         }
         # The fixture covers every declared input, so adding one fails here
         # until its sample is added.
