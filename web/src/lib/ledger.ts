@@ -172,7 +172,7 @@ function isValidInference(value: unknown): value is Inference {
 
 export function isValidTotals(value: unknown): value is Totals {
   if (!isRecord(value) || !isRecord(value.lanes)) return false
-  if (value.sources !== undefined && !isRecord(value.sources)) return false
+  if (value.sources !== undefined && (!isRecord(value.sources) || !Object.values(value.sources).every(isValidLaneTotals))) return false
   return LANES.every((lane) => Object.hasOwn(value.lanes as Record<string, unknown>, lane) && isValidLaneTotals((value.lanes as Record<string, unknown>)[lane]))
 }
 
