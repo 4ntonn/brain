@@ -1515,14 +1515,20 @@ def main(argv: list[str]) -> int:
     if args.veto:
         try:
             body = json.loads(sys.stdin.read() or "null")
-        except ValueError:
+        except (ValueError, RecursionError):
+            # json recurses per level: a body nested too deeply raises
+            # RecursionError, not ValueError, so it needs naming here or
+            # the run dies with a traceback instead of answering "none".
             body = None
         print(json.dumps(veto(body, environ), ensure_ascii=False))
         return 0
     if args.meme:
         try:
             body = json.loads(sys.stdin.read() or "null")
-        except ValueError:
+        except (ValueError, RecursionError):
+            # json recurses per level: a body nested too deeply raises
+            # RecursionError, not ValueError, so it needs naming here or
+            # the run dies with a traceback instead of answering "none".
             body = None
         print(json.dumps(quote_meme(body, environ), ensure_ascii=False))
         return 0

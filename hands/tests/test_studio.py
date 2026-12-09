@@ -1888,6 +1888,24 @@ class MainTest(unittest.TestCase):
             self.assertEqual(studio.main(["--veto"]), 0)
         self.assertEqual(json.loads(printed.getvalue())["verdict"], "pick")
 
+    def test_veto_answers_none_for_a_candidate_nested_too_deeply(self):
+        # json recurses per level: a candidate nested past the limit is a
+        # RecursionError, not a ValueError, and --veto must still answer.
+        nested = "[" * 20000 + "]" * 20000
+        with mock.patch.dict(os.environ, {"TEENY_SECRETS": self.tmp.name, "STUDIO": "1"}), \
+                mock.patch.object(sys, "stdin", io.StringIO(nested)), \
+                contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(studio.main(["--veto"]), 0)
+        self.assertEqual(json.loads(printed.getvalue())["verdict"], "none")
+
+    def test_meme_answers_no_meme_for_a_body_nested_too_deeply(self):
+        nested = "[" * 20000 + "]" * 20000
+        with mock.patch.dict(os.environ, {"TEENY_SECRETS": self.tmp.name}), \
+                mock.patch.object(sys, "stdin", io.StringIO(nested)), \
+                contextlib.redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(studio.main(["--meme"]), 0)
+        self.assertIn("not a JSON object", json.loads(printed.getvalue())["note"]["failed"])
+
     def test_an_unknown_legacy_playbook_is_refused(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             studio.main(["--legacy", "no-such-playbook"])
