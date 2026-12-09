@@ -50,7 +50,7 @@ class SettingTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(SystemExit):
                 self.setting("SANDBOX_UID")
-        for bad in ("nope", "1.5", "", "-1"):
+        for bad in ("nope", "1.5", "", "-1", "9" * 5000):
             with self.subTest(bad=bad), mock.patch.dict(os.environ, {"SANDBOX_UID": bad}):
                 with self.assertRaises(SystemExit):
                     self.setting("SANDBOX_UID")
