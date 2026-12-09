@@ -968,8 +968,8 @@ class OperatorTest(Scratch, Refusing):
     def test_a_competing_verify_cannot_discard_an_accepted_answer(self):
         # Two verify calls for one challenge: the accepted answer is still
         # in flight when the competing call would record a failure (a
-        # network error is enough). Verification is serialised per
-        # challenge, so the second call waits, then refuses as a sequential
+        # network error is enough). Verification is serialised under one
+        # lock, so the second call waits, then refuses as a sequential
         # duplicate without sending its answer at all.
         import threading
         import time
@@ -1015,6 +1015,23 @@ class OperatorTest(Scratch, Refusing):
         self.assertEqual(rows("moltbook_pending")[0]["status"], "verified")
         self.assertEqual(rows("moltbook_posts")[0]["status"], "verified")
         self.assertEqual(failures(), 0)
+
+    def test_verify_bad_input_leaves_no_lock_file_and_one_lock_serves_all(self):
+        # The lock file is never removed, so a per-challenge name would
+        # leave one stray file per id ever typed, typo included. A bad
+        # answer is refused before any lock is taken, and a real verify
+        # uses the one shared moltbook-verify lock.
+        locks = self.root / "state" / "locks"
+        with self.assertRaises(hand.HandError):
+            actions.verify(999999, "not-a-number")
+        self.assertFalse(locks.exists() and list(locks.glob("moltbook-verify*.lock")))
+        self.created(ver=verification(UNREADABLE))
+        error = self.refused(actions.post, {"submolt": "general", "title": "t"}, "verification")
+        self.verified()
+        out = actions.verify(error.detail["pending_id"], "15")
+        self.assertEqual(out["verified"], error.detail["pending_id"])
+        self.assertEqual([f.name for f in locks.glob("moltbook-verify*.lock")],
+                         ["moltbook-verify.lock"])
 
     def test_a_rate_limited_challenge_expiring_in_flight_counts_once(self):
         # A 429 left this challenge pending uncounted. If the sweep expires

@@ -1084,23 +1084,28 @@ def pending_list(status: str | None = None) -> Json:
 def verify(pending_id: int, answer: str, api: RestApi | None = None) -> Json:
     """The operator's answer to a challenge the hand left pending.
 
-    Serialised per challenge from the first lookup through completion,
+    Serialised under one lock from the first lookup through completion,
     _answer() included: without it a competing call can record `failed`
     (a network error is enough) while an accepted answer is still in
     flight, and the recheck below would then discard the acceptance.
     The second call waits, re-reads the row, and refuses as a sequential
-    duplicate without sending its answer. expiry.sweep() does not take
-    this lock, so the expired-in-flight cases below still apply."""
-    with hand.lock(f"moltbook-verify-{pending_id}"):
-        return _verify(pending_id, answer, api)
-
-
-def _verify(pending_id: int, answer: str, api: RestApi | None = None) -> Json:
+    duplicate without sending its answer. One lock for every challenge,
+    not one per id: the lock file is never removed, so a per-id name
+    would leave a stray file per challenge (typos included), and
+    operator verifies are rare enough that waiting is fine. The answer
+    is parsed before the lock is taken, so bad input creates no file.
+    expiry.sweep() does not take this lock, so the expired-in-flight
+    cases below still apply."""
     try:
         value = float(answer)
     except ValueError:
         raise hand.HandError("--answer must be a number") from None
     formatted = f"{value:.2f}"
+    with hand.lock("moltbook-verify"):
+        return _verify(pending_id, formatted, api)
+
+
+def _verify(pending_id: int, formatted: str, api: RestApi | None = None) -> Json:
     conn = rules.db()
     row = conn.execute("SELECT * FROM moltbook_pending WHERE id = ?", (pending_id,)).fetchone()
     if row is None or row["status"] != "needs_verification":
