@@ -4968,7 +4968,14 @@ class TargetedEvaluator:
         # 0 pass, 2 regressed or inconclusive, 3 unmeasurable, 1 an error.
         if done.returncode not in (0, 2, 3) or not (compare / "report.json").is_file():
             raise EvolveError(f"the compare failed: {(done.stderr.strip() or done.stdout.strip())[-300:]}")
-        report = json.loads((compare / "report.json").read_text(encoding="utf-8"))
+        try:
+            report = json.loads((compare / "report.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            raise EvolveError(
+                f"the compare report could not be read: {(done.stderr.strip() or done.stdout.strip())[-300:]}"
+            ) from None
+        if not isinstance(report, dict):
+            raise EvolveError("the compare report could not be read")
         return self._settle(cand, report, tasks, samples, compare, cand_env, base_env, share)
 
     def _settle(self, cand: Json, report: Json, tasks: list[str], samples: int, compare: Path,
@@ -5024,7 +5031,15 @@ class TargetedEvaluator:
         judge = ["--judge-model", self.cfg.judge_model] if self.cfg.judge_model else []
         done = _eval(["confirm", "--judge-root", str(judge_root(self.src, cand["base"], self.gdir)), *judge,
                       str(compare), str(folder / "base"), str(folder / "cand")], self._env(base_env, share))
-        report = json.loads((compare / "report.json").read_text(encoding="utf-8")) if done.returncode in (0, 2) else {}
+        # A report I cannot read is no report: the confirmation fails the
+        # same clean way a failed confirm does, instead of crashing the run
+        # on a missing, torn, deeply nested, or non-object report.
+        try:
+            report = json.loads((compare / "report.json").read_text(encoding="utf-8")) if done.returncode in (0, 2) else {}
+        except (OSError, ValueError, RecursionError):
+            report = {}
+        if not isinstance(report, dict):
+            report = {}
         if not report or (folder.name == "confirm" and report.get("confirm")) or \
                 (folder.name == "confirm-pairs" and report.get("confirm_pairs")):
             raise EvolveError(f"the confirmation failed: {(done.stderr.strip() or done.stdout.strip())[-300:]}")
