@@ -102,4 +102,108 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       expect(feed.source).toBe("unavailable")
     }
   })
+  it("loadLedger treats malformed ledger entries as unavailable, loadTotals does not need them", async () => {
+    process.env.MIND_API_URL = "https://bot.example"
+
+    const goodEntry = {
+      id: "r1",
+      at: "2026-12-09T00:00:00Z",
+      lane: "mascot",
+      source: "reply",
+      model: "m",
+      tokens: { input: 1, output: 1, reasoning: 0, cached: 0, total: 2 },
+    }
+
+    const goodTotals = {
+      lanes: {
+        mascot: { calls: 1, tokens: { input: 1, output: 1, reasoning: 0, cached: 0, total: 2 } },
+        brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } },
+      },
+      sources: {},
+    }
+
+    for (const entries of [
+      [null],
+      [{ ...goodEntry, tokens: null }],
+      [{ ...goodEntry, lane: "other" }],
+      [{ ...goodEntry, tokens: { ...goodEntry.tokens, total: -1 } }],
+      ["not-an-entry"],
+    ]) {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", totals: goodTotals, entries })))
+
+      const totals = await loadTotals()
+      expect(totals.source).toBe("live")
+
+      const ledger = await loadLedger()
+      expect(ledger.source).toBe("unavailable")
+      expect(ledger.entries).toEqual([])
+    }
+
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", totals: goodTotals, entries: [goodEntry] })))
+
+    const ok = await loadLedger()
+    expect(ok.source).toBe("live")
+    expect(ok.entries).toEqual([goodEntry])
+  })
+
+  it("loadTotals treats a malformed per-source totals value as unavailable", async () => {
+    process.env.MIND_API_URL = "https://bot.example"
+
+    const badSources = {
+      lanes: {
+        mascot: { calls: 1, tokens: { input: 1, output: 1, reasoning: 0, cached: 0, total: 2 } },
+        brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } },
+      },
+      sources: { reply: { calls: "1", tokens: { input: 1, output: 1, reasoning: 0, cached: 0, total: 2 } } },
+    }
+
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", totals: badSources, entries: [] })))
+
+    const totals = await loadTotals()
+    expect(totals.source).toBe("unavailable")
+
+    const ledger = await loadLedger()
+    expect(ledger.source).toBe("unavailable")
+  })
+
+  it("loadMind treats malformed reflections as unavailable", async () => {
+    process.env.MIND_API_URL = "https://bot.example"
+
+    const status = { mode: "langgraph", dryRun: false, model: "m", queue: { pending: 0, done: 0, failed: 0 } }
+
+    const goodReflection = {
+      id: "r1",
+      at: "2026-12-09T00:00:00Z",
+      trigger: "mention",
+      incoming: "hello",
+      tone: "friendly",
+      recalled: [],
+      tools: [],
+      thinking: "thinking",
+      said: "hi",
+      declined: [],
+      outcome: "posted",
+    }
+
+    for (const reflections of [
+      [null],
+      [{ ...goodReflection, trigger: "bogus" }],
+      [{ ...goodReflection, tone: "loud" }],
+      [{ ...goodReflection, recalled: "not-an-array" }],
+      [{ ...goodReflection, tools: [{ name: "t" }] }],
+      [{ ...goodReflection, outcome: "maybe" }],
+    ]) {
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", status, reflections })))
+
+      const feed = await loadMind()
+      expect(feed.source).toBe("unavailable")
+      expect(feed.reflections).toEqual([])
+    }
+
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", status, reflections: [goodReflection] })))
+
+    const ok = await loadMind()
+    expect(ok.source).toBe("live")
+    expect(ok.reflections).toEqual([goodReflection])
+  })
 })

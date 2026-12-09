@@ -150,9 +150,29 @@ function isValidLaneTotals(value: unknown): value is LaneTotals {
   )
 }
 
+function isValidInference(value: unknown): value is Inference {
+  if (!isRecord(value)) return false
+  return (
+    typeof value.id === 'string' &&
+    typeof value.at === 'string' &&
+    (value.lane === 'mascot' || value.lane === 'brain') &&
+    typeof value.source === 'string' &&
+    typeof value.model === 'string' &&
+    isValidTokens(value.tokens) &&
+    (value.kind === undefined || typeof value.kind === 'string') &&
+    (value.input === undefined || (Array.isArray(value.input) && value.input.every((m) => isRecord(m) && typeof m.text === 'string' && (m.role === 'user' || m.role === 'assistant' || m.role === 'tool') && (m.tool === undefined || typeof m.tool === 'string')))) &&
+    (value.reasoning === undefined || typeof value.reasoning === 'string') &&
+    (value.output === undefined || typeof value.output === 'string') &&
+    (value.responseId === undefined || typeof value.responseId === 'string') &&
+    (value.digest === undefined || typeof value.digest === 'string') &&
+    (value.promptDigest === undefined || typeof value.promptDigest === 'string') &&
+    (value.durationMs === undefined || isNonNegativeNumber(value.durationMs))
+  )
+}
+
 export function isValidTotals(value: unknown): value is Totals {
   if (!isRecord(value) || !isRecord(value.lanes)) return false
-  if (value.sources !== undefined && !isRecord(value.sources)) return false
+  if (value.sources !== undefined && (!isRecord(value.sources) || !Object.values(value.sources).every(isValidLaneTotals))) return false
   return LANES.every((lane) => Object.hasOwn(value.lanes as Record<string, unknown>, lane) && isValidLaneTotals((value.lanes as Record<string, unknown>)[lane]))
 }
 
@@ -161,7 +181,7 @@ export async function loadLedger(options: { limit?: number; lane?: Lane } = {}):
   const query = new URLSearchParams({ limit: String(options.limit ?? 60) })
   if (options.lane) query.set('lane', options.lane)
   const feed = await readApi<LedgerFeed>(`/ledger?${query}`, {
-    check: (body) => isRecord(body) && Array.isArray(body.entries) && isValidTotals(body.totals),
+    check: (body) => isRecord(body) && typeof body.generatedAt === 'string' && Array.isArray(body.entries) && body.entries.every(isValidInference) && isValidTotals(body.totals),
   })
   if (!feed) return { source: 'unavailable', generatedAt: new Date().toISOString(), entries: [] }
   return { ...feed, source: 'live' }
