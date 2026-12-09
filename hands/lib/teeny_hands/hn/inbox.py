@@ -35,6 +35,8 @@ MAX_FETCH = 100
 WATCH_DEPTH = 20
 #: Parents followed up to find a comment's story.
 _ROOT_STEPS = 20
+#: Clock skew an item's time may run ahead of ours by and still be a time.
+_CLOCK_SLACK = 3600.0
 
 Json = dict[str, Any]
 
@@ -50,9 +52,12 @@ def _time(item: Mapping[str, Any]) -> float | None:
         at = float(value)
     except OverflowError:
         return None
-    # Storage (stimuli.at, hn_watch.last_seen) cannot take an integer past
-    # SQLite's range, and a time that far out is not a time HN sent.
-    return at if math.isfinite(at) and abs(at) <= 2**63 - 1 else None
+    # A finite time far ahead (10**18, or a millisecond stamp read as
+    # seconds) is no more a time HN sent than infinity is: filed, it would
+    # lift a watch's last_seen past every real comment after it.
+    if not math.isfinite(at) or abs(at) > 2**63 - 1 or at > hand.now() + _CLOCK_SLACK:
+        return None
+    return at
 
 
 def _screen(text: str, context: Mapping[str, Any]) -> Any:
