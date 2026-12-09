@@ -114,6 +114,29 @@ class PostQueueTest(unittest.TestCase):
         self.assertEqual(stats["no_slot_refused"], 2)
         self.assertEqual(stats["refused"], 2)
 
+    def test_next_orders_by_utc_ready_time_not_the_raw_offset_string(self):
+        # A legacy row ready at 05:00+05:00 was ready at 00:00Z, an hour
+        # before a row ready at 01:00Z, so I return the offset row first
+        # even though its raw stored string sorts later.
+        rows = [
+            {"id": "offset01", "ref": "notes/offset.md", "priority": 0,
+             "kind": "thought", "status": "queued",
+             "ready": "2026-01-01T05:00:00+05:00",
+             "added": "2026-01-01T05:00:00+05:00", "expires": None,
+             "next_try": None, "refusals": [], "refusal_count": 0},
+            {"id": "zulu0001", "ref": "notes/zulu.md", "priority": 0,
+             "kind": "thought", "status": "queued",
+             "ready": "2026-01-01T01:00:00Z",
+             "added": "2026-01-01T01:00:00Z", "expires": None,
+             "next_try": None, "refusals": [], "refusal_count": 0},
+        ]
+        Path(self.queue).write_text(
+            "".join(json.dumps(row) + chr(10) for row in rows),
+            encoding="utf-8")
+        code, data = self.run_tool("next", "--now", "2026-01-01T02:00:00Z")
+        self.assertEqual(code, 0)
+        self.assertEqual(data["entry"]["id"], "offset01")
+
     def test_legacy_entry_without_new_fields_still_loads_and_runs(self):
         legacy = {"id": "legacy01", "ref": "notes/legacy.md", "priority": 4,
                   "added": T0, "expires": None, "status": "queued",
