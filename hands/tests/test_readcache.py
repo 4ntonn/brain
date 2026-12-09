@@ -41,6 +41,23 @@ class ReadCacheTest(unittest.TestCase):
         self.assertEqual(self.cache.cached("item", (), fetch), {"tags": {"a", "b"}})
         self.assertEqual(len(calls), 2)  # nothing was stored, so it asked again
 
+    def test_a_too_deep_value_is_a_miss_not_a_failed_read(self):
+        # I nest a value deeper than json can walk: storing it
+        # raises RecursionError, and I still return the answer.
+        deep: object = "leaf"
+        for _ in range(10000):
+            deep = [deep]
+        value = {"deep": deep}
+        calls = []
+
+        def fetch():
+            calls.append(1)
+            return value
+
+        self.assertIs(self.cache.cached("item", (), fetch), value)
+        self.assertIs(self.cache.cached("item", (), fetch), value)
+        self.assertEqual(len(calls), 2)
+
     def test_a_kind_with_no_ttl_is_still_returned(self):
         self.assertEqual(self.cache.cached("other", (), lambda: {"ok": True}), {"ok": True})
 
