@@ -292,6 +292,16 @@ class RunContractTest(Scratch):
         self.assertEqual(code, 1)
         self.assertIn("not JSON", out["error"])
 
+    def test_a_huge_integer_on_stdin_is_an_error(self):
+        # A JSON integer longer than the interpreter's conversion limit
+        # raises a plain ValueError from json.loads, not a JSONDecodeError,
+        # so read_body() used to let it escape as a raw error instead of
+        # the clean HandError a malformed body already gets.
+        code, out = self.run_hand("def go(a, body): return {}", "go",
+                                  stdin='{"x": ' + "1" * 10000 + "}")
+        self.assertEqual(code, 1)
+        self.assertIn("not JSON", out["error"])
+
 
 if __name__ == "__main__":
     unittest.main()
