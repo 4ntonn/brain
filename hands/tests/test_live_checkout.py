@@ -25,7 +25,7 @@ class TermSpineTest(unittest.TestCase):
                 return live_checkout.term_spine(state), kill
 
     def test_a_pid_that_names_a_group_or_everyone_is_refused(self):
-        for contents in ("0\n", "-1\n", "-42\n"):
+        for contents in ("0\n", "1\n", "-1\n", "-42\n"):
             with self.subTest(contents=contents):
                 error, kill = self.term(contents)
                 self.assertIsNotNone(error)
@@ -37,7 +37,7 @@ class TermSpineTest(unittest.TestCase):
         kill.assert_not_called()
 
     def test_a_real_pid_still_gets_term(self):
-        for contents, pid in (("1\n", 1), ("4242\n", 4242)):
+        for contents, pid in (("4242\n", 4242),):
             with self.subTest(contents=contents):
                 error, kill = self.term(contents)
                 self.assertIsNone(error)
