@@ -7604,7 +7604,8 @@ def resumable() -> int | None:
         # an object naming its learnings and its base. Anything else (torn
         # by a partial write, nested too deeply, not an object, or from
         # before a base was recorded) is interrupted, not a crash, and the
-        # run below would fail on meta["base"] for a base-less one. Every
+        # run below would fail on meta["base"] for a base-less one — an
+        # empty base is no commit to resume from either. Every
         # learning must be a mapping naming the fields the resume path
         # reads — run() indexes learning["id"] for each pick, and
         # learning_text() then reads learning["section"] and
@@ -7618,7 +7619,7 @@ def resumable() -> int | None:
                         and isinstance(learning.get("section"), str)
                         and isinstance(learning.get("text"), str)
                         for learning in learnings)
-                and isinstance(meta.get("base"), str)):
+                and isinstance(meta.get("base"), str) and meta["base"]):
             resume_gen = gen
             continue
         write_json(gen_dir(gen) / "result.json", {"gen": gen, "interrupted": True, "at": iso(now()),

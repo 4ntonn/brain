@@ -818,6 +818,16 @@ class UnresumableGenerations(unittest.TestCase):
         self.assertEqual(evolve.resumable(), 8)
         self.assertFalse((gen / "result.json").exists())
 
+    def test_a_generation_with_an_empty_base_is_marked_interrupted_not_resumed(self):
+        # A base that is a string but empty still counts as resumable in
+        # the gate (isinstance str), but run() resumes from meta["base"]
+        # as the commit to propose and evaluate from: an empty string is
+        # no commit, so it reads as interrupted, not resumable.
+        gen = self._root_with(json.dumps({"gen": 8, "started_at": evolve.iso(T0), "base": "",
+                                          "learnings": []}).encode())
+        self.assertIsNone(evolve.resumable())
+        self.assertTrue(json.loads((gen / "result.json").read_text())["interrupted"])
+
     def test_the_daily_counter_survives_the_nested_generation_it_cannot_read(self):
         # resumable() marks the nested generation interrupted, but the run
         # then reaches preconditions -> generations_today(), which scans the
