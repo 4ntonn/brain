@@ -98,10 +98,11 @@ class SettleTest(Scratch):
         finally:
             conn.close()
 
-    def test_a_karma_only_report_keeps_the_old_checked_at(self):
-        # A report that brings karma but no usable age must not move
-        # checked_at: rules.account() extrapolates age_days from that
-        # timestamp, so moving it would fall back to the stale stored age.
+    def test_a_karma_only_report_moves_checked_at_but_not_the_age_timestamp(self):
+        # checked_at is when the row was last reported, so a karma-only
+        # report moves it (the readers pick the newest row by it); the age
+        # keeps its own timestamp, age_checked_at, so rules.account() still
+        # extrapolates age_days from when the age was read.
         from teeny_hands.reddit import rules
 
         conn = rules.db()
@@ -121,7 +122,100 @@ class SettleTest(Scratch):
             conn.close()
         self.assertEqual((row["karma_post"], row["karma_comment"]), (9, 130))
         self.assertEqual(row["age_days"], 40)
+        self.assertEqual(row["checked_at"], T0 + 5 * DAY)
+        self.assertEqual(row["age_checked_at"], T0)
+        self.assertEqual(rules.account()["age_days"], 45.0)
+
+    def test_a_karma_only_report_makes_its_case_variant_the_newest_row(self):
+        # handle is a case-sensitive primary key, so teenydroid (age read at
+        # T0) and Teenydroid (inserted a day later) can both exist. A
+        # karma-only report for teenydroid two days on must make its row the
+        # newest again, or both readers keep returning Teenydroid's stale
+        # karma; the age still extrapolates from when it was read.
+        from teeny_hands.reddit import rules
+        from teeny_hands.stats import collect
+
+        conn = rules.db()
+        conn.execute("UPDATE reddit_account SET age_days = 40 WHERE handle = 'teenydroid'")
+        conn.close()
+        self.at(T0 + DAY)
+        out = actions.comment({"thread": "https://www.reddit.com/r/AI_Agents/comments/abc128/how_do_you_retry_tool_calls/",
+                               "body": "a comment"})
+        self.finish(out["task_id"], reddit={"handle": "Teenydroid", "karma": {"post": 1, "comment": 2},
+                                            "age_days": 31})
+        self.at(T0 + 2 * DAY)
+        out = actions.comment({"thread": "https://www.reddit.com/r/AI_Agents/comments/abc129/how_do_you_retry_tool_calls/",
+                               "body": "a comment"})
+        settled = self.finish(out["task_id"], reddit={"handle": "teenydroid", "karma": {"post": 9, "comment": 130}})
+        self.assertTrue(settled["reddit"]["account"])
+        found = rules.account()
+        self.assertEqual(found["handle"], "teenydroid")
+        self.assertEqual((found["karma_post"], found["karma_comment"]), (9, 130))
+        self.assertEqual(found["age_days"], 42.0)
+        self.assertEqual(collect.reddit_metrics(), {"karma": 139.0, "karma_post": 9.0, "karma_comment": 130.0})
+
+    def test_an_empty_or_unusable_karma_without_an_age_is_a_no_op(self):
+        # A karma object with nothing usable in it and no age must not
+        # insert an all-NULL row for a new handle, nor touch an existing
+        # row's checked_at.
+        from teeny_hands.reddit import rules
+
+        self.at(T0 + 5 * DAY)
+        for i, karma in enumerate(({}, {"post": "lots"}, {"post": float("inf"), "comment": float("nan")})):
+            thread = f"https://www.reddit.com/r/AI_Agents/comments/abc13{i}/how_do_you_retry_tool_calls/"
+            out = actions.comment({"thread": thread, "body": "a comment"})
+            settled = self.finish(out["task_id"], reddit={"handle": "brandnew", "karma": karma})
+            self.assertEqual(settled["reddit"]["status"], "done")
+            self.assertNotIn("account", settled["reddit"])
+            out = actions.comment({"thread": thread.replace("abc13", "abc14"), "body": "a comment"})
+            settled = self.finish(out["task_id"], reddit={"handle": "teenydroid", "karma": karma})
+            self.assertNotIn("account", settled["reddit"])
+        conn = rules.db()
+        try:
+            self.assertIsNone(conn.execute("SELECT * FROM reddit_account WHERE handle = 'brandnew'").fetchone())
+            row = dict(conn.execute("SELECT * FROM reddit_account WHERE handle = 'teenydroid'").fetchone())
+        finally:
+            conn.close()
+        self.assertEqual((row["karma_post"], row["karma_comment"]), (5, 120))
         self.assertEqual(row["checked_at"], T0)
+
+    def test_a_non_finite_karma_field_is_left_out_not_a_crash(self):
+        # _int() of inf/nan raises; a report mixing one with a usable field
+        # keeps the usable field instead of breaking the settle.
+        from teeny_hands.reddit import rules
+
+        out = actions.comment({"thread": "https://www.reddit.com/r/AI_Agents/comments/abc129/how_do_you_retry_tool_calls/",
+                               "body": "a comment"})
+        settled = self.finish(out["task_id"], reddit={"handle": "teenydroid",
+                                                      "karma": {"post": float("inf"), "comment": 131}})
+        self.assertTrue(settled["reddit"]["account"])
+        conn = rules.db()
+        try:
+            row = dict(conn.execute("SELECT * FROM reddit_account WHERE handle = 'teenydroid'").fetchone())
+        finally:
+            conn.close()
+        self.assertEqual((row["karma_post"], row["karma_comment"]), (5, 131))
+
+    def test_an_old_account_table_gains_age_checked_at_backfilled(self):
+        # A database written before age_checked_at existed gains the column
+        # on open, backfilled from checked_at, so the stored age keeps
+        # extrapolating from when it was read.
+        from teeny_hands.reddit import rules
+
+        conn = rules.db()
+        conn.execute("DROP TABLE reddit_account")
+        conn.execute("CREATE TABLE reddit_account (handle TEXT PRIMARY KEY, karma_post INTEGER,"
+                     " karma_comment INTEGER, age_days REAL, checked_at REAL NOT NULL)")
+        conn.execute("INSERT INTO reddit_account VALUES ('teenydroid', 5, 120, 40, ?)", (T0,))
+        conn.commit()
+        conn.close()
+        self.at(T0 + 5 * DAY)
+        conn = rules.db()
+        try:
+            row = dict(conn.execute("SELECT * FROM reddit_account WHERE handle = 'teenydroid'").fetchone())
+        finally:
+            conn.close()
+        self.assertEqual(row["age_checked_at"], T0)
         self.assertEqual(rules.account()["age_days"], 45.0)
 
     def test_a_stored_infinite_age_is_ignored_when_read(self):

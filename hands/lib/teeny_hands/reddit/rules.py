@@ -90,11 +90,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS reddit_actions_once ON reddit_actions (verb, t
 CREATE INDEX IF NOT EXISTS reddit_actions_task ON reddit_actions (task_id);
 CREATE INDEX IF NOT EXISTS reddit_actions_at ON reddit_actions (verb, created_at);
 CREATE TABLE IF NOT EXISTS reddit_account (
-    handle        TEXT PRIMARY KEY,
-    karma_post    INTEGER,
-    karma_comment INTEGER,
-    age_days      REAL,
-    checked_at    REAL NOT NULL
+    handle         TEXT PRIMARY KEY,
+    karma_post     INTEGER,
+    karma_comment  INTEGER,
+    age_days       REAL,
+    checked_at     REAL NOT NULL,
+    age_checked_at REAL
 );
 CREATE TABLE IF NOT EXISTS reddit_seen (
     target    TEXT PRIMARY KEY,
@@ -117,7 +118,19 @@ Json = dict[str, Any]
 
 
 def db() -> sqlite3.Connection:
-    return hand.open_db(SCHEMA)
+    conn = hand.open_db(SCHEMA)
+    # checked_at is when a row was last reported (the readers pick the
+    # newest row by it); age_checked_at is when its age_days was read, and
+    # account() extrapolates from that. A table written before the column
+    # existed gains it here, backfilled from checked_at: back then the two
+    # were the same moment, because checked_at only moved with an age.
+    hand.add_columns(conn, "reddit_account", {"age_checked_at": "REAL"})
+    if conn.execute("SELECT 1 FROM reddit_account WHERE age_checked_at IS NULL AND age_days IS NOT NULL"
+                    " LIMIT 1").fetchone() is not None:
+        conn.execute("UPDATE reddit_account SET age_checked_at = checked_at"
+                     " WHERE age_checked_at IS NULL AND age_days IS NOT NULL")
+        conn.commit()
+    return conn
 
 
 # --- names and links -------------------------------------------------------------------
@@ -256,7 +269,13 @@ def account() -> Json | None:
             # json.dumps would write as the invalid token Infinity.
             stored = float(read["age_days"])
             if math.isfinite(stored):
-                age = max(age, stored + (hand.now() - float(read["checked_at"])) / DAY)
+                # Extrapolate from when the age was read, not from the last
+                # report: a karma-only report moves checked_at without
+                # bringing a fresher age. Rows predating age_checked_at
+                # fall back to checked_at (db() backfills them, so this is
+                # only for a row written some other way).
+                read_at = read["age_checked_at"] if read["age_checked_at"] is not None else read["checked_at"]
+                age = max(age, stored + (hand.now() - float(read_at)) / DAY)
         out["checked_at"] = read["checked_at"]
     out["age_days"] = round(age, 2)
     return out

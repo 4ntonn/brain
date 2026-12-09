@@ -53,6 +53,10 @@ def sync(conn: sqlite3.Connection) -> int:
 def _int(value: Any) -> int | None:
     if isinstance(value, bool):
         return None
+    if isinstance(value, float) and not math.isfinite(value):
+        # int(inf) and int(nan) raise; a non-finite karma is left out like
+        # every other malformed field here.
+        return None
     if isinstance(value, (int, float)):
         return int(value)
     if isinstance(value, str) and value.strip().lstrip("-").isdigit():
@@ -101,11 +105,14 @@ def _age(value: Any) -> float | None:
 
 def _account(conn: sqlite3.Connection, report: Mapping[str, Any], found: Json | None) -> bool:
     karma = report.get("karma")
-    # The gate checks the cleaned age, not the raw field: a report whose
-    # only account field is a malformed age (huge, infinite, negative, a
-    # string) is a true no-op, not an upsert that moves checked_at.
+    karma = karma if isinstance(karma, Mapping) else {}
+    post, comment = _int(karma.get("post")), _int(karma.get("comment"))
+    # The gate checks the cleaned fields, not the raw ones: a report with
+    # no usable karma and no usable age (a malformed age, an empty karma
+    # object, karma that is not a number) is a true no-op, not an upsert
+    # that inserts an all-NULL row or moves checked_at.
     age = _age(report.get("age_days"))
-    if not isinstance(karma, Mapping) and age is None:
+    if post is None and comment is None and age is None:
         return False
     handle = report.get("handle") if isinstance(report.get("handle"), str) else None
     try:
@@ -114,17 +121,25 @@ def _account(conn: sqlite3.Connection, report: Mapping[str, Any], found: Json | 
         handle = (found or {}).get("handle")
     if not handle:
         return False
-    karma = karma if isinstance(karma, Mapping) else {}
+    now = hand.now()
     conn.execute(
-        "INSERT INTO reddit_account (handle, karma_post, karma_comment, age_days, checked_at) VALUES (?, ?, ?, ?, ?)"
+        "INSERT INTO reddit_account (handle, karma_post, karma_comment, age_days, checked_at, age_checked_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)"
         " ON CONFLICT(handle) DO UPDATE SET karma_post = coalesce(excluded.karma_post, reddit_account.karma_post),"
         " karma_comment = coalesce(excluded.karma_comment, reddit_account.karma_comment),"
         " age_days = coalesce(excluded.age_days, reddit_account.age_days),"
-        # checked_at only moves when the report brings an age: rules.account()
-        # extrapolates age_days from it, so a karma-only report must not
-        # reset the extrapolation to the stale stored age.
-        " checked_at = CASE WHEN excluded.age_days IS NULL THEN reddit_account.checked_at ELSE excluded.checked_at END",
-        (handle, _int(karma.get("post")), _int(karma.get("comment")), age, hand.now()),
+        # checked_at moves on every report that lands: the readers pick
+        # their row by it, so a karma-only report must make its row the
+        # newest (a case-variant handle may hold a newer stale row). The
+        # age keeps its own timestamp: age_checked_at only moves when the
+        # report brings an age, so rules.account() extrapolates age_days
+        # from when it was read. The coalesce covers a row predating the
+        # column, whose checked_at still meant the age's moment.
+        " checked_at = excluded.checked_at,"
+        " age_checked_at = CASE WHEN excluded.age_days IS NULL"
+        " THEN coalesce(reddit_account.age_checked_at, reddit_account.checked_at)"
+        " ELSE excluded.age_checked_at END",
+        (handle, post, comment, age, now, now if age is not None else None),
     )
     return True
 
