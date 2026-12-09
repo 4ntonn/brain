@@ -82,7 +82,7 @@ def generations(since: float) -> list[Json]:
             continue
         page = _brain() / "narrative" / "chronicle" / f"gen-{gen}.md"
         try:
-            chronicle = page.read_text(encoding="utf-8")[:CHRONICLE_CHARS]
+            chronicle = page.read_text(encoding="utf-8", errors="replace")[:CHRONICLE_CHARS]
         except OSError:
             chronicle = None
         out.append({
