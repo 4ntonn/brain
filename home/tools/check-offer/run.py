@@ -33,6 +33,7 @@ REQUIRED_SECTIONS = (
 
 
 _LIST_MARKER = re.compile(r"([-+*]|\d{1,9}[.)])([ \t]+|$)")
+_THEMATIC_BREAK = re.compile(r"^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$")
 
 
 def _opening_fence(text):
@@ -78,6 +79,7 @@ def _visible_lines(page):
                         fence_len = 0
                         fence_base = 0
                 continue
+        base = 0
         if not blank:
             while list_cols and lead < list_cols[-1]:
                 list_cols.pop()
@@ -89,7 +91,7 @@ def _visible_lines(page):
                     fence_char, fence_len = opened
                     fence_base = base
                     continue
-                match = _LIST_MARKER.match(after)
+                match = None if _THEMATIC_BREAK.match(after) else _LIST_MARKER.match(after)
                 if match:
                     marker, sep = match.group(1), match.group(2)
                     rest = after[match.end():]
@@ -108,7 +110,7 @@ def _visible_lines(page):
                             fence_char, fence_len = opened
                             fence_base = col
                             continue
-        lines.append(line)
+        lines.append(line[base:] if not blank else line)
     return lines
 
 

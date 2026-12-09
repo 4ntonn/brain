@@ -209,7 +209,7 @@ class CheckOfferTest(unittest.TestCase):
         for snippet in (
             "1.  Example\n\n    ```\n    ## Price\n    ```\n",
             "- ```\n  ## Price\n  ```\n",
-            "    ## Price\n",
+            "Paragraph.\n\n    ## Price\n",
         ):
             with tempfile.TemporaryDirectory() as tmp:
                 page, readme = self._copy_page(tmp, "## Price")
@@ -244,6 +244,45 @@ class CheckOfferTest(unittest.TestCase):
             ok, missing = check_offer.check_offer(page, readme)
             self.assertFalse(ok)
             self.assertTrue(any("[order]" in m for m in missing), missing)
+
+        # CommonMark §4.1: a thematic break (* * *, - - -) is not a list item, so
+        # it must not create a false list context that closes a following fence early.
+        for hr in ("* * *", "- - -"):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(
+                    page.read_text(encoding="utf-8").replace(
+                        "REMOVED", f"{hr}\n  ```\n## Price\n  ```\n"
+                    ),
+                    encoding="utf-8",
+                )
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertFalse(ok, hr)
+                self.assertTrue(any("Price" in m for m in missing), missing)
+
+        # Headings indented to a list item's content column are valid headings even
+        # when absolute indentation exceeds 3 spaces; 4+ spaces past that column are code.
+        for valid in ("1.  Example\n\n    ## Price\n", "1. Example\n\n   ## Price\n"):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(
+                    page.read_text(encoding="utf-8").replace("REMOVED", valid),
+                    encoding="utf-8",
+                )
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertTrue(ok, (valid, missing))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "## Price")
+            page.write_text(
+                page.read_text(encoding="utf-8").replace(
+                    "REMOVED", "1.  Example\n\n        ## Price\n"
+                ),
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("Price" in m for m in missing), missing)
 
 
 if __name__ == "__main__":
