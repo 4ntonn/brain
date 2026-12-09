@@ -1247,6 +1247,57 @@ class JsonlLinesThatDoNotParse(unittest.TestCase):
             )
 
 
+class GenerationMetaNestedTooDeeply(unittest.TestCase):
+    """evolve.generations_today / _cut_off: a generation.json or result.json
+    nested too deeply is skipped / not cut off, not a RecursionError out of
+    the cap count — the same defect class as first_json / run_json: a JSON
+    reader that only catches ValueError on a value the system itself
+    produces."""
+
+    def setUp(self):
+        self.saved = {k: os.environ.get(k) for k in ("TEENY_ROOT", "TEENY_STATE", "TEENY_SECRETS", "EVOLVE_NOW")}
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        (root / "state").mkdir()
+        (root / "secrets").mkdir()
+        os.environ.update(TEENY_ROOT=str(root), TEENY_STATE=str(root / "state"),
+                          TEENY_SECRETS=str(root / "secrets"), EVOLVE_NOW=str(T0))
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        self.tmp.cleanup()
+
+    def test_a_generation_json_nested_too_deeply_is_skipped_not_a_crash(self):
+        nested = "[" * 200_000 + "]" * 200_000
+        with self.assertRaises(RecursionError):
+            json.loads(nested)
+        gen = evolve.gen_dir(1)
+        gen.mkdir(parents=True)
+        (gen / "generation.json").write_text(nested)
+        self.assertEqual(evolve.generations_today(), 0)
+
+    def test_a_result_json_nested_too_deeply_is_not_cut_off(self):
+        nested = "[" * 200_000 + "]" * 200_000
+        gen = evolve.gen_dir(1)
+        gen.mkdir(parents=True)
+        (gen / "generation.json").write_text(json.dumps({"gen": 1, "started_at": evolve.iso(T0), "base": "abc",
+                                                        "learnings": []}))
+        (gen / "result.json").write_text(nested)
+        self.assertFalse(evolve._cut_off(gen))
+        self.assertEqual(evolve.generations_today(), 1)
+
+    def test_clean_files_still_count(self):
+        gen = evolve.gen_dir(1)
+        gen.mkdir(parents=True)
+        (gen / "generation.json").write_text(json.dumps({"gen": 1, "started_at": evolve.iso(T0), "base": "abc",
+                                                        "learnings": []}))
+        (gen / "result.json").write_text(json.dumps({"gen": 1}))
+        self.assertEqual(evolve.generations_today(), 1)
+
 
 class Credit(EvolveCase):
     def history(self, points):

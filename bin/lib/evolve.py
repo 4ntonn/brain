@@ -5232,9 +5232,11 @@ def generations_today(scheduled: bool = True) -> int:
     today = day(now())
     count = 0
     for meta in evolve_dir().glob("*/generation.json"):
+        # A generation meta nested too deeply is unreadable, not a crash:
+        # the cap count skips it, the same degraded read as a torn file.
         try:
             got = json.loads(meta.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             continue
         if not isinstance(got, dict) or (got.get("trigger", SCHEDULED) == SCHEDULED) != scheduled:
             continue
@@ -5244,10 +5246,12 @@ def generations_today(scheduled: bool = True) -> int:
 
 def _cut_off(gdir: Path) -> bool:
     """Whether a restart ended the generation in GDIR, or it crashed."""
+    # A result nested too deeply is unreadable, not a crash: the generation
+    # reads as not cut off, the same degraded read as a torn file.
     try:
         result = json.loads((gdir / "result.json").read_text(encoding="utf-8"))
         return bool(result.get("interrupted") or result.get("crashed"))
-    except (OSError, ValueError, AttributeError):
+    except (OSError, ValueError, RecursionError, AttributeError):
         return False
 
 
