@@ -53,7 +53,7 @@ class ReadCache:
             finally:
                 conn.close()
             return _MISS if row is None else json.loads(row[0])
-        except (sqlite3.Error, TypeError, ValueError) as exc:
+        except (sqlite3.Error, TypeError, ValueError, RecursionError) as exc:
             self._warn(f"cache unreadable ({type(exc).__name__}); asking the service")
             return _MISS
 
