@@ -244,7 +244,7 @@ def _answer(reply: Any) -> Any:
     try:
         return json.loads(text)
     except RecursionError:
-            return None
+        return None
     except ValueError:
         pass
     # glm-5.3-flash through the core sometimes loses exactly the opening
