@@ -69,7 +69,7 @@ class ReadCache:
                 conn.execute(f"DELETE FROM {self.table} WHERE expires_at <= ?", (at,))
             finally:
                 conn.close()
-        except (sqlite3.Error, TypeError, ValueError, KeyError) as exc:
+        except (sqlite3.Error, TypeError, ValueError, KeyError, RecursionError) as exc:
             self._warn(f"could not cache ({type(exc).__name__})")
 
     def cached(self, kind: str, parts: tuple[Any, ...], fetch: Callable[[], Any]) -> Any:
