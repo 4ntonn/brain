@@ -520,8 +520,8 @@ def read_body() -> Any:
         return None
     try:
         return json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise HandError(f"stdin is not JSON: {exc.msg}") from exc
+    except (json.JSONDecodeError, RecursionError) as exc:
+        raise HandError(f"stdin is not JSON: {exc.msg if isinstance(exc, json.JSONDecodeError) else 'nested too deeply'}") from exc
 
 
 def emit(obj: Mapping[str, Any]) -> None:

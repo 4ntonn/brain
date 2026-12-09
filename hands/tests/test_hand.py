@@ -285,6 +285,13 @@ class RunContractTest(Scratch):
         self.assertEqual(code, 1)
         self.assertIn("not JSON", out["error"])
 
+    def test_deeply_nested_json_on_stdin_is_an_error(self):
+        # A body nested too deeply is a bad body, not a raw RecursionError:
+        # read_body() turns it into the same clean HandError as malformed JSON.
+        code, out = self.run_hand("def go(a, body): return {}", "go", stdin="[" * 20000 + "]" * 20000)
+        self.assertEqual(code, 1)
+        self.assertIn("not JSON", out["error"])
+
 
 if __name__ == "__main__":
     unittest.main()
