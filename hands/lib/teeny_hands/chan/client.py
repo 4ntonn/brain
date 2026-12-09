@@ -121,7 +121,10 @@ def thread_no(value: object, what: str = "NO") -> int:
         text = value.strip()
         if not (text.isascii() and text.isdigit()):
             raise hand.HandError(f'"{what}" must be a 4chan thread number')
-        number = int(text)
+        try:
+            number = int(text)
+        except ValueError:
+            raise hand.HandError(f'"{what}" must be a 4chan thread number') from None
     else:
         raise hand.HandError(f'"{what}" must be a 4chan thread number')
     if not 0 < number < _MAX_NO:

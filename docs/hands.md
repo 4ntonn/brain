@@ -1313,7 +1313,10 @@ theories and odd questions anonymous strangers post, as raw material for
 `bin/backroom` and the studio's wildcards. 4chan's API
 (`https://a.4cdn.org`, [docs](https://github.com/4chan/4chan-API)) is read
 only and takes no key; every call goes through `teeny_hands/rest.py` with no
-key sent, follows no redirect and names no URL in an error. The API's rules
+key sent, follows no redirect and names no URL in an error. `CHAN_API_BASE`
+requires `https` with a host (or `http` on `localhost`, `127.0.0.1` or `::1`
+for tests), and thread numbers (`NO`) and `--max` accept ASCII decimal digits
+only. The API's rules
 ask for at most one request a second: one process waits
 `CHAN_MIN_INTERVAL_MS` (1100) between requests, and the read cache
 (`chan_cache`: catalogs 10 min, threads 5 min) keeps most from being made.

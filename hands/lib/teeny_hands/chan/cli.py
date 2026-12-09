@@ -23,7 +23,10 @@ def _bounded(low: int, high: int, what: str):
     def parse(value: str) -> int:
         if not (value.isascii() and value.isdigit()):
             raise argparse.ArgumentTypeError(f"{what} is {low}..{high}")
-        number = int(value)
+        try:
+            number = int(value)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"{what} is {low}..{high}") from None
         if not low <= number <= high:
             raise argparse.ArgumentTypeError(f"{what} is {low}..{high}")
         return number

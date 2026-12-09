@@ -58,13 +58,13 @@ class CliTest(Scratch):
         self.assertEqual(client._base(), "https://a.4cdn.org")
 
     def test_thread_no_and_bounded_flags_require_ascii_digits(self):
-        for bad in ("1_000", "+123", "١٢٣", "１２３", "²", 1.5):
+        for bad in ("1_000", "+123", "١٢٣", "１２３", "²", "9" * 5000, 1.5):
             with self.subTest(thread_no=bad), self.assertRaises(hand.HandError):
                 client.thread_no(bad)
         self.assertEqual(client.thread_no("123"), 123)
         self.assertEqual(client.thread_no(123), 123)
 
-        for bad in ("1_0", "+5", "١٠", "１０", "²", "abc"):
+        for bad in ("1_0", "+5", "١٠", "１０", "²", "9" * 5000, "abc"):
             with self.subTest(max_arg=bad):
                 code, got = self.run_cli("catalog", "x", "--max", bad)
                 self.assertEqual(code, 1)
