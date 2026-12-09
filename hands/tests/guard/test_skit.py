@@ -184,6 +184,14 @@ class ScreenTest(support.Scratch):
         self.assertEqual(self.screen({**SKIT, "logline": "Ma$e reviews a toaster"}), [])
         self.assertEqual(self.screen(words="Ma$e reviews a toaster on the moon. parody, obviously"), [])
 
+    def test_a_capital_ticker_glued_to_a_word_is_still_a_ticker(self):
+        # The lookbehind above also lets "buy$TINY" through: no space
+        # before the dollar, but a capital multi-letter cashtag glued to
+        # a word is the pitch the old pattern caught, not a name like
+        # Ma$e (one lowercase letter after the dollar).
+        self.assertRefused(self.screen(words="musk says buy$TINY"), "the scam pattern")
+        self.assertRefused(self.screen({**SKIT, "logline": "musk says buy$TINY2"}), "the scam pattern")
+
     def test_the_post_may_still_name_teenys_own_wallet(self):
         self.assertEqual(self.screen(words="tesla says the robotaxi is ready. my wallet could not afford the fare"), [])
 

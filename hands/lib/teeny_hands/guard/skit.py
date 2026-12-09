@@ -184,8 +184,12 @@ MONEY_WORDS = (r"\$?tiny token|tiny coin|tokens?|coins?|crypto\w*|memecoin\w*|bi
 #: those through a shot, the post's words, a film's sound and narration.
 #: film.py's MONEY carries its own copy of this arm on main (from
 #: #1120, which this branch predates); it should build on TICKER once
-#: the two meet, so they cannot drift apart.
-TICKER = r"(?<![A-Za-z0-9_$])\$[a-z][a-z0-9_]{0,15}"
+#: the two meet, so they cannot drift apart. A capital cashtag glued
+#: to a word ("buy$TINY") is still a ticker, as the old pattern read
+#: it; the glued arm wants at least two capital letters, so a name
+#: like Ma$e (one lowercase letter) and a lone glued "$T" stay words.
+TICKER = (r"(?<![A-Za-z0-9_$])\$[a-z][a-z0-9_]{0,15}"
+          r"|(?<=[A-Za-z])\$(?-i:[A-Z])[A-Z0-9_]{1,15}")
 #: (d) Teeny, its token and any money product, in the shots or the logline.
 ENDORSE_SHOT = re.compile(r"(" + TICKER + r"|\b(teeny|teenydroid|tiny_terminal|tinyterminal_?|mascot|yellow robot|" + MONEY_WORDS + r")\b)", re.I)
 #: (d) In the post's own words: no token pitch beside a real figure. (Teeny's
