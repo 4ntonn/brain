@@ -60,7 +60,12 @@ def _int(value: Any) -> int | None:
     if isinstance(value, (int, float)):
         return int(value)
     if isinstance(value, str) and value.strip().lstrip("-").isdigit():
-        return int(value.strip())
+        # lstrip("-") also accepts "--1", which int() rejects; a malformed
+        # karma is left out, never a crash that rolls back the settle.
+        try:
+            return int(value.strip())
+        except ValueError:
+            return None
     return None
 
 

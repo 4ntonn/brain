@@ -196,6 +196,32 @@ class SettleTest(Scratch):
             conn.close()
         self.assertEqual((row["karma_post"], row["karma_comment"]), (5, 131))
 
+    def test_a_double_minus_karma_field_is_left_out_not_a_crash(self):
+        # "--1" passes lstrip("-").isdigit() but int() rejects it; the gate
+        # now converts karma before the missing-handle return, so this used
+        # to abort the whole settle (rolling back items/rules) instead of
+        # leaving the malformed field out.
+        from teeny_hands.reddit import rules
+
+        out = actions.comment({"thread": "https://www.reddit.com/r/AI_Agents/comments/abc128/how_do_you_retry_tool_calls/",
+                               "body": "a comment"})
+        settled = self.finish(out["task_id"], reddit={"karma": {"post": "--1"},
+                                                      "items": [{"permalink": THREAD, "title": "t"}]})
+        self.assertEqual(settled["reddit"]["status"], "done")
+        self.assertEqual(settled["reddit"]["seen"], 1)
+        self.assertNotIn("account", settled["reddit"])
+        out = actions.comment({"thread": "https://www.reddit.com/r/AI_Agents/comments/abc127/how_do_you_retry_tool_calls/",
+                               "body": "a comment"})
+        settled = self.finish(out["task_id"], reddit={"handle": "teenydroid",
+                                                      "karma": {"post": "--1", "comment": 131}})
+        self.assertTrue(settled["reddit"]["account"])
+        conn = rules.db()
+        try:
+            row = dict(conn.execute("SELECT * FROM reddit_account WHERE handle = 'teenydroid'").fetchone())
+        finally:
+            conn.close()
+        self.assertEqual((row["karma_post"], row["karma_comment"]), (5, 131))
+
     def test_an_old_account_table_gains_age_checked_at_backfilled(self):
         # A database written before age_checked_at existed gains the column
         # on open, backfilled from checked_at, so the stored age keeps
