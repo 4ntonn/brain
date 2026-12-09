@@ -55,9 +55,7 @@ def png(series: dict[str, list[tuple[float, float]]], width: int = 720, height: 
         points = [(0.0, 0.0), (1.0, 1.0)]
     xmin = min(0.0, min(x for x, _ in points))
     xmax = max(x for x, _ in points)
-    y_lo, y_hi = min(y for _, y in points), max(y for _, y in points)
-    ymin = y_lo - 0.05 if math.isfinite(y_lo - 0.05) else y_lo
-    ymax = y_hi + 0.05 if math.isfinite(y_hi + 0.05) else y_hi
+    ymin, ymax = min(y for _, y in points) - 0.05, max(y for _, y in points) + 0.05
 
     def at(x, y):
         return (margin + int((width - 2 * margin) * _frac(x, xmin, xmax)),
@@ -200,6 +198,14 @@ def main(run: str, bundle: str) -> None:
             gen_config = json.load(fh)
     else:
         gen_config = {}
+        cpath = os.path.join(bundle, "config.json")
+        if os.path.exists(cpath):
+            with open(cpath, encoding="utf-8") as fh:
+                model_cfg = json.load(fh)
+            if isinstance(model_cfg, dict):
+                for key in ("bos_token_id", "eos_token_id", "pad_token_id"):
+                    if model_cfg.get(key) is not None:
+                        gen_config[key] = model_cfg[key]
     config = block_at(generation_defaults(gen_config), os.path.join(bundle, "tokenizer.json"))
     with open(gpath, "w", encoding="utf-8") as fh:
         json.dump(config, fh, indent=2)

@@ -283,6 +283,9 @@ class Release(unittest.TestCase):
             run, bundle = Path(tmp) / "run", Path(tmp) / "bundle"
             (run / "release").mkdir(parents=True)
             (run / "release" / "model.safetensors").write_bytes(b"weights")
+            (run / "release" / "config.json").write_text(json.dumps({
+                "bos_token_id": 1, "eos_token_id": 2, "pad_token_id": 0,
+            }), encoding="utf-8")
             (run / "release" / "tokenizer.json").write_text(json.dumps({
                 "model": {"vocab": {"hi": 0, "@": 7}},
                 "added_tokens": [{"id": 50, "content": "@handle"}],
@@ -300,6 +303,9 @@ class Release(unittest.TestCase):
             self.assertFalse((bundle / "special_tokens_map.json").exists())
             self.assertEqual((bundle / "model.safetensors").read_bytes(), b"weights")
             gen_cfg = json.loads((bundle / "generation_config.json").read_text(encoding="utf-8"))
+            self.assertEqual(gen_cfg["bos_token_id"], 1)
+            self.assertEqual(gen_cfg["eos_token_id"], 2)
+            self.assertEqual(gen_cfg["pad_token_id"], 0)
             self.assertEqual(gen_cfg["repetition_penalty"], 1.1)
             self.assertEqual(gen_cfg["no_repeat_ngram_size"], 4)
             self.assertEqual(gen_cfg["bad_words_ids"], [[7], [50]])
