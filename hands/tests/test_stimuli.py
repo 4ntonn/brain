@@ -159,7 +159,6 @@ class InboxTest(Scratch):
         with self.assertRaises(hand.HandError):
             stimuli.add("myspace", "poke", "1", "hi")
 
-
     def test_an_unusable_arrival_stamp_files_the_event_at_now(self):
         stimuli.add("hn", "comment", "43", "a", at=float("nan"))
         stimuli.add("hn", "comment", "44", "b", at=10**400)
