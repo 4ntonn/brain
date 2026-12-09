@@ -66,7 +66,7 @@ def _fmt(price: float) -> str:
     if magnitude >= 2:
         return f"{price:.2f}"
     digits = min(9, max(2, 5 - magnitude))
-    if price >= 10**-digits:
+    if abs(price) >= 10**-digits:
         return f"{price:.{digits}f}"
     return f"{price:.2e}"  # smaller than the digits reach: exponent form, never a false zero
 
@@ -124,6 +124,11 @@ def render(candles: list[tuple], path: Path) -> dict[str, Any]:
         # A subnormal first open against an ordinary close overflows the
         # percent change; quoting Infinity would not even be JSON.
         raise hand.Refused("chart: bad candle range")
+    highs = [c[2] for c in candles]
+    lows = [c[3] for c in candles]
+    high, low = max(highs), min(lows)
+    if not math.isfinite(high - low):
+        raise hand.Refused("chart: bad candle range")
     pixels = bytearray(WIDTH * HEIGHT * 3)
     for i in range(len(pixels) // 3):
         pixels[i * 3 : i * 3 + 3] = bytes(BACKGROUND)
@@ -148,9 +153,6 @@ def render(candles: list[tuple], path: Path) -> dict[str, Any]:
                     if bit == "1":
                         put(x + i * 6 + gx, y + gy, color)
 
-    highs = [c[2] for c in candles]
-    lows = [c[3] for c in candles]
-    high, low = max(highs), min(lows)
     span = (high - low) or 1.0
     plot_h = HEIGHT - MARGIN_T - MARGIN_B
     plot_w = WIDTH - MARGIN_L - MARGIN_R

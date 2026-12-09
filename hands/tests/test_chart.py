@@ -235,6 +235,24 @@ class ChartTest(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 1)
         self.assertIn("bad arguments", done.stdout)
+        for bad_args in (["read", "--coin", "²"], ["read", "--coin", "café"], ["read", "--days", "١"]):
+            done = subprocess.run(
+                [sys.executable, "-I", "-B", str(CHART), *bad_args],
+                capture_output=True,
+                text=True,
+                env=os.environ,
+                timeout=60,
+                stdin=subprocess.DEVNULL,
+            )
+            self.assertEqual(done.returncode, 1, bad_args)
+            self.assertIn("bad arguments", done.stdout)
+
+    def test_render_refuses_overflowing_span_and_formats_negative_price_consistently(self) -> None:
+        path = render.path_for("tiny", 7)
+        with self.assertRaises(hand.Refused):
+            render.render([(int(T0 * 1000), 1e308, 1e308, -1e308, 1e308)], path)
+        self.assertFalse(path.exists())
+        self.assertEqual(render._fmt(-0.001), "-0.00100000")
 
 
 if __name__ == "__main__":

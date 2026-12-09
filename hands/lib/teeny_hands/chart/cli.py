@@ -18,8 +18,8 @@ from . import candles, render
 
 
 def _coin(value: str) -> str:
-    if not value or not all(ch.isalnum() or ch in "-_" for ch in value):
-        raise argparse.ArgumentTypeError("--coin is a bare name: letters, digits, - and _")
+    if not value or not all(ch.isascii() and (ch.isalnum() or ch in "-_") for ch in value):
+        raise argparse.ArgumentTypeError("--coin is a bare name: ASCII letters, digits, - and _")
     return value
 
 
@@ -27,6 +27,8 @@ DAYS = (1, 7, 14, 30, 90, 180, 365)
 
 
 def _days(value: str) -> int:
+    if not (value.isascii() and value.isdigit()):
+        raise argparse.ArgumentTypeError(f"--days is one of {', '.join(map(str, DAYS))}")
     number = int(value)
     if number not in DAYS:
         raise argparse.ArgumentTypeError(f"--days is one of {', '.join(map(str, DAYS))}")
