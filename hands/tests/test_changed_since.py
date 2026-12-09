@@ -138,6 +138,25 @@ class ChangedSinceTest(unittest.TestCase):
             self.assertEqual((code, payload), (2, None))
             self.assertIn("bad --now time", error)
 
+    def test_boundary_now_overflow_in_read_and_stats_exits_cleanly(self):
+        code, payload, error = self.call("queue", "--min-gap", "2h", "--now", "9999-12-31T23:00:00Z")
+        self.assertEqual((code, payload), (2, None))
+        self.assertIn("out of range", error)
+        self.assertFalse(Path(self.directory, "queue.json").exists())
+        self.assertFalse(Path(self.directory, "log.jsonl").exists())
+
+        code, payload, error = self.call("stats", "--hours", "48", "--now", "0001-01-01T00:00:00Z")
+        self.assertEqual((code, payload), (2, None))
+        self.assertIn("out of range", error)
+        self.assertFalse(Path(self.directory, "log.jsonl").exists())
+
+    def test_stats_hours_requires_ascii_digits(self):
+        for bad in ("1_0", "+24", "١٠", "²", "9" * 5000):
+            with self.subTest(hours=bad):
+                code, payload, error = self.call("stats", "--hours", bad, "--now", T1)
+                self.assertEqual((code, payload), (2, None))
+                self.assertIn("hours must be between 1 and 8784", error)
+
     def test_stats_calls_are_logged(self):
         self.read(T0)
         self.call("stats", "--hours", "48", "--now", T1)

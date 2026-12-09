@@ -144,7 +144,10 @@ def command_read(directory, name, flags, at):
         else:
             old_gap = dt.timedelta(seconds=previous["gap_seconds"])
             gap = min(max(old_gap * 2, minimum), MAX_GAP)
-        next_at = at + gap
+        try:
+            next_at = at + gap
+        except OverflowError:
+            raise ValueError("next_at time out of range") from None
         state = {"hash": digest, "gap_seconds": int(gap.total_seconds()),
                  "last_at": fmt_time(at), "next_at": fmt_time(next_at)}
         save_state(directory, name, state)
@@ -156,12 +159,21 @@ def command_read(directory, name, flags, at):
 
 
 def command_stats(directory, flags, at):
-    directory.mkdir(parents=True, exist_ok=True)
-    hours = int(flags.get("hours", "48"))
+    hours_raw = flags.get("hours", "48")
+    if not (isinstance(hours_raw, str) and hours_raw.isascii() and hours_raw.isdigit()):
+        raise ValueError("hours must be between 1 and 8784")
+    try:
+        hours = int(hours_raw)
+    except ValueError:
+        raise ValueError("hours must be between 1 and 8784") from None
     if not 1 <= hours <= 24 * 366:
         raise ValueError("hours must be between 1 and 8784")
+    try:
+        since = at - dt.timedelta(hours=hours)
+    except OverflowError:
+        raise ValueError("stats window out of range") from None
     # A corrupt log is data to ignore, never a reason to hide a due check.
-    since = at - dt.timedelta(hours=hours)
+    directory.mkdir(parents=True, exist_ok=True)
     append_log(directory, {"at": fmt_time(at), "name": "stats", "kind": "stats", "hours": hours})
     counts = {"checks_made": 0, "skipped": 0, "changed": 0, "unchanged": 0, "due_calls": 0}
     try:
