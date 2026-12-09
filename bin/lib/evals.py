@@ -746,7 +746,23 @@ def verdict(answer: str) -> dict:
 
 
 def _read_jsonl(path: Path) -> list[dict]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    """My drafts or judged verdicts, one dict per line. A line nested too
+    deeply, torn by a partial write, or not an object is skipped: one bad
+    line must not take a whole comparison down, the same degrade-not-crash
+    rule as evolve.read_jsonl and wants._read_jsonl. I decode each line
+    inside the handler, so a bad byte is skipped like any other broken
+    line instead of failing the whole file, and a line whose U+FFFD was
+    already valid text still reads."""
+    out: list[dict] = []
+    with open(path, "rb") as fh:
+        for raw in fh:
+            try:
+                value = json.loads(raw.decode("utf-8"))
+            except (ValueError, RecursionError):
+                continue
+            if isinstance(value, dict):
+                out.append(value)
+    return out
 
 
 def _drafts(path: Path, tasks: set[str] | None = None) -> dict:

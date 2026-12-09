@@ -559,5 +559,76 @@ class RetrierBudget(unittest.TestCase):
         self.assertEqual(turn.returncode, 1)
 
 
+class ReadJsonl(unittest.TestCase):
+    """evals._read_jsonl: a line my drafts or judged files hold that is
+    nested too deeply, torn by a partial write, or not an object is
+    skipped, and the good lines around it still read — so one bad line
+    never takes a whole comparison down the way it does today."""
+
+    def test_a_line_nested_too_deeply_is_skipped_not_a_crash(self):
+        nested = '{"task": ' + "[" * 1_000_000 + "]" * 1_000_000 + "}"
+        with self.assertRaises(RecursionError):
+            json.loads(nested)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "drafts.jsonl"
+            path.write_text(
+                json.dumps(drafted("task-00", 0)) + "\n" + nested + "\n"
+                + json.dumps(drafted("task-01", 0)) + "\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                sorted(evals._drafts(path)), [("task-00", 0), ("task-01", 0)]
+            )
+
+    def test_a_line_torn_by_a_partial_write_is_skipped_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "drafts.jsonl"
+            path.write_bytes(
+                json.dumps(drafted("task-00", 0)).encode()
+                + b"\n{\"task\": \xff}\n"
+                + json.dumps(drafted("task-01", 0)).encode()
+                + b"\n"
+            )
+            self.assertEqual(
+                sorted(evals._drafts(path)), [("task-00", 0), ("task-01", 0)]
+            )
+
+    def test_a_torn_json_line_is_skipped_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "drafts.jsonl"
+            path.write_text(
+                json.dumps(drafted("task-00", 0)) + "\n"
+                + '{"task": "task-01", "sample": 0, "draft": \n'
+                + json.dumps(drafted("task-02", 0)) + "\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                sorted(evals._drafts(path)), [("task-00", 0), ("task-02", 0)]
+            )
+
+    def test_a_line_that_is_not_an_object_is_skipped_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "drafts.jsonl"
+            path.write_text(
+                json.dumps(drafted("task-00", 0)) + "\n[1, 2]\n\"hello\"\n"
+                + json.dumps(drafted("task-01", 0)) + "\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                sorted(evals._drafts(path)), [("task-00", 0), ("task-01", 0)]
+            )
+
+    def test_a_line_with_a_real_replacement_character_still_reads(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "drafts.jsonl"
+            row = drafted("task-00", 0)
+            row["draft"] = {"text": "gm \ufffd"}
+            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            self.assertEqual(
+                evals._drafts(path)[("task-00", 0)]["draft"],
+                {"text": "gm \ufffd"},
+            )
+
+
 if __name__ == "__main__":
     unittest.main()
