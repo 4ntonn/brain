@@ -1185,6 +1185,49 @@ class AnswersThatDoNotParse(unittest.TestCase):
             evolve.first_json(nested)
         self.assertIn("nested too deeply", str(err.exception))
 
+    def test_an_answer_with_a_lone_surrogate_is_not_json(self):
+        # A model answer may carry a lone surrogate as a JSON escape
+        # ("\ud800"): valid JSON, but strict UTF-8 cannot write it, so no
+        # file, prompt or pull request of it can be written either. It is
+        # no answer, the same as one cut off mid-string.
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.first_json('{"title": "t\\ud800"}')
+        self.assertIn("not JSON", str(err.exception))
+
+    def test_a_lone_surrogate_nested_in_the_answer_is_not_json(self):
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.first_json('{"title": "t", "edits": [{"new": "x\\udfff"}]}')
+        self.assertIn("not JSON", str(err.exception))
+
+    def test_a_clean_answer_after_a_surrogate_one_is_read(self):
+        # The surrogate object is stepped over like any other unusable
+        # parse: the first clean object that parses wins.
+        got = evolve.first_json('{"note": "x\\ud800"}\n{"title": "t", "component": "attention"}')
+        self.assertEqual(got["title"], "t")
+
+    def test_a_clean_object_nested_in_a_rejected_answer_is_not_an_answer(self):
+        # A rejected answer is one answer, nested objects included: the clean
+        # object nested inside it is not read as a separate answer; the later
+        # clean answer is (review on #1131).
+        got = evolve.first_json('{"note": "x\\ud800", "inner": {"title": "nested"}}\n'
+                                '{"title": "t", "component": "attention"}')
+        self.assertEqual(got["title"], "t")
+
+    def test_a_surrogate_after_a_bad_brace_is_named_not_the_first_error(self):
+        # A `{` in prose fails first ("Expecting property name"), then the
+        # answer is rejected for its lone surrogate: the retry is told about
+        # the surrogate, not the prose brace (review on #1131).
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.first_json('Here is my plan {x}\n{"title": "t\\ud800"}')
+        self.assertIn("lone surrogate", str(err.exception))
+
+    def test_a_bad_brace_alone_still_names_its_own_error(self):
+        # No surrogate anywhere: the first decode error is still the one
+        # reported, as before.
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.first_json('Here is my plan {x}')
+        self.assertIn("Expecting property name", str(err.exception))
+
 
 class RunJsonThatDoesNotParse(unittest.TestCase):
     """evolve.run_json: a hand answer nested too deeply is no answer, not a

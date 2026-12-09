@@ -448,23 +448,49 @@ def write_json(path: Path, value: Any) -> None:
 MAX_JSON_STARTS = 8
 
 
+def _carries_lone_surrogate(value: Any) -> bool:
+    """Whether VALUE, or a string nested in it (keys included), holds a lone
+    surrogate: a `\\ud800`-`\\udfff` a model's JSON escape can carry, which
+    strict UTF-8 cannot encode, so no file, prompt or pull request of it can
+    be written. Iterative: the walk keeps its own stack on the heap, so
+    checking a deeply nested value cannot itself overflow the
+    interpreter's stack. A value nested past the stack never reaches this
+    walk at all: the decoder raises RecursionError first."""
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            if any(0xD800 <= ord(ch) <= 0xDFFF for ch in item):
+                return True
+        elif isinstance(item, Mapping):
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return False
+
+
 def first_json(text: str) -> Any:
     """The first JSON object in a model's answer, in a code fence or not.
     A raw newline or tab inside a string is taken as written (models write
     markdown hypotheses that way), and a `{` in a line of prose before the
     answer is stepped over: the first of the next few that parses wins. An
-    answer cut off mid-string still fails, saying so."""
+    answer cut off mid-string still fails, saying so. So does one carrying
+    a lone surrogate: JSON allows the escape, but strict UTF-8 cannot write
+    it, so the answer could never be saved, shown or published; it is
+    stepped over the same way, and failing that the turn is asked once more
+    (see _json_turn)."""
     text = text.strip()
     if text.startswith("```"):
         text = text.split("\n", 1)[1] if "\n" in text else ""
         text = text.rsplit("```", 1)[0]
     decoder = json.JSONDecoder(strict=False)
-    start, first_error = text.find("{"), None
+    start, first_error, surrogate_error = text.find("{"), None, None
     if start < 0:
         raise EvolveError("no JSON in the answer")
     for _ in range(MAX_JSON_STARTS):
         try:
-            value, _ = decoder.raw_decode(text[start:])
+            value, end = decoder.raw_decode(text[start:])
         except json.JSONDecodeError as exc:
             first_error = first_error or exc
         except RecursionError:
@@ -474,11 +500,24 @@ def first_json(text: str) -> Any:
             first_error = first_error or "nested too deeply"
         else:
             if isinstance(value, dict):
+                if _carries_lone_surrogate(value):
+                    # The surrogate is the reason this answer cannot be used:
+                    # keep it apart from the first decode error, so a `{` in
+                    # prose failing first does not hide it from the retry.
+                    surrogate_error = surrogate_error or ("a lone surrogate (\\ud800-\\udfff): "
+                                                          "text strict UTF-8 cannot write")
+                    # A rejected answer is one answer, nested objects included:
+                    # resume after its end, so a clean object nested inside it
+                    # is not read as a separate answer (review on #1131).
+                    start = text.find("{", start + end)
+                    if start < 0:
+                        break
+                    continue
                 return value
         start = text.find("{", start + 1)
         if start < 0:
             break
-    raise EvolveError(f"not JSON: {first_error}")
+    raise EvolveError(f"not JSON: {surrogate_error or first_error}")
 
 
 def run_json(argv: list[str], env: Mapping[str, str] | None = None, timeout: float = 120) -> Any:
