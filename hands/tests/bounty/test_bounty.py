@@ -120,6 +120,8 @@ class BountyTest(Scratch):
 
         refused("prize", prize_usdc="51")  # over WALLET_MAX_PER_TX_USD
         refused("prize", prize_usdc="0")
+        refused("prize", prize_usdc="1e999999999")
+        refused("prize", prize_usdc="1e-999999999")
         refused("deadline", deadline=iso(T0 + 60))
         refused("deadline", deadline=iso(T0 + 90 * DAY))
         refused("channels", channels=["telegram"])
