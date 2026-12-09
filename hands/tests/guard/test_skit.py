@@ -177,6 +177,13 @@ class ScreenTest(support.Scratch):
             with self.subTest(words=words):
                 self.assertRefused(self.screen(words=words), "the scam pattern")
 
+    def test_a_dollar_inside_a_word_is_not_a_ticker(self):
+        # One letter is enough for a ticker now, but a dollar in the
+        # middle of a word is part of the word, as on the outward
+        # screen: a skit about the rapper Ma$e is not the scam pattern.
+        self.assertEqual(self.screen({**SKIT, "logline": "Ma$e reviews a toaster"}), [])
+        self.assertEqual(self.screen(words="Ma$e reviews a toaster on the moon. parody, obviously"), [])
+
     def test_the_post_may_still_name_teenys_own_wallet(self):
         self.assertEqual(self.screen(words="tesla says the robotaxi is ready. my wallet could not afford the fare"), [])
 
