@@ -204,6 +204,16 @@ class XDmsTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("raw", out)
 
+    def test_undelivered_reads_a_file_nested_too_deeply_as_empty(self):
+        # json recurses per level: an undelivered file nested past the
+        # limit is a RecursionError, not a JSONDecodeError, and it reads
+        # as no undelivered notes like any other unreadable file.
+        nested = "[" * 20000 + "]" * 20000
+        path = hand.state_dir() / "x-dms" / "undelivered.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('{"a": ' + nested + "}")
+        self.assertEqual(x_dms._undelivered(), {})
+
 
 if __name__ == "__main__":
     unittest.main()

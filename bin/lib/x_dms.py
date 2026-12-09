@@ -106,7 +106,7 @@ def _undelivered() -> dict[str, Json]:
     conversation: {"action", "text"?, "note"?}."""
     try:
         got = json.loads(_undelivered_path().read_text())
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     return got if isinstance(got, dict) else {}
 
