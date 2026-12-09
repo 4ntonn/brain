@@ -2699,5 +2699,70 @@ class ProposerPromptFitsTheScreenTest(unittest.TestCase):
 
 
 
+
+class MixedGenerationSort(unittest.TestCase):
+    """Entries sort by (generation, candidate) in summary, history,
+    tried_before, open_prs, waiting and status. The archive's writer stores
+    an int gen, but a hand-edited or torn archive.jsonl line may carry
+    anything else, and comparing an int generation with a string one raised
+    TypeError and killed the run. A non-numeric generation or candidate
+    sorts as 0."""
+
+    def entries(self, gen="aa/20261208T000000Z", cand=1):
+        return {
+            "g2c1": {"id": "g2c1", "gen": 2, "cand": 1, "verdict": "rejected",
+                     "learning": {"id": "m1", "hash": "h1", "text": "t"}, "pr_number": 100},
+            "aa-1": {"id": "aa-1", "gen": gen, "cand": cand, "verdict": "rejected",
+                     "learning": {"id": "m1", "hash": "h1", "text": "t"}, "pr_number": 101},
+        }
+
+    def test_a_non_numeric_generation_sorts_as_zero(self):
+        entries = self.entries()
+        self.assertEqual([e["id"] for e in evolve.open_prs(entries)], ["aa-1", "g2c1"])
+        self.assertEqual([e["id"] for e in evolve.history(entries, "m1")], ["aa-1", "g2c1"])
+        self.assertEqual([b["id"] for b in evolve.summary(entries)["recent"]], ["aa-1", "g2c1"])
+        tried = evolve.tried_before(entries, {"id": "m1", "section": "", "text": "", "hash": "h1"})
+        self.assertEqual([r["id"] for r in tried], ["aa-1", "g2c1"])
+        waiting = evolve.waiting({k: {**v, "verdict": "waiting"} for k, v in entries.items()},
+                                 [evolve.Learning("m1", "", "t", "h1", 0)])
+        self.assertEqual([e["id"] for e in waiting], ["aa-1", "g2c1"])
+
+    def test_a_non_numeric_candidate_sorts_as_zero_when_the_generations_tie(self):
+        entries = self.entries(gen=2, cand="x")
+        self.assertEqual([e["id"] for e in evolve.open_prs(entries)], ["aa-1", "g2c1"])
+
+    def test_a_non_finite_generation_sorts_as_zero(self):
+        # A hand-edited archive line may carry NaN, and 1e999 parses as inf;
+        # either compares False either way, so without the guard it could sit
+        # ahead of genuinely newer generations.
+        for gen in (float("nan"), float("inf")):
+            entries = self.entries(gen=gen)
+            self.assertEqual([e["id"] for e in evolve.open_prs(entries)], ["aa-1", "g2c1"])
+            self.assertEqual([e["id"] for e in evolve.history(entries, "m1")], ["aa-1", "g2c1"])
+            self.assertEqual([b["id"] for b in evolve.summary(entries)["recent"]], ["aa-1", "g2c1"])
+            tried = evolve.tried_before(entries, {"id": "m1", "section": "", "text": "", "hash": "h1"})
+            self.assertEqual([r["id"] for r in tried], ["aa-1", "g2c1"])
+            waiting = evolve.waiting({k: {**v, "verdict": "waiting"} for k, v in entries.items()},
+                                     [evolve.Learning("m1", "", "t", "h1", 0)])
+            self.assertEqual([e["id"] for e in waiting], ["aa-1", "g2c1"])
+
+    def test_status_sorts_mixed_generations_without_crashing(self):
+        # The docstring lists `status` among the sorts this class covers:
+        # its `candidates` and `deferred` lists sort the newest
+        # generation's entries, and a hand-edited archive line with a
+        # string `gen` would raise TypeError there if the sort ever went
+        # back to comparing the raw values.
+        entries = self.entries()
+        entries["g2c1"]["verdict"] = "deferred"
+        entries["aa-1"]["verdict"] = "waiting"
+        entries["g2c2"] = {"id": "g2c2", "gen": 2, "cand": 2, "verdict": "deferred",
+                           "learning": {"id": "m1", "hash": "h1", "text": "t"}, "pr_number": 102}
+        with unittest.mock.patch.object(evolve, "archive", return_value=entries), \
+                unittest.mock.patch.object(evolve, "next_gen", return_value=3):
+            out = evolve.status()
+        self.assertEqual([e["id"] for e in out["candidates"]], ["aa-1", "g2c1", "g2c2"])
+        self.assertEqual([e["id"] for e in out["deferred"]], ["g2c1", "g2c2"])
+
+
 if __name__ == "__main__":
     unittest.main()
