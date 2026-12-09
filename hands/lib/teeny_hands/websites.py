@@ -65,7 +65,8 @@ def _bad_port(parts) -> bool:
 
 def allowed(url: str, hosts: list[str]) -> bool:
     """An https (or http) URL whose host is on the list or under one of its
-    hosts. No credentials in the URL, no other scheme."""
+    hosts, and a usable port (1-65535), if one is given. No credentials in
+    the URL, no other scheme."""
     try:
         parts = urlsplit(url)
     except ValueError:
@@ -121,7 +122,7 @@ def _not_a_public_name(host: str) -> bool:
 
 def open_web(url: str) -> str | None:
     """Why a URL is no page the browser may start on, or None when it may:
-    https only, no credentials in it, a public host name."""
+    https only, no credentials in it, a public host name, and a usable port (1-65535), if one is given."""
     try:
         parts = urlsplit(url)
     except ValueError:
