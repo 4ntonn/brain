@@ -5,7 +5,7 @@
  */
 
 import { readApi } from './api'
-import type { Totals } from './ledger'
+import { isValidTotals, type Totals } from './ledger'
 
 export type Trigger = 'mention' | 'chart' | 'morning' | 'moon' | 'calendar' | 'task' | 'narrative' | 'article' | 'quote' | 'lore'
 export type Tone = 'friendly' | 'neutral' | 'negative' | 'hostile' | 'confused'
@@ -52,10 +52,34 @@ export interface MindFeed {
   reflections: Reflection[]
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isNonNegativeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+function isValidStatus(value: unknown): value is MindFeed['status'] {
+  if (!isRecord(value) || !isRecord(value.queue)) return false
+  return (
+    (value.mode === 'langgraph' || value.mode === 'simple') &&
+    typeof value.dryRun === 'boolean' &&
+    typeof value.model === 'string' &&
+    isNonNegativeNumber(value.queue.pending) &&
+    isNonNegativeNumber(value.queue.done) &&
+    isNonNegativeNumber(value.queue.failed)
+  )
+}
+
 /** The live feed is GET /mind on the bot. Unreachable, it is empty and says so. */
 export async function loadMind(): Promise<MindFeed> {
   const feed = await readApi<MindFeed>('/mind', {
-    check: (body) => Array.isArray((body as MindFeed).reflections),
+    check: (body) =>
+      isRecord(body) &&
+      Array.isArray(body.reflections) &&
+      isValidStatus(body.status) &&
+      (body.totals === undefined || isValidTotals(body.totals)),
   })
   if (!feed) {
     return {

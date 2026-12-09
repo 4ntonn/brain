@@ -121,12 +121,47 @@ export function lastCall(totals: Totals): string | undefined {
     .reverse()[0]
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function isNonNegativeNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+function isValidTokens(value: unknown): value is Tokens {
+  if (!isRecord(value)) return false
+  return (
+    isNonNegativeNumber(value.input) &&
+    isNonNegativeNumber(value.output) &&
+    isNonNegativeNumber(value.reasoning) &&
+    isNonNegativeNumber(value.cached) &&
+    isNonNegativeNumber(value.total)
+  )
+}
+
+function isValidLaneTotals(value: unknown): value is LaneTotals {
+  if (!isRecord(value)) return false
+  return (
+    isNonNegativeNumber(value.calls) &&
+    isValidTokens(value.tokens) &&
+    (value.first === undefined || typeof value.first === 'string') &&
+    (value.last === undefined || typeof value.last === 'string')
+  )
+}
+
+export function isValidTotals(value: unknown): value is Totals {
+  if (!isRecord(value) || !isRecord(value.lanes)) return false
+  if (value.sources !== undefined && !isRecord(value.sources)) return false
+  return LANES.every((lane) => Object.hasOwn(value.lanes as Record<string, unknown>, lane) && isValidLaneTotals((value.lanes as Record<string, unknown>)[lane]))
+}
+
 /** The live ledger is GET /ledger on the bot. Unreachable, it is empty and says so. */
 export async function loadLedger(options: { limit?: number; lane?: Lane } = {}): Promise<LedgerFeed> {
   const query = new URLSearchParams({ limit: String(options.limit ?? 60) })
   if (options.lane) query.set('lane', options.lane)
   const feed = await readApi<LedgerFeed>(`/ledger?${query}`, {
-    check: (body) => Array.isArray((body as LedgerFeed).entries) && Boolean((body as LedgerFeed).totals),
+    check: (body) => isRecord(body) && Array.isArray(body.entries) && isValidTotals(body.totals),
   })
   if (!feed) return { source: 'unavailable', generatedAt: new Date().toISOString(), entries: [] }
   return { ...feed, source: 'live' }
@@ -138,7 +173,7 @@ export type TotalsReading = { source: 'live'; totals: Totals } | { source: 'unav
 export async function loadTotals(): Promise<TotalsReading> {
   const feed = await readApi<LedgerFeed>('/ledger?limit=1', {
     revalidate: 0,
-    check: (body) => Boolean((body as LedgerFeed).totals),
+    check: (body) => isRecord(body) && isValidTotals(body.totals),
   })
   return feed?.totals ? { source: 'live', totals: feed.totals } : { source: 'unavailable' }
 }
