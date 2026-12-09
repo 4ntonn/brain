@@ -411,16 +411,19 @@ def dry_run() -> bool:
 def read_jsonl(path: Path) -> list[Json]:
     out = []
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        raw_lines = path.read_bytes().split(b"\n")
     except FileNotFoundError:
         return out
-    for line in lines:
-        line = line.strip()
+    for raw_line in raw_lines:
+        try:
+            line = raw_line.decode("utf-8").strip()
+        except UnicodeDecodeError:
+            continue
         if not line:
             continue
         try:
             value = json.loads(line)
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
         if isinstance(value, dict):
             out.append(value)
