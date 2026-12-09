@@ -880,7 +880,7 @@ class OutwardTest(Posting):
         self.assertEqual(self.posted(), [])
 
     def test_a_bare_checksummed_evm_address_is_still_refused(self):
-        # Git prints SHAs in lowercase; a mixed-case 40-hex run with no `0`
+        # Git prints SHAs in lowercase; a mixed-case run with no `0` in it
         # is a bare checksummed EVM address, not a commit hash, so the
         # lowercase-only exemption must not let it through.
         with self.assertRaises(hand.Refused) as caught:

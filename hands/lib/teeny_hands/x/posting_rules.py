@@ -778,8 +778,10 @@ _OUTWARD = (
 
 #: A run that is all lowercase hex is a commit hash, not a mint: hex is a
 #: subset of base58, so a 40-hex SHA matched the mint pattern and refused
-#: the quote. Lowercase only, as git prints SHAs: a mixed-case run is a
-#: bare checksummed EVM address and stays refused. Every base58 run is
+#: the quote. Lowercase only, as git prints SHAs: a mixed-case run with
+#: no `0` in it is a bare checksummed EVM address and stays refused (a
+#: `0` splits the run below the mint length, so such an address was
+#: never refused here). Every base58 run is
 #: checked, so a hash earlier in the quote must not hide a real mint
 #: after it.
 _LOWERCASE_HEX = frozenset("0123456789abcdef")
