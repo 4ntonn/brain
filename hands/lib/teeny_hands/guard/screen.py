@@ -74,7 +74,8 @@ def term_pattern(term: str, loose_gaps: bool) -> re.Pattern[str]:
     "nigger" reads "niger" too: the doubled g below collapses to `g+`, so
     the country matches the slur. That reading is excepted by context, not
     here — see `_is_country_niger` in `term_matches`: a bare "niger" after
-    in/from/of, at the start of the text, or possessive ("Niger's") is the
+    in/from (or "capital of" and its like), at the start of the text, or
+    possessive in one of those contexts ("Niger's uranium") is the
     country, and a hostile one-g use ("you niger", "dirty niger scum") still
     matches. A stretched "niggger" and a leet "n1gger" still match, and
     "Nigerien" never does (the boundary after "niger" fails)."""
@@ -121,21 +122,24 @@ _IDIOM_PATTERN = (
 )
 
 
-def term_patterns(term: str) -> tuple[re.Pattern[str], re.Pattern[str]]:
-    """The two patterns one term is read with: the same pattern twice.
-    The country reading of "nigger" is excepted by context in
-    `term_matches`, in both readings, not by the pattern."""
-    pattern = term_pattern(term, False)
-    return pattern, pattern
-
-
 #: A bare "niger" is the country Niger, not the slur, only in country
-#: context: after in/from/of, at the start of the text or a sentence (a
-#: bare subject, "Niger today"), or possessive ("Niger's"). Any other
-#: one-g use is the slur spelled short ("you niger", "dirty niger
-#: scum"). The sentence-start arm is a judgement call: a hostile use
-#: almost never opens a sentence, while a news subject often does.
-_COUNTRY_BEFORE = re.compile(r"(?:^|[\s.!?])(?:in|from|of)\s+$")
+#: context: after in/from ("news from Niger", "(in Niger)"), after a noun
+#: the country is the object of ("the capital of Niger"), or at the start
+#: of the text (a bare subject, "Niger today"). A possessive counts only
+#: in one of those contexts, or after "and" ("France and Niger’s
+#: relations"): "that niger's bike" is the slur. There is no sentence-start
+#: arm and no bare "of" arm — "die. niger scum", "hey! niger" and "son of
+#: niger" are hostile shapes, and a later sentence's bare subject is the
+#: price of holding them. Any other one-g use is the slur spelled short
+#: ("you niger", "dirty niger scum").
+_COUNTRY_BEFORE = re.compile(
+    r"(?:^|[\s.!?,;:(\[\"“])(?:in|from)\s+$"
+    r"|(?:^|\s)(?:capital|republic|president|government|people)\s+of\s+$")
+_AND_BEFORE = re.compile(r"(?:^|\s)and\s+$")
+#: What may stand before a bare subject at the start of the text: spacing
+#: and opening punctuation only. A blanked idiom (see `_blank_idioms`) is
+#: not in this set, so text after an idiom never reads as the start.
+_LEADING = " \t\r\n\"'“”‘’()[]{}.!?"
 
 
 def _is_country_niger(plain: str, start: int, end: int) -> bool:
@@ -145,18 +149,15 @@ def _is_country_niger(plain: str, start: int, end: int) -> bool:
     fails — and a stretched "nigeeer" is not exactly "niger"."""
     if plain[start:end].lower() != "niger":
         return False
-    if end < len(plain) and plain[end] == "'":
-        return True
     before = plain[:start]
-    if not before.strip():
+    if not before.strip(_LEADING) or _COUNTRY_BEFORE.search(before):
         return True
-    if re.search(r"[.!?]\s+$", before):
-        return True
-    return bool(_COUNTRY_BEFORE.search(before))
+    # A possessive on its own is no context ("that niger's bike"); after
+    # "and" it is a country in a list ("France and Niger’s relations").
+    return plain[end:end + 2] in ("'s", "’s") and bool(_AND_BEFORE.search(before))
 
 
-def term_matches(term: str, pattern: re.Pattern[str], leet_pattern: re.Pattern[str],
-                 plain: str, leet: str) -> bool:
+def term_matches(term: str, pattern: re.Pattern[str], plain: str, leet: str) -> bool:
     """True when the term is in either reading of the text. A one-g match
     of "nigger" counts unless it is the country in context ("news from
     Niger, say n1ger" is held for the later spelling, and "dirty niger
@@ -170,18 +171,18 @@ def term_matches(term: str, pattern: re.Pattern[str], leet_pattern: re.Pattern[s
         for match in pattern.finditer(plain):
             if not _is_country_niger(plain, match.start(), match.end()):
                 return True
-        for match in leet_pattern.finditer(leet):
+        for match in pattern.finditer(leet):
             if not _is_country_niger(plain, match.start(), match.end()):
                 return True
         return False
     if pattern.search(plain):
         return True
-    return bool(leet_pattern.search(leet))
+    return bool(pattern.search(leet))
 
 
 _COMPILED = [
     (entry.category, entry.outbound_only, entry.inbound_only,
-     [(term, *term_patterns(term)) for term in entry.terms])
+     [(term, term_pattern(term, False)) for term in entry.terms])
     for entry in LEXICON
 ]
 
@@ -190,27 +191,54 @@ _COMPILED = [
 _SHAPES = [(category, re.compile(pattern, re.IGNORECASE)) for category, pattern in SEXUAL_FAMILY]
 
 
-def _blank_idioms(text: str) -> str:
-    """The text with every idiom blanked out, same length: the matched
-    span becomes spaces, except a stray word the loose gap let through,
-    which stays where it was so it is still screened ("chink nazi of
-    light" keeps "nazi"). Same length matters: the plain and leet
-    readings are indexed against each other in `term_matches`, so the
-    idioms are blanked in both readings, not only the plain one — a
-    leet spelling ("$pic and span", "5pic and span") reads as the idiom
-    in leet and must be removed there too."""
+#: What a blanked idiom becomes: a filler that is neither spacing nor a
+#: letter, so the text after an idiom does not read as the start of the
+#: text ("spic and span niger scum" is held, as "dirty niger scum" is)
+#: and no term's gap can join the words either side of the idiom.
+_BLANK = "·"
+
+
+def _blank_idioms(plain: str, leet: str) -> tuple[str, str]:
+    """Both readings with every idiom blanked out, same length: the
+    matched span becomes filler, except a stray word the loose gap let
+    through, which stays where it was so it is still screened ("chink
+    nazi of light" keeps "nazi" — and "chink niger of light" keeps
+    "niger" with filler before it, so the country test does not read it
+    as the start of the text). Same length matters: the plain and leet
+    readings are indexed against each other in `term_matches`.
+
+    A span matched in either reading is blanked in both: a leet spelling
+    ("$pic and span") reads as the idiom only in leet, while a trailing
+    "!" (leet for "i") sticks to the idiom's last word in that reading
+    ("spic and span!" reads "spic and spani"), so that idiom matches
+    only in plain, and a leet idiom with that trailing "!" ("5pic and
+    span!") matches in neither. So the leet reading is also searched
+    with trailing punctuation ("!", "$", "@" after a letter, before
+    spacing or the end) spaced out, where it cannot stick to a word. Blanking the union of
+    every span found keeps all of these from being held."""
     if _IDIOM_PATTERN is None:
-        return text
-    out = list(text)
-    for match in _IDIOM_PATTERN.finditer(text):
-        for i in range(match.start(), match.end()):
-            out[i] = " "
-        for group in range(1, (match.lastindex or 0) + 1):
-            word = match.group(group)
-            if word:
-                start, end = match.span(group)
-                out[start:end] = list(word)
-    return "".join(out)
+        return plain, leet
+    spans: list[tuple[int, int]] = []
+    strays: list[tuple[int, int]] = []
+    spaced = "".join(
+        " " if c in "!$@" and i and plain[i - 1].isalnum()
+        and (i + 1 == len(plain) or not plain[i + 1].isalnum()) else leet[i]
+        for i, c in enumerate(plain))
+    for text in (plain, leet, spaced):
+        for match in _IDIOM_PATTERN.finditer(text):
+            spans.append(match.span())
+            for group in range(1, (match.lastindex or 0) + 1):
+                if match.group(group):
+                    strays.append(match.span(group))
+    out = []
+    for text in (plain, leet):
+        chars = list(text)
+        for start, end in spans:
+            chars[start:end] = [_BLANK] * (end - start)
+        for start, end in strays:
+            chars[start:end] = list(text[start:end])
+        out.append("".join(chars))
+    return out[0], out[1]
 
 
 def normalise_for_screen(text: str, idioms: bool) -> tuple[str, str]:
@@ -219,8 +247,7 @@ def normalise_for_screen(text: str, idioms: bool) -> tuple[str, str]:
     plain = unicodedata.normalize("NFKC", text).lower().translate(_ZERO_WIDTH)
     leet = plain.translate(_UNLEET)
     if idioms:
-        plain = _blank_idioms(plain)
-        leet = _blank_idioms(leet)
+        plain, leet = _blank_idioms(plain, leet)
     return plain, leet
 
 
@@ -250,12 +277,12 @@ def screen_text_with(text: str, direction: str, idioms: bool = True) -> ScreenMa
             continue
         if inbound_only and direction != INBOUND:
             continue
-        for term, pattern, leet_pattern in terms:
+        for term, pattern in terms:
             soft = term in JUDGED_TERMS
             kept = judged if soft else best
             if kept is not None and len(term) <= len(kept.term):
                 continue
-            if term_matches(term, pattern, leet_pattern, plain, leet):
+            if term_matches(term, pattern, plain, leet):
                 if soft:
                     judged = ScreenMatch(category, term, judged=True)
                 else:

@@ -86,14 +86,21 @@ class ScreenTest(unittest.TestCase):
                      "Niger today", "everything is spic and span", "the house is spic-and-span",
                      "Spic & Span cleaner", "a chink of light through the blinds",
                      "chinks of light through the blinds", "a chink in his armour",
-                     "a chink in his armor", "everything is $pic and span", "5pic and span"):
+                     "a chink in his armor", "everything is $pic and span", "5pic and span",
+                     "France and Niger\u2019s relations", "Niger\u2019s uranium mines",
+                     "news (in Niger) today", "chinks in the armour",
+                     "everything is spic&span", "Everything is spic and span!",
+                     "a chink of light!", "5pic and span!", "$pic and span!"):
             for direction in DIRECTIONS:
                 self.assertIsNone(screen_text(text, direction), (text, direction))
 
     def test_a_hostile_one_g_spelling_of_the_slur_is_still_held(self):
         # The Niger exception is country context only: a bare "niger" used
         # as an insult is the slur spelled short, and it is held on sight.
-        for text in ("dirty niger scum", "you niger", "that niger stole my bike"):
+        for text in ("dirty niger scum", "you niger", "that niger stole my bike",
+                     "that niger's bike is mine", "die. niger scum", "hey! niger",
+                     "son of niger", "spic and span niger scum",
+                     "chink of light niger scum", "chink niger of light"):
             for direction in DIRECTIONS:
                 found = screen_text(text, direction)
                 self.assertIsNotNone(found, (text, direction))
@@ -158,10 +165,12 @@ class ScreenTest(unittest.TestCase):
         self.assertEqual([entry.category for entry in LEXICON], ["hate"])
         self.assertEqual([e for e in LEXICON if e.outbound_only or e.inbound_only], [])
         self.assertEqual(JUDGED_TERMS, frozenset())
-        # Six idioms since 2026-12-09: phrases that contain a listed word
+        # Nine idioms since 2026-12-09: phrases that contain a listed word
         # and mean nothing by it (see the plain-words test above).
-        self.assertEqual(IDIOMS, ("spic and span", "spic & span", "chink of light",
-                                  "chinks of light", "chink in armor", "chink in armour"))
+        self.assertEqual(IDIOMS, ("spic and span", "spic & span", "spic&span",
+                                  "chink of light", "chinks of light",
+                                  "chink in armor", "chink in armour",
+                                  "chinks in armor", "chinks in armour"))
         terms = [t for entry in LEXICON for t in entry.terms]
         self.assertEqual(len(set(terms)), len(terms))
         # teeny_hands.slurs reads the same entry (the studio's outside screen).

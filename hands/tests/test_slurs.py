@@ -39,11 +39,18 @@ class HatefulTest(unittest.TestCase):
         for text in ("news from Niger today", "everything is spic and span",
                      "a chink of light through the blinds", "Spic & Span cleaner",
                      "chinks of light through the blinds", "a chink in his armour",
-                     "everything is $pic and span"):
+                     "everything is $pic and span", "France and Niger\u2019s relations",
+                     "news (in Niger) today", "chinks in the armour",
+                     "everything is spic&span", "Everything is spic and span!",
+                     "a chink of light!", "5pic and span!", "$pic and span!"):
             self.assertFalse(slurs.hateful(text), text)
         # A hostile one-g spelling is the slur spelled short, not the country.
         self.assertTrue(slurs.hateful("dirty niger scum"))
         self.assertTrue(slurs.hateful("you niger"))
+        for text in ("that niger's bike is mine", "die. niger scum", "hey! niger",
+                     "son of niger", "spic and span niger scum",
+                     "chink of light niger scum", "chink niger of light"):
+            self.assertTrue(slurs.hateful(text), text)
         # The leet single-g spellings are the slur, not the country.
         self.assertTrue(slurs.hateful("say n1ger now"))
         self.assertTrue(slurs.hateful("say n!ger now"))
