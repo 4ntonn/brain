@@ -233,6 +233,88 @@ class ThreadWalkFlagsTest(unittest.TestCase):
         self.assertNotIn("FileNotFoundError", proc.stderr)
         self.assertIn("FETCH-FAILED", proc.stdout)
 
+    def test_box_safe_sort_arg_is_honored_and_overrides_config(self):
+        # Scheduled runs use box-safe key=value words because bin/box forbids
+        # dash flags. sort=top has no comma, so it used to fall into threads,
+        # skip the default config, fail as SHORT-ID, and even with --config
+        # get overwritten by the config file's sort.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bin_dir = root / "bin"
+            work_dir = root / "work"
+            bin_dir.mkdir()
+            work_dir.mkdir()
+            log_file = root / "calls.jsonl"
+            answer = ('{"status": "ok", "result": {"json": {"comments": [], '
+                      '"has_more": false, "count": 0}}}')
+            cli = bin_dir / "teeny"
+            cli.write_text(
+                "#!/bin/sh\n"
+                f"printf '%s\\n' \"$2\" >> '{log_file}'\n"
+                f"printf '%s' '{answer}'\n"
+            )
+            cli.chmod(0o755)
+            cfg = work_dir / "thread-walk.json"
+            cfg.write_text(json.dumps({
+                "threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"],
+                "sort": "new",
+            }))
+
+            # Default config resolution with box-safe sort=top only.
+            proc = self.run_tool("sort=top", "--quiet", TEENY_CLI=str(cli))
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            self.assertNotIn("SHORT-ID", proc.stdout)
+            calls = [json.loads(line) for line in log_file.read_text().splitlines()]
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0]["query"]["sort"], "top")
+
+            # Explicit --config with sort=old still lets sort=old win.
+            log_file.unlink()
+            proc = self.run_tool("--config", str(cfg), "sort=old", "--quiet",
+                                 TEENY_CLI=str(cli))
+            self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+            calls = [json.loads(line) for line in log_file.read_text().splitlines()]
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0]["query"]["sort"], "old")
+
+    def test_box_safe_malformed_or_unknown_key_val_is_a_clean_error(self):
+        for arg, needle in (("find=abc", "find="), ("sort=", "sort="), ("bogus=1", "unknown config arg")):
+            proc = self.run_tool(arg)
+            self.assertNotEqual(proc.returncode, 0, arg)
+            self.assertNotIn("Traceback", proc.stderr, arg)
+            self.assertIn(needle, proc.stderr, arg)
+
+    def test_config_bad_types_unreadable_or_deeply_nested_are_clean_errors(self):
+        bad_payloads = (
+            '{"threads": false}',
+            '{"find": 0}',
+            '{"threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"], "sort": 123}',
+            '{"threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"], "sort": ""}',
+            '{"threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"], "quiet": "false"}',
+            "[" * 1200 + "]" * 1200,
+        )
+        for raw in bad_payloads:
+            with tempfile.TemporaryDirectory() as tmp:
+                cfg = Path(tmp) / "thread-walk.json"
+                cfg.write_text(raw, encoding="utf-8")
+                proc = self.run_tool("--config", str(cfg))
+            self.assertNotEqual(proc.returncode, 0, raw[:40])
+            self.assertNotIn("Traceback", proc.stderr, raw[:40])
+            self.assertIn("config", proc.stderr, raw[:40])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_utf8 = Path(tmp) / "bad-utf8.json"
+            bad_utf8.write_bytes(b"\xff\xfe\x00")
+            proc = self.run_tool("--config", str(bad_utf8))
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertNotIn("Traceback", proc.stderr)
+            self.assertIn("config", proc.stderr)
+
+            proc_dir = self.run_tool("--config", tmp)
+            self.assertNotEqual(proc_dir.returncode, 0)
+            self.assertNotIn("Traceback", proc_dir.stderr)
+            self.assertIn("config", proc_dir.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
