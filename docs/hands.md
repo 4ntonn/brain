@@ -2645,7 +2645,7 @@ refuses with its `rule`:
 - never $TINY, named as a mint, an asset or the recipient (`tiny`);
 - a chain it knows, an EVM one only on mainnet (`chain`, `cluster`);
 - the chain's native asset or its pinned USDC and nothing else (`asset`);
-- exactly one amount above zero within the asset's decimals (`amount`), scaled in exact integer arithmetic (magnitudes above `10^30`, excess fractional precision, and extreme negative exponents that would otherwise underflow to zero are refused cleanly across payments, dollar caps, and `WALLET_DUST_*` floors);
+- exactly one amount above zero within the asset's decimals (`amount`), scaled in exact integer arithmetic (magnitudes at or above `10^31`, excess fractional precision, and extreme negative exponents that would otherwise underflow to zero are refused cleanly across payments, dollar caps, and `WALLET_DUST_*` floors);
 - a purpose and a ref;
 - a valid address for the chain (base58 on Solana, `0x` and 40 hex digits on
   EVM) that is not a token (`address`);
@@ -3682,7 +3682,7 @@ the child prints is scrubbed of the key before it is stored or shown.
 
 | Verb | | Does |
 |---|---|---|
-| `open` | O | `{title, rules, prize_usdc, deadline, channels: [x, moltbook]}`. The prize is parsed in exact micro-dollars (at most 6 decimals, refusing magnitudes above `10^30` and extreme negative exponents under rule `prize`) and is at most `WALLET_MAX_PER_TX_USD`, the deadline 1 hour to 60 days away. Returns the bounty with its tag, `bounty #N`, which every post about it carries. |
+| `open` | O | `{title, rules, prize_usdc, deadline, channels: [x, moltbook]}`. The prize is parsed in exact micro-dollars (at most 6 decimals; magnitudes at or above `10^31` and extreme negative exponents are refused under rule `prize`) and is capped separately at `WALLET_MAX_PER_TX_USD`, the deadline 1 hour to 60 days away. Returns the bounty with its tag, `bounty #N`, which every post about it carries. |
 | `list [--status S]`, `get ID` | R | Bounties (statuses `open`, `picked`, `claimed`, `paid`, `in_doubt`), one with its entry counts and winner. |
 | `announcements` | R | What the playbooks owe a post for: `open` (no tagged post yet), `to_pick` (past the deadline, with the entries that are neither late nor held), `paid` (a prize whose signature no post carries yet). |
 | `entries ID` | J | Links the bounty's posts (Teeny's earliest X post carrying the tag; a Moltbook post whose title carries it). Collects the replies to the X post and to the winner's announcement (the x hand's client) and the comments on the Moltbook post (the moltbook hand's reads), screened by `guard inbound` (`held`), marked `late` after the deadline, Teeny's own left out. Then notices the claim: the first reply by the winning account, after the pick, carrying exactly one valid address. |
