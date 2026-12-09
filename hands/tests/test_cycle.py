@@ -662,6 +662,42 @@ class RunTest(unittest.TestCase):
         self.assertEqual(self.ran, [])
 
 
+class StatusTest(unittest.TestCase):
+    """status(): a torn, deeply nested or wrong-shaped cost line is skipped,
+    not a crash — the ledger is append-only, and a run killed mid-write
+    leaves a partial last line behind."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.saved = cycle.CYCLES
+        cycle.CYCLES = Path(self.tmp.name) / "cycles"
+        self.day = cycle.CYCLES / "2026-12-09"
+        self.day.mkdir(parents=True)
+
+    def tearDown(self):
+        cycle.CYCLES = self.saved
+        self.tmp.cleanup()
+
+    def _write_costs(self, text):
+        (self.day / "cost.jsonl").write_text(text)
+
+    def test_a_torn_last_line_is_skipped_not_a_crash(self):
+        self._write_costs('{"cost_usd": 1.5}\n{"cost_usd": 0.5}\n{"cost_usd": 2.0, "sta')
+        self.assertEqual(cycle.status()["cost_usd"], 2.0)
+
+    def test_a_wrong_shaped_cost_line_is_skipped_not_a_crash(self):
+        self._write_costs('{"cost_usd": 1.5}\n42\n["x"]\n"oops"\n{"cost_usd": 0.5}\n')
+        self.assertEqual(cycle.status()["cost_usd"], 2.0)
+
+    def test_a_deeply_nested_cost_line_is_skipped_not_a_crash(self):
+        self._write_costs('{"cost_usd": 1.5}\n' + "[" * 2000 + "]" * 2000 + "\n")
+        self.assertEqual(cycle.status()["cost_usd"], 1.5)
+
+    def test_clean_cost_lines_still_sum(self):
+        self._write_costs('{"cost_usd": 1.5}\n{"cost_usd": 0.5}\n')
+        self.assertEqual(cycle.status()["cost_usd"], 2.0)
+
+
 class SynthesizeTest(unittest.TestCase):
     def test_the_plan_is_read_from_a_fenced_or_bare_reply(self):
         plan = {"items": [item()]}

@@ -862,8 +862,23 @@ def status() -> Json:
     if not days:
         return {"cycles": 0}
     day = days[-1]
-    costs = [json.loads(l) for l in (day / "cost.jsonl").read_text().splitlines()] \
-        if (day / "cost.jsonl").exists() else []
+    costs: list[Json] = []
+    try:
+        lines = (day / "cost.jsonl").read_text().splitlines() if (day / "cost.jsonl").exists() else []
+    except OSError:
+        lines = []
+    for line in lines:
+        # A torn, deeply nested or wrong-shaped cost line is skipped, not a
+        # crash: the ledger is append-only, and a run killed mid-write leaves
+        # a partial last line behind. Only the good lines count.
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(row, dict):
+            costs.append(row)
     return {"cycles": len(days), "latest": day.name,
             "stages": {s: (day / OUTPUT[s]).exists() for s in STAGES},
             "error": read_json(day / "error.json"),
