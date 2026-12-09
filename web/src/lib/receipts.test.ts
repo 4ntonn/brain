@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest"
-import { assemble, parseReceipts, receiptFiles, receiptUrl } from "./receipts"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { assemble, loadReceipts, parseReceipts, receiptCount, receiptFiles, receiptLabel, receiptUrl } from "./receipts"
 
 // Three lines exactly as bin/lib/receipts.py writes them (canonical JSON,
 // sorted keys), taken from teenydroid/diary receipts/2026/11/2026-11-11.jsonl.
@@ -78,6 +78,70 @@ describe("receiptUrl", () => {
 
   it("links a comment upvote nowhere, since its post is not in the receipt", () => {
     expect(receiptUrl("moltbook.upvote", { comment: "4cee8487-7368-4d0c-951e-cb583a10c2f9" })).toBeUndefined()
+  })
+
+  it("refuses dot-segment or trailing-hyphen GitHub repos and non-string wallet clusters", () => {
+    for (const repo of ["owner/.", "owner/..", "owner/repo.git", "owner-/repo"]) {
+      expect(receiptUrl("github.open-pr", { repo, number: 1 })).toBeUndefined()
+    }
+    expect(receiptUrl("github.open-pr", { repo: "tiny-terminal/brain", number: 1 })).toBe(
+      "https://github.com/tiny-terminal/brain/pull/1",
+    )
+    const signature = "5".repeat(40) + "abcdefghijkmnopqrstuvwxyzABCDEFGH"
+    expect(receiptUrl("wallet.paid", { signature, cluster: ["mainnet"] })).toBeUndefined()
+    expect(receiptUrl("wallet.paid", { signature, cluster: { toString: () => "mainnet" } })).toBeUndefined()
+  })
+})
+
+describe("receiptLabel and receiptCount", () => {
+  it("ignores inherited Object.prototype properties such as constructor", () => {
+    expect(receiptLabel("constructor")).toBe("constructor")
+    expect(receiptCount("constructor", 2)).toBe("2 × constructor")
+    expect(receiptCount("toString", 1)).toBe("1 × toString")
+    expect(receiptCount("x.post", 1)).toBe("1 post on x")
+    expect(receiptCount("x.post", 2)).toBe("2 posts on x")
+  })
+})
+
+describe("loadReceipts", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it("does not truncate older day files when an intermediate day file is present but empty", async () => {
+    const fetchMock = vi.fn(async (input: string | URL) => {
+      const url = String(input)
+      if (url.endsWith("/head.json")) {
+        return new Response(JSON.stringify({ seq: 3 }), { status: 200 })
+      }
+      if (url.includes("/git/trees/")) {
+        return new Response(
+          JSON.stringify({
+            tree: [
+              { path: "2026/11/2026-11-12.jsonl" },
+              { path: "2026/11/2026-11-11.jsonl" },
+            ],
+            truncated: false,
+          }),
+          { status: 200 },
+        )
+      }
+      if (url.endsWith("/receipts/2026/11/2026-11-12.jsonl")) {
+        return new Response("", { status: 200 })
+      }
+      if (url.endsWith("/receipts/2026/11/2026-11-11.jsonl")) {
+        return new Response(DAY_ONE, { status: 200 })
+      }
+      return new Response("not found", { status: 404 })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const loaded = await loadReceipts({ latest: 5, days: 14 })
+    expect(loaded.source).toBe("live")
+    if (loaded.source === "live") {
+      expect(loaded.latest.map((r) => r.seq)).toEqual([3, 2, 1])
+      expect(loaded.window?.complete).toBe(true)
+    }
   })
 })
 
