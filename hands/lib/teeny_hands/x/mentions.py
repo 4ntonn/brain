@@ -341,7 +341,7 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
         posts: list[Json] = []
         newest = None
         paused: XPaused | None = None
-        failed: BaseException | None = None
+        read_failed: BaseException | None = None
         token_call = False
         row = conn.execute("SELECT since_id FROM x_cursor WHERE name = 'mentions'").fetchone()
         since_id = row["since_id"] if row else None
@@ -368,39 +368,64 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
                     # An unfinished window resumes from its token — but a
                     # mention the webhook dropped after the window started
                     # would wait until the backlog is read, so ask for the
-                    # newest page above the window first, and let the
-                    # window's newest move up to it.
-                    fresh = x.mentions_page(me["id"], since_id=since_id, max_results=wanted)
+                    # newest page above the window first. Above the window,
+                    # not the cursor: asking from the cursor re-reads (and
+                    # re-pays for) every post the window already stored.
+                    # The fresh page's own next_token is followed down to
+                    # the window top, counted against the page cap, and
+                    # the window's newest moves up only once that chain is
+                    # exhausted — otherwise the mentions between the old
+                    # window top and the fresh page's oldest post would
+                    # never be fetched, and the cursor would jump past
+                    # them when the backlog finishes.
+                    fresh_since = window_newest or since_id
+                    fresh = x.mentions_page(me["id"], since_id=fresh_since, max_results=wanted)
                     posts = list(fresh["posts"])
                     fresh_newest = fresh.get("newestId")
                     if fresh_newest is None and posts:
                         fresh_newest = max((p["id"] for p in posts), key=int)
-                    if fresh_newest is not None:
-                        window_newest = fresh_newest
+                    fresh_token = fresh.get("nextToken")
                     pages = 1
-                token_call = token is not None
-                page = x.mentions_page(me["id"], since_id=since_id, max_results=wanted, pagination_token=token)
-                posts.extend(page["posts"])
-                newest = page.get("newestId")
-                token = page.get("nextToken")
-                if window_newest is None:
-                    # `newest_id` can be absent even when the page brought
-                    # posts back: fall back to the newest id on the page, or
-                    # the window is saved empty and the next poll re-reads
-                    # posts it already has.
-                    window_newest = newest or (max((p["id"] for p in posts), key=int) if posts else None)
-                if since_id is None:
-                    # No cursor yet (see above): one page only — the tail
-                    # stays unread, and the cursor moves to this page's
-                    # newest below.
-                    token = None
-                pages += 1
-                while token and pages < MAX_MENTION_PAGES:
-                    token_call = True
+                    while fresh_token and pages < MAX_MENTION_PAGES:
+                        fresh = x.mentions_page(
+                            me["id"], since_id=fresh_since, max_results=wanted, pagination_token=fresh_token)
+                        pages += 1
+                        posts.extend(fresh["posts"])
+                        fresh_token = fresh.get("nextToken")
+                    if fresh_token:
+                        # The cap stopped the fresh chain short: the gap
+                        # above the window is still unread, so the window
+                        # must not move up past it. Keeping the old top
+                        # (or the cursor, when no top was stored) leaves
+                        # the next poll to read the chain again from
+                        # there; the posts already fetched stay stored.
+                        window_newest = window_newest or since_id
+                    elif fresh_newest is not None:
+                        window_newest = fresh_newest
+                if pages < MAX_MENTION_PAGES:
+                    token_call = token is not None
                     page = x.mentions_page(me["id"], since_id=since_id, max_results=wanted, pagination_token=token)
-                    pages += 1
                     posts.extend(page["posts"])
+                    newest = page.get("newestId")
                     token = page.get("nextToken")
+                    if window_newest is None:
+                        # `newest_id` can be absent even when the page
+                        # brought posts back: fall back to the newest id
+                        # on the page, or the window is saved empty and
+                        # the next poll re-reads posts it already has.
+                        window_newest = newest or (max((p["id"] for p in posts), key=int) if posts else None)
+                    if since_id is None:
+                        # No cursor yet (see above): one page only — the
+                        # tail stays unread, and the cursor moves to this
+                        # page's newest below.
+                        token = None
+                    pages += 1
+                    while token and pages < MAX_MENTION_PAGES:
+                        token_call = True
+                        page = x.mentions_page(me["id"], since_id=since_id, max_results=wanted, pagination_token=token)
+                        pages += 1
+                        posts.extend(page["posts"])
+                        token = page.get("nextToken")
             except XPaused as why:
                 # The cursor and the poll's clock stay put, so the timeline is
                 # read from here later; what the webhook queued goes on. The
@@ -415,30 +440,31 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
                 # Only a token X itself refuses (a 400 on a call that
                 # carried it) is dropped, so a stale token cannot wedge the
                 # poll on it. The failure is still loud: it is raised again
-                # once the pages are stored.
-                failed = exc
+                # once the pages are stored, screened and offered below, so
+                # a failed read does not hold back what the webhook queued.
+                read_failed = exc
                 if token_call and _token_rejected(exc):
                     _set_page(conn, None, None, now)
                     token = None
             cache.remember(posts)
             for post in sorted(posts, key=lambda p: int(p["id"])):
                 _store(conn, me, post, counts, now)
-            if failed is not None:
+            if read_failed is not None:
                 # The read failed after storing what it brought back: the
                 # token stays kept above (unless X rejected it), the cursor
                 # and the poll's clock stay put, and the next poll retries
-                # from where this one stopped.
+                # from where this one stopped. The error itself is raised
+                # after the screen and offer steps below.
                 if token:
                     _set_page(conn, token, window_newest, now)
                 else:
                     _set_page(conn, None, None, now)
-                raise failed
             # Every post the pages brought back is stored, so the cursor can
             # move: a failed offer is retried from the row, not by reading X
             # again. When a page is still unread, the cursor stays where it
             # was instead of jumping past the unread tail, and the token is
             # kept so the next poll resumes past the pages already read.
-            if token:
+            elif token:
                 _set_page(conn, token, window_newest, now)
                 newest = None
             else:
@@ -450,7 +476,7 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
                 if newest:
                     _set_cursor(conn, "mentions", newest, now)
             # Only a read X answered counts: a failed one is tried again next run.
-            if paused is None:
+            if paused is None and read_failed is None:
                 _set_cursor(conn, POLL, None, now)
         screened = {status: 0 for status in STATUSES}
         screen_queued(conn, screened)
@@ -492,6 +518,8 @@ def ingest(max_results: int | None = None, offer: bool = True, x: XApi | None = 
         if failed:
             _warn(f"offer failed, left pending: {failed}")
             result["offer_error"] = failed
+        if read_failed is not None:
+            raise read_failed
         return result
 
 
