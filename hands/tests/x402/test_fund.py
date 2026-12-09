@@ -185,6 +185,12 @@ class FundTest(Scratch):
         self.refused("caps")
         self.configure(X402_FUND_MAX_PER_DAY_USD=None)
         self.refused("caps")
+        for bad in ("1e-999999999", "1e-1000000", "1.00000000000000000000000000001"):
+            self.configure(X402_FUND_FLOOR_USD=bad, X402_FUND_TARGET_USD="10", X402_FUND_MAX_PER_DAY_USD="20")
+            self.refused("caps")
+            self.configure(X402_FUND_FLOOR_USD="2", X402_FUND_TARGET_USD="10", X402_FUND_MAX_PER_DAY_USD="20",
+                           X402_FUND_KEEP_SOL=bad)
+            self.refused("caps")
         self.assertEqual(self.moved(), [])
 
     # --- the source -----------------------------------------------------------------------

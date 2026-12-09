@@ -100,6 +100,11 @@ class SweepTest(Scratch):
         with self.assertRaises(hand.Refused) as caught:
             sweep.sweep()
         self.assertEqual(caught.exception.detail["rule"], "caps")
+        for bad in ("1e-999999999", "1e-1000000", "1.00000000000000000000000000001"):
+            self.configure(SURPLUS_ADDRESS=SURPLUS, SURPLUS_KEEP_SOL=bad)
+            with self.assertRaises(hand.Refused, msg=bad) as caught:
+                sweep.sweep()
+            self.assertEqual(caught.exception.detail["rule"], "caps")
         self.assertEqual(self.moved(), [])
 
     # --- the payout -----------------------------------------------------------------------
