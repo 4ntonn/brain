@@ -32,7 +32,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, DecimalException
 from typing import Mapping
 
 MICRO = 1_000_000
@@ -80,21 +80,35 @@ def on(env: Mapping[str, str]) -> bool:
     raise SettingsError(f"SURPLUS_SWEEP is 1 or 0, not {value!r}")
 
 
+def _scale_exact(value: Decimal, scale: int, key: str) -> int:
+    """Scale a positive finite Decimal (<= ceiling) to whole atomic units without
+    underflow-to-zero or 28-digit context precision rounding."""
+    decimals = len(str(scale)) - 1
+    if value.adjusted() < -decimals:
+        raise SettingsError(f"{key} has too many decimals")
+    _, digits, exp = value.as_tuple()
+    assert isinstance(exp, int)
+    end = len(digits)
+    while end > 0 and digits[end - 1] == 0:
+        end -= 1
+        exp += 1
+    if exp < -decimals:
+        raise SettingsError(f"{key} has too many decimals")
+    return int("".join(str(d) for d in digits[:end])) * (10 ** (exp + decimals))
+
+
 def _amount(env: Mapping[str, str], key: str) -> int:
     scale, default, ceiling = AMOUNTS[key]
     raw = _raw(env, key) or default
     try:
         value = Decimal(raw)
-    except InvalidOperation:
+    except (DecimalException, ValueError):
         raise SettingsError(f"{key} is not a number") from None
     if not value.is_finite() or value <= 0:
         raise SettingsError(f"{key} must be a number above zero")
     if value > ceiling:
         raise SettingsError(f"{key} is above its ceiling of {ceiling}")
-    units = value * scale
-    if units != units.to_integral_value():
-        raise SettingsError(f"{key} has too many decimals")
-    return int(units)
+    return _scale_exact(value, scale, key)
 
 
 def _address(env: Mapping[str, str]) -> str:

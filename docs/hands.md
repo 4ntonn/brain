@@ -3313,7 +3313,7 @@ and the 300 bps loss check). What it adds, under the `x402-fund` lock, each
 refused with its `rule`:
 
 1. `off`: `X402_FUND=1`, or every run is skipped before anything is read.
-   `caps`: the `X402_FUND_*` keys below are set and sane. `cluster`: mainnet.
+   `caps`: the `X402_FUND_*` keys below are set and sane (scaled to atomic units in exact integer arithmetic so extreme negative exponents and >28-digit fractional tails are refused rather than underflowing to zero or rounding). `cluster`: mainnet.
 2. `wallet.reads.balance()`. USDC on Base at or over `X402_FUND_FLOOR_USD`:
    `{kind: funded}`, nothing more.
 3. A `wallet_conversions` row toward Base USDC that is `pending`, `sent` or
@@ -3508,7 +3508,7 @@ No playbook reaches `sweep` (`MONEY_OUTPUTS`, `NEVER_OUTPUTS` in
 Each run, under the `surplus-sweep` lock, reads the balance once and then:
 
 1. **Payout.** USDC on Base above `SURPLUS_KEEP_BASE_USD` (10) goes to
-   `SURPLUS_ADDRESS` through `pay`, purpose `vendor`, ref `surplus-<time>`.
+   `SURPLUS_ADDRESS` through `pay`, purpose `vendor`, ref `surplus-<time>` (all `SURPLUS_*` amount settings are scaled to atomic units in exact integer arithmetic, refusing extreme negative exponents and >28-digit fractional tails under rule `caps` instead of underflowing reserve floors to zero or rounding).
    The amount is clamped beforehand to what `pay` would allow: half the
    balance, `WALLET_MAX_PER_TX_USD`, and what is left of
    `WALLET_MAX_PER_DAY_USD` and this address's
