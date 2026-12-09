@@ -295,7 +295,7 @@ class FollowersTrueTest(unittest.TestCase):
 
     def test_bad_timeout_or_lock_wait_env_falls_back_cleanly(self):
         self.reading(333)
-        for bad in ("not-a-number", "nan", "inf", "-5", ""):
+        for bad in ("not-a-number", "nan", "inf", "-5", "", "1e308", "1_0", " 5 "):
             code, out = self.run_tool(
                 "record",
                 FOLLOWERS_TRUE_READ_TIMEOUT=bad,
@@ -305,18 +305,30 @@ class FollowersTrueTest(unittest.TestCase):
         self.reading(334)
         code, out = self.run_tool("record", FOLLOWERS_TRUE_READ_TIMEOUT="0")
         self.assertEqual(code, 0, out)
-        # Non-finite FOLLOWERS_TRUE_LOCK_WAIT must fall back rather than loop forever.
+        # Non-finite, huge-finite, underscored, or padded env values must fall back rather than hang.
         import importlib.util
         spec = importlib.util.spec_from_file_location("followers_true_env", TOOL)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         old = os.environ.get("FOLLOWERS_TRUE_LOCK_WAIT")
         try:
-            for bad in ("nan", "inf", "-1", "bogus"):
+            for bad in ("nan", "inf", "-1", "bogus", "1e308", "61", "1_0", " 5 "):
                 os.environ["FOLLOWERS_TRUE_LOCK_WAIT"] = bad
-                self.assertEqual(mod._env_seconds("FOLLOWERS_TRUE_LOCK_WAIT", 0.25, allow_zero=True), 0.25)
+                self.assertEqual(
+                    mod._env_seconds("FOLLOWERS_TRUE_LOCK_WAIT", 0.25, max_value=mod.MAX_LOCK_WAIT_SECS, allow_zero=True),
+                    0.25,
+                    bad,
+                )
             os.environ["FOLLOWERS_TRUE_LOCK_WAIT"] = "0"
-            self.assertEqual(mod._env_seconds("FOLLOWERS_TRUE_LOCK_WAIT", 0.25, allow_zero=True), 0.0)
+            self.assertEqual(
+                mod._env_seconds("FOLLOWERS_TRUE_LOCK_WAIT", 0.25, max_value=mod.MAX_LOCK_WAIT_SECS, allow_zero=True),
+                0.0,
+            )
+            os.environ["FOLLOWERS_TRUE_LOCK_WAIT"] = "60"
+            self.assertEqual(
+                mod._env_seconds("FOLLOWERS_TRUE_LOCK_WAIT", 0.25, max_value=mod.MAX_LOCK_WAIT_SECS, allow_zero=True),
+                60.0,
+            )
         finally:
             if old is None:
                 os.environ.pop("FOLLOWERS_TRUE_LOCK_WAIT", None)
@@ -329,8 +341,11 @@ class FollowersTrueTest(unittest.TestCase):
         self.assertEqual(out[5]["verdict"], "rejected")
         self.assertEqual(out[6]["verdict"], "confirmed")
         self.assertEqual(out[6]["accepted"], 10)
-        # Also test odd-sum even-count huge median and exact agree() on 10**400.
+        # Also test odd-sum even-count huge median (exact half-integer string, no 0.5 truncation)
+        # and exact agree() on 10**400 on a fresh series.
+        self.state.unlink()
         big_out = self.series(big, big + 1, big, big, big, big * 2, big * 2)
+        self.assertEqual(big_out[2]["median5"], f"{big}.5")
         self.assertEqual(big_out[5]["verdict"], "rejected")
         self.assertEqual(big_out[6]["verdict"], "confirmed")
 
