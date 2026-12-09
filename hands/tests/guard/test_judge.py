@@ -157,16 +157,17 @@ class JudgeTest(support.WithCore):
         )
         self.assertEqual(len(core.calls), 3)
 
-    def test_a_deeply_nested_reply_never_yields_a_clean_verdict(self):
+    def test_a_deeply_nested_reply_without_a_verdict_fails_closed(self):
         clean = json.dumps({"reason": "ok", "category": "none", "verdict": "clean"})
         for reply in [
             "[" * 20000 + clean + "]" * 20000,
-                '": ' + "[" * 20000 + clean + "]" * 20000,
+            '": ' + "[" * 20000 + clean + "]" * 20000,
+            'Answer: {"a": ' + '[' * 20000 + '1' + ']' * 20000 + '}',
         ]:
             nested = support.result({"response": reply})
             core = self.core(nested, nested, nested)
             self.assertEqual(
-                    judge("gm", "inbound"),
+                judge("gm", "inbound"),
                 JudgeVerdict("prohibited", "unknown", "the judge answered in an unreadable shape"),
                 reply[:80],
             )
