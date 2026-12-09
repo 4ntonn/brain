@@ -243,6 +243,8 @@ def _answer(reply: Any) -> Any:
         text = fenced.group(1)
     try:
         return json.loads(text)
+    except RecursionError:
+        return None
     except ValueError:
         pass
     # glm-5.3-flash through the core sometimes loses exactly the opening
@@ -253,13 +255,15 @@ def _answer(reply: Any) -> Any:
     if text.startswith('": '):
         try:
             return json.loads('{"reason' + text)
+        except RecursionError:
+            return None
         except ValueError:
             pass
     start, end = text.find("{"), text.rfind("}")
     if start != -1 and end > start:
         try:
             return json.loads(text[start : end + 1])
-        except ValueError:
+        except (ValueError, RecursionError):
             return None
     return None
 
