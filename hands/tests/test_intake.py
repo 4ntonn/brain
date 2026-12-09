@@ -67,6 +67,15 @@ class IntakeTest(unittest.TestCase):
         self.assertTrue((BRAIN / "playbooks" / "roast.md").is_file())
         self.assertTrue((BRAIN / "playbooks" / "news-scan.md").is_file())
 
+    def test_a_superscript_cron_digit_is_a_policy_error_not_a_crash(self):
+        # "\u00b2".isdigit() is True but int() refuses it, so a schedule
+        # written with a superscript digit crashed the policy check with a
+        # ValueError instead of the PolicyError every other bad field gets.
+        for expr in ("\u00b2 * * * *", "0-\u00b2 * * * *", "*/\u00b2 * * * *"):
+            with self.subTest(expr=expr):
+                with self.assertRaises(cron_policy.PolicyError):
+                    cron_policy.fire_minutes(expr, "job")
+
     def test_the_builder_is_retired_and_nothing_schedules_it(self):
         """2026-11-24: the builder is retired; the agentic mind ships things
         itself (docs/mind.md). Its jobs, its agent and the playbooks that fed
