@@ -163,8 +163,11 @@ class InboxTest(Scratch):
         stimuli.add("hn", "comment", "43", "a", at=float("nan"))
         stimuli.add("hn", "comment", "44", "b", at=10**400)
         stimuli.add("hn", "comment", "45", "c", at="soon")
+        stimuli.add("hn", "comment", "46", "d", at=float("inf"))
+        stimuli.add("hn", "comment", "47", "e", at=T0 - 60)
         batch = stimuli.take(max_items=10, max_chars=10_000)
-        self.assertEqual([s["at"] for s in batch["stimuli"]], [T0, T0, T0])
+        # The valid stamp is kept unchanged and taken first; the rest file at now.
+        self.assertEqual([s["at"] for s in batch["stimuli"]], [T0 - 60, T0, T0, T0, T0])
 
 
 class FollowUpTest(Scratch):
