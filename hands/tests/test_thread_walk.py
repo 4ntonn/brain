@@ -301,6 +301,7 @@ class ThreadWalkFlagsTest(unittest.TestCase):
             ('{"threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"], "quiet": "false"}',
              "quiet a bool"),
             ("[" * 1200 + "]" * 1200, "fix the file"),
+            ('{"threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"], "n": ' + '1'*5000 + '}', "fix the file"),
         )
         for raw, needle in bad_payloads:
             with tempfile.TemporaryDirectory() as tmp:
