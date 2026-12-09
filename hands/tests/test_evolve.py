@@ -2312,6 +2312,23 @@ class MixedGenerationSort(unittest.TestCase):
                                      [evolve.Learning("m1", "", "t", "h1", 0)])
             self.assertEqual([e["id"] for e in waiting], ["aa-1", "g2c1"])
 
+    def test_status_sorts_mixed_generations_without_crashing(self):
+        # The docstring lists `status` among the sorts this class covers:
+        # its `candidates` and `deferred` lists sort the newest
+        # generation's entries, and a hand-edited archive line with a
+        # string `gen` would raise TypeError there if the sort ever went
+        # back to comparing the raw values.
+        entries = self.entries()
+        entries["g2c1"]["verdict"] = "deferred"
+        entries["aa-1"]["verdict"] = "waiting"
+        entries["g2c2"] = {"id": "g2c2", "gen": 2, "cand": 2, "verdict": "deferred",
+                           "learning": {"id": "m1", "hash": "h1", "text": "t"}, "pr_number": 102}
+        with unittest.mock.patch.object(evolve, "archive", return_value=entries), \
+                unittest.mock.patch.object(evolve, "next_gen", return_value=3):
+            out = evolve.status()
+        self.assertEqual([e["id"] for e in out["candidates"]], ["aa-1", "g2c1", "g2c2"])
+        self.assertEqual([e["id"] for e in out["deferred"]], ["g2c1", "g2c2"])
+
 
 if __name__ == "__main__":
     unittest.main()
