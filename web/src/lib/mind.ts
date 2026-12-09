@@ -108,7 +108,9 @@ export async function loadMind(): Promise<MindFeed> {
   const feed = await readApi<MindFeed>('/mind', {
     check: (body) =>
       isRecord(body) &&
+      typeof body.generatedAt === 'string' &&
       Array.isArray(body.reflections) &&
+      body.reflections.every(isValidReflection) &&
       isValidStatus(body.status) &&
       (body.totals === undefined || isValidTotals(body.totals)),
   })
