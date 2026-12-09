@@ -66,6 +66,28 @@ describe("checkSnapshot", () => {
     ).toBeUndefined()
     expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, url: "javascript:alert(1)" } })).toBeUndefined()
     expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, url: "http://github.com/tiny-terminal/diary" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, latest: [null] } })).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        receipts: {
+          ...HOME.receipts,
+          latest: [{ seq: 1, kind: "x.post", at: "2026-11-28T00:00:00Z", url: "javascript:alert(1)" }],
+        },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        receipts: {
+          ...HOME.receipts,
+          latest: [
+            { seq: 1, kind: "x.post", at: "2026-11-28T00:00:00Z", url: "https://x.com/tinyterminal_/status/1" },
+            { seq: 2, kind: "x.post", at: "2026-11-28T00:00:00Z" },
+          ],
+        },
+      }),
+    ).toBeTruthy()
     expect(checkSnapshot({ ...HOME, stats: { ...HOME.stats, url: "https://github.com.evil.example/x" } })).toBeUndefined()
     expect(
       checkSnapshot({

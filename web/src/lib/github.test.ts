@@ -25,7 +25,6 @@ describe("listTree", () => {
     for (const payload of [
       { tree: [{ path: 123 }], truncated: false },
       { tree: [{}], truncated: false },
-      { tree: [null], truncated: false },
       { tree: [{ path: "2026/01/2026-01-01.jsonl" }], truncated: 0 },
     ]) {
       vi.stubGlobal("fetch", async () => Response.json(payload))

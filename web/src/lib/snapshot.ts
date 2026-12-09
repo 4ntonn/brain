@@ -28,6 +28,28 @@ const RECEIPT_SOURCES = new Set(['live', 'unavailable'])
 const STATS_SOURCES = new Set(['live', 'missing', 'unavailable'])
 const STAT_SOURCES = new Set<string>(Object.keys(STAT_METRICS))
 
+function isSafeHttpsUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password
+  } catch {
+    return false
+  }
+}
+
+function isReceiptEntry(value: unknown): boolean {
+  if (!isObject(value)) return false
+  return (
+    typeof value.seq === 'number' &&
+    Number.isSafeInteger(value.seq) &&
+    value.seq >= 0 &&
+    typeof value.kind === 'string' &&
+    typeof value.at === 'string' &&
+    (value.url === undefined || isSafeHttpsUrl(value.url))
+  )
+}
+
 function isGitHubUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false
   try {
@@ -71,6 +93,7 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
     !RECEIPT_SOURCES.has(receipts.source) ||
     !isGitHubUrl(receipts.url) ||
     !Array.isArray(receipts.latest) ||
+    !receipts.latest.every(isReceiptEntry) ||
     !Array.isArray(receipts.tally)
   ) {
     return undefined
