@@ -235,7 +235,10 @@ def main():
     while i < len(args):
         a = args[i]
         if a == "--sort":
-            sort = need_value(a); sort_from_cli = True; i += 2
+            sort = need_value(a)
+            if not sort:
+                sys.exit("--sort needs a value")
+            sort_from_cli = True; i += 2
         elif a == "--find":
             value = need_value(a)
             if "," not in value:

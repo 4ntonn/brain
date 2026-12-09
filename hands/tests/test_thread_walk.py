@@ -278,29 +278,40 @@ class ThreadWalkFlagsTest(unittest.TestCase):
             self.assertEqual(calls[0]["query"]["sort"], "old")
 
     def test_box_safe_malformed_or_unknown_key_val_is_a_clean_error(self):
-        for arg, needle in (("find=abc", "find="), ("sort=", "sort="), ("bogus=1", "unknown config arg")):
-            proc = self.run_tool(arg)
-            self.assertNotEqual(proc.returncode, 0, arg)
-            self.assertNotIn("Traceback", proc.stderr, arg)
-            self.assertIn(needle, proc.stderr, arg)
+        cases = (
+            (("find=abc",), "find="),
+            (("sort=",), "sort="),
+            (("--sort", ""), "--sort"),
+            (("bogus=1",), "unknown config arg"),
+        )
+        for argv, needle in cases:
+            proc = self.run_tool(*argv)
+            self.assertNotEqual(proc.returncode, 0, argv)
+            self.assertNotIn("Traceback", proc.stderr, argv)
+            self.assertIn(needle, proc.stderr, argv)
 
     def test_config_bad_types_unreadable_or_deeply_nested_are_clean_errors(self):
         bad_payloads = (
-            '{"threads": false}',
-            '{"find": 0}',
-            '{"threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"], "sort": 123}',
-            '{"threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"], "sort": ""}',
-            '{"threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"], "quiet": "false"}',
-            "[" * 1200 + "]" * 1200,
+            ('{"threads": false}', "threads must be a list"),
+            ('{"find": 0}', "threads must be a list"),
+            ('{"threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"], "sort": 123}',
+             "sort a non-empty string"),
+            ('{"threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"], "sort": ""}',
+             "sort a non-empty string"),
+            ('{"threads": ["52d1af95-51a1-4dd8-84e0-5de3d3aa334c"], "quiet": "false"}',
+             "quiet a bool"),
+            ("[" * 1200 + "]" * 1200, "fix the file"),
         )
-        for raw in bad_payloads:
+        for raw, needle in bad_payloads:
             with tempfile.TemporaryDirectory() as tmp:
                 cfg = Path(tmp) / "thread-walk.json"
                 cfg.write_text(raw, encoding="utf-8")
                 proc = self.run_tool("--config", str(cfg))
-            self.assertNotEqual(proc.returncode, 0, raw[:40])
-            self.assertNotIn("Traceback", proc.stderr, raw[:40])
-            self.assertIn("config", proc.stderr, raw[:40])
+                self.assertNotEqual(proc.returncode, 0, raw[:40])
+                self.assertNotIn("Traceback", proc.stderr, raw[:40])
+                self.assertNotIn("no threads given", proc.stderr, raw[:40])
+                self.assertIn(f"config {cfg}:", proc.stderr, raw[:40])
+                self.assertIn(needle, proc.stderr, raw[:40])
 
         with tempfile.TemporaryDirectory() as tmp:
             bad_utf8 = Path(tmp) / "bad-utf8.json"
@@ -308,12 +319,14 @@ class ThreadWalkFlagsTest(unittest.TestCase):
             proc = self.run_tool("--config", str(bad_utf8))
             self.assertNotEqual(proc.returncode, 0)
             self.assertNotIn("Traceback", proc.stderr)
-            self.assertIn("config", proc.stderr)
+            self.assertNotIn("no threads given", proc.stderr)
+            self.assertIn(f"config {bad_utf8}:", proc.stderr)
 
             proc_dir = self.run_tool("--config", tmp)
             self.assertNotEqual(proc_dir.returncode, 0)
             self.assertNotIn("Traceback", proc_dir.stderr)
-            self.assertIn("config", proc_dir.stderr)
+            self.assertNotIn("no threads given", proc_dir.stderr)
+            self.assertIn(f"config {tmp}:", proc_dir.stderr)
 
 
 if __name__ == "__main__":
