@@ -181,7 +181,7 @@ export async function loadLedger(options: { limit?: number; lane?: Lane } = {}):
   const query = new URLSearchParams({ limit: String(options.limit ?? 60) })
   if (options.lane) query.set('lane', options.lane)
   const feed = await readApi<LedgerFeed>(`/ledger?${query}`, {
-    check: (body) => isRecord(body) && Array.isArray(body.entries) && isValidTotals(body.totals),
+    check: (body) => isRecord(body) && typeof body.generatedAt === 'string' && Array.isArray(body.entries) && body.entries.every(isValidInference) && isValidTotals(body.totals),
   })
   if (!feed) return { source: 'unavailable', generatedAt: new Date().toISOString(), entries: [] }
   return { ...feed, source: 'live' }
