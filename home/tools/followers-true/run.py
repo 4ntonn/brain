@@ -274,14 +274,18 @@ def record():
 
 
 def summary(rows, days, at=None):
-    since = (at or now()) - dt.timedelta(days=days)
+    end = at or now()
+    since = end - dt.timedelta(days=days)
     picked = []
     for row in rows:
         try:
             when = dt.datetime.strptime(str(row.get("at")), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
         except ValueError:
             continue
-        if when >= since:
+        # The last N days end now: a line stamped in the future (a clock
+        # that jumped ahead and came back) is not in them yet, and counting
+        # it would make it the last value until its date arrives.
+        if since <= when <= end:
             picked.append(row)
     values = [row["accepted"] for row in picked]
     steps = [abs(b - a) for a, b in zip(values, values[1:])]

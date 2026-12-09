@@ -142,6 +142,20 @@ class FollowersTrueTest(unittest.TestCase):
         self.record(333)
         self.assertEqual(self.run_tool("stats", "--days", "7")[1]["first"], 333)
 
+    def test_stats_leaves_out_a_line_stamped_in_the_future(self):
+        # A clock that jumped ahead and came back leaves a line dated after
+        # now; it is not in the last N days, so it must not become the
+        # series' last value (or its rejected count) until its date arrives.
+        self.state.parent.mkdir(parents=True)
+        self.state.write_text(
+            json.dumps({"at": "2999-01-01T00:00:00Z", "raw": 999, "accepted": 999,
+                        "verdict": "rejected"}) + "\n")
+        self.record(333)
+        code, out = self.run_tool("stats", "--days", "7")
+        self.assertEqual(code, 0)
+        self.assertEqual(out, {"first": 333, "last": 333, "delta": 0, "readings": 1,
+                               "rejected": 0, "max_step": 0})
+
     def test_bad_arguments_exit_2(self):
         for argv in ([], ["nope"], ["stats", "--days"], ["stats", "--days", "x"], ["stats", "0"], ["stats", "--days", "999999999"], ["stats", "1000000000000000000"], ["record", "x"]):
             self.assertEqual(self.run_tool(*argv)[0], 2, argv)
