@@ -175,21 +175,22 @@ HARM_TEENY = re.compile(r"\b(" + SEXUAL_WORDS + r"|" + HATE_HARM_WORDS + r")\b",
 MONEY_WORDS = (r"\$?tiny token|tiny coin|tokens?|coins?|crypto\w*|memecoin\w*|bitcoin|btc|ethereum|solana|nfts?|"
                r"airdrop\w*|presale|giveaway\w*|wallets?|seed phrase|invest\w*|stock tip|shares in|buy now|"
                r"to the moon|pump\w*|price target|guarantee\w*|link in bio|promo code|discount code")
-#: A cashtag, as the outward screen reads one (`posting_rules._OUTWARD`):
-#: no letter, digit, underscore or dollar straight before it (the dollar
-#: in Ma$e is part of the word), then a letter and up to 15 letters,
-#: digits or underscores, matching a prefix with no trailing boundary, so
-#: $T, $TINY2, $TINY_TOO and a 17-letter ticker are all tickers here too.
-#: The old arm (2 to 10 plain letters and a boundary) let every one of
-#: those through a shot, the post's words, a film's sound and narration.
-#: film.py's MONEY carries its own copy of this arm on main (from
-#: #1120, which this branch predates); it should build on TICKER once
-#: the two meet, so they cannot drift apart. A capital cashtag glued
-#: to a word ("buy$TINY") is still a ticker, as the old pattern read
-#: it; the glued arm wants at least two capital letters, so a name
-#: like Ma$e (one lowercase letter) and a lone glued "$T" stay words.
-TICKER = (r"(?<![A-Za-z0-9_$])\$[a-z][a-z0-9_]{0,15}"
-          r"|(?<=[A-Za-z])\$(?-i:[A-Z])[A-Z0-9_]{1,15}")
+#: A cashtag: a letter and up to 15 letters, digits or underscores,
+#: matching a prefix with no trailing boundary, so $T, $TINY2,
+#: $TINY_TOO and a 17-letter ticker are all tickers here. The old arm
+#: (2 to 10 plain letters and a boundary) let every one of those
+#: through a shot, the post's words, a film's sound and narration.
+#: Only a letter straight before the dollar keeps it from counting,
+#: and then only for one character after it: the dollar in Ma$e is
+#: part of the word, while a longer cashtag glued to a word
+#: ("buy$TINY", "buy$tiny") is the pitch the old pattern caught, and
+#: so is one straight after a digit, an underscore or another dollar
+#: ("1000$DOGE", "_$TINY", "$$TINY"). film.py's MONEY carries its own
+#: copy of the cashtag arm on main (from #1120, which this branch
+#: predates); it should build on TICKER once the two meet, so they
+#: cannot drift apart.
+TICKER = (r"(?<![A-Za-z])\$[a-z][a-z0-9_]{0,15}"
+          r"|(?<=[A-Za-z])\$[a-z][a-z0-9_]{1,15}")
 #: (d) Teeny, its token and any money product, in the shots or the logline.
 ENDORSE_SHOT = re.compile(r"(" + TICKER + r"|\b(teeny|teenydroid|tiny_terminal|tinyterminal_?|mascot|yellow robot|" + MONEY_WORDS + r")\b)", re.I)
 #: (d) In the post's own words: no token pitch beside a real figure. (Teeny's
