@@ -101,19 +101,32 @@ def alive(item: Any) -> bool:
     return isinstance(item, Mapping) and not item.get("deleted") and not item.get("dead")
 
 
-def kids(item: Mapping[str, Any]) -> list[Any]:
+def kids(item: Mapping[str, Any]) -> list[int]:
     """An item's reply ids; [] when the answer's kids is not a list, so a
     shape-corrupt kids neither crashes the walk nor, as a string, is read
-    character by character as reply ids."""
+    character by character as reply ids. Entries that are not usable ids
+    ([2, None], ["x"]) are dropped the same way, so one bad entry neither
+    fails the whole thread nor stops the inbox sweep."""
     got = item.get("kids")
-    return got if isinstance(got, list) else []
+    if not isinstance(got, list):
+        return []
+    out = []
+    for kid in got:
+        try:
+            out.append(client.item_id(kid))
+        except hand.HandError:
+            continue
+    return out
+
 
 def shape(item: Mapping[str, Any]) -> Json:
     """An item for a reader: its text as plain text, and the page it is on."""
     out: Json = {}
-    for key in ("id", "type", "by", "time", "title", "url", "score", "descendants", "parent", "kids"):
+    for key in ("id", "type", "by", "time", "title", "url", "score", "descendants", "parent"):
         if item.get(key) not in (None, ""):
             out[key] = item[key]
+    if isinstance(item.get("kids"), list) and item["kids"]:
+        out["kids"] = item["kids"]
     if item.get("text"):
         out["text"] = _clip(plain(item["text"]))
     if isinstance(item.get("title"), str):
