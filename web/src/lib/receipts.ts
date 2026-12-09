@@ -25,7 +25,7 @@ export interface Receipt {
 const X_ID = /^\d{1,25}$/
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const MOLTBOOK_NAME = /^[a-z0-9_-]{1,40}$/
-const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?\/(?!\.{1,2}$)(?!.*\.git$)[A-Za-z0-9._-]{1,100}$/
+const REPO = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}\/(?!\.{1,2}$)(?!.*\.git$)[A-Za-z0-9._-]{1,100}$/
 const SHA = /^[0-9a-f]{7,40}$/
 const SOLANA_SIG = /^[1-9A-HJ-NP-Za-km-z]{64,90}$/
 /** Solscan's query for each cluster a payment receipt may name. */
