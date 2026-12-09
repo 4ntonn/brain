@@ -215,7 +215,7 @@ def _load_config(path):
             return json.load(fh)
     except FileNotFoundError:
         raise
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as e:
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as e:
         sys.exit(f"config {path}: {type(e).__name__}: {e}; fix the file")
 
 

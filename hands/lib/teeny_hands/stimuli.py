@@ -131,6 +131,18 @@ def add(surface: str, kind: str, ref: str, text: str, who: str | None = None,
     if not isinstance(text, str) or not text.strip():
         raise hand.HandError("a stimulus needs text")
     now = hand.now()
+    # `at` can be a stranger's timestamp (hands/hn passes an item's time
+    # through): keep it only when it is a usable finite number, otherwise
+    # file the event at now instead of crashing the insert or storing
+    # text in the REAL `at` column.
+    when = now
+    if isinstance(at, (int, float)) and not isinstance(at, bool):
+        try:
+            stamp = float(at)
+        except OverflowError:
+            stamp = math.nan
+        if math.isfinite(stamp):
+            when = stamp
     conn = db()
     with hand.transaction(conn):
         cur = conn.execute(
@@ -138,7 +150,7 @@ def add(surface: str, kind: str, ref: str, text: str, who: str | None = None,
             " VALUES (?,?,?,?,?,?,?,?,?, ?)",
             (f"{surface}:{kind}:{ref}", surface, kind.strip(), ref.strip(), who,
              _clip(text, NUDGE_TEXT_CHARS if surface == "nudge" else MAX_TEXT_CHARS),
-             json.dumps(dict(payload or {}), ensure_ascii=False), at if at is not None else now,
+             json.dumps(dict(payload or {}), ensure_ascii=False), when,
              "filed" if surface in FILED_SURFACES else "pending", now),
         )
     return cur.rowcount == 1

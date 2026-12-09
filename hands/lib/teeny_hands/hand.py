@@ -520,8 +520,17 @@ def read_body() -> Any:
         return None
     try:
         return json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise HandError(f"stdin is not JSON: {exc.msg}") from exc
+    except (json.JSONDecodeError, RecursionError, ValueError) as exc:
+        if isinstance(exc, json.JSONDecodeError):
+            why = exc.msg
+        elif isinstance(exc, RecursionError):
+            why = "nested too deeply"
+        else:
+            # json.loads also raises a plain ValueError when an integer in
+            # the body is longer than the interpreter's conversion limit
+            # (4300 digits): a bad body, not a raw error.
+            why = "an integer is too long to read"
+        raise HandError(f"stdin is not JSON: {why}") from exc
 
 
 def emit(obj: Mapping[str, Any]) -> None:

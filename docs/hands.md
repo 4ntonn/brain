@@ -1263,7 +1263,10 @@ names no URL in an error. HN's text is HTML; every title, text and `about`
 reaches a reader as plain text: entities decoded, a `<p>` a blank line, a
 link its address (or its words and then the address in brackets, when they
 differ), every other tag dropped. A dead (flagged or killed) or deleted
-item is never listed, and `item` answers it as missing.
+item is never listed, and `item` answers it as missing. An item whose
+`kids` is not a list is read as having no replies, in both `thread` and
+`inbox`, instead of crashing or walking it character by character, and
+unusable ids inside a `kids` list are skipped the same way.
 
 | Verb | | Does |
 |---|---|---|
@@ -1303,7 +1306,10 @@ however many runs see it (the guard keeps one pending outage hold per item,
 whatever the error said), and goes in on the first run the judge reads it
 clean. That run lets it in and leaves the hold for the operator. The rest are added once, ref the comment id, `who` its author, with
 `{story_id, parent_id, url, to_teeny}` (and `watched`, the watch's item,
-when it came from one). One run reads at most 100 items, one request each,
+when it came from one). A comment whose `time` is not a usable time (not a
+finite number, or more than an hour ahead of now) is skipped, never filed,
+and never moves a watch's `last_seen`; a comment with no `time` at all is
+filed at now, as before. One run reads at most 100 items, one request each,
 whatever the threads hold; `truncated` says it stopped there. Everything
 comes fresh, but finding a comment's story goes up its parents through the
 cache. It writes only the stimuli and the watches, so it runs under
@@ -1565,7 +1571,7 @@ two. The mind answers with `say_telegram`.
 | Verb | Kind | What |
 |---|---|---|
 | `whoami` | R | The bot's id and username, whether it reads all group messages (privacy mode off), and the owners. |
-| `ingest [--max N]` | J | Reads new updates from a cursor (`telegram_cursor`), each text message a row in `telegram_messages`, screened by the inbound guard. An owner's DM (`TELEGRAM_OWNERS`) becomes a `telegram · dm` stimulus marked `owner`, which wakes Teeny at night; a stranger's DM does so only with `TELEGRAM_OPEN_DMS=1`. A group message that names the bot, replies to Teeny or says "teeny" is a `telegram · mention`; the rest of a group's new talk is one `telegram · chatter` stimulus per chat. Bots, groups outside `TELEGRAM_CHATS` and held messages reach nobody. |
+| `ingest [--max N]` | J | Reads new updates from a cursor (`telegram_cursor`), each text message a row in `telegram_messages`, screened by the inbound guard. An owner's DM (`TELEGRAM_OWNERS`) becomes a `telegram · dm` stimulus marked `owner`, which wakes Teeny at night; a stranger's DM does so only with `TELEGRAM_OPEN_DMS=1`. A group message that names the bot, replies to Teeny or says "teeny" is a `telegram · mention`; the rest of a group's new talk is one `telegram · chatter` stimulus per chat. Bots, groups outside `TELEGRAM_CHATS` and held messages reach nobody. A sender that is not an object is read as no sender, not a crash. |
 | `chats` | R | The chats Teeny is in or was written to from. |
 | `queue [--status S]` | J | The intake and what became of each message. |
 | `send` | A | `{chat_id, text, reply_to?}`. Only into a chat Teeny has seen (never cold; a stranger's DM only with DMs open; a group only inside `TELEGRAM_CHATS` when set). `reply_to` must be a message Teeny read there and the guard did not hold. Guarded (surface `telegram`, 4096 characters), at most `TELEGRAM_MAX_SENDS_PER_DAY` (60) a day and `TELEGRAM_MAX_PER_CHAT_HOUR` (8) per chat an hour. Shows the "typing…" status first. Under `DRY_RUN` it answers `would_send` and writes nothing. |

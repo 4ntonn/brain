@@ -149,6 +149,30 @@ class JudgeTest(support.WithCore):
         )
         self.assertEqual(len(core.calls), 3)
 
+    def test_a_judge_answer_nested_too_deeply_fails_closed(self):
+        deep = support.result({"response": "[" * 20000 + "1" + "]" * 20000})
+        core = self.core(deep, deep, deep)
+        self.assertEqual(
+            judge("gm", "inbound"), JudgeVerdict("prohibited", "unknown", "the judge answered in an unreadable shape")
+        )
+        self.assertEqual(len(core.calls), 3)
+
+    def test_a_deeply_nested_reply_without_a_verdict_fails_closed(self):
+        clean = json.dumps({"reason": "ok", "category": "none", "verdict": "clean"})
+        for reply in [
+            "[" * 20000 + clean + "]" * 20000,
+            '": ' + "[" * 20000 + clean + "]" * 20000,
+            'Answer: {"a": ' + '[' * 20000 + '1' + ']' * 20000 + '}',
+        ]:
+            nested = support.result({"response": reply})
+            core = self.core(nested, nested, nested)
+            self.assertEqual(
+                judge("gm", "inbound"),
+                JudgeVerdict("prohibited", "unknown", "the judge answered in an unreadable shape"),
+                reply[:80],
+            )
+            self.assertEqual(len(core.calls), 3)
+
     def test_a_readable_answer_is_never_asked_twice(self):
         core = self.core(support.verdict("prohibited", "sexual", "explicit"))
         self.assertEqual(judge("x", "outbound").verdict, "prohibited")

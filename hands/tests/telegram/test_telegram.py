@@ -176,6 +176,32 @@ class TelegramTest(unittest.TestCase):
                                     self.assertEqual(client.owners(), {42})
                     finally:
                                     sys.set_int_max_str_digits(previous_limit)
+    
+    def test_a_sender_that_is_not_an_object_is_no_sender_not_a_crash(self):
+        self.configure(TELEGRAM_GROUPS="1")
+        bad = msg(1, GROUP, 5, "teeny hi")
+        bad["message"]["from"] = "ana"
+        self.updates(bad, msg(2, OWNER, 10, "hey teeny", sender_id=OWNER))
+        out = inbox.ingest()
+        self.assertEqual(out["new"], {"offered": 2})
+        self.assertEqual(out["cursor"], 3)
+        self.assertIn("telegram:dm:42:10", self.pending())
+
+    def test_a_sender_id_that_is_not_an_int_is_no_sender_not_a_crash(self):
+        self.configure(TELEGRAM_GROUPS="1")
+        bad = msg(1, GROUP, 5, "teeny hi")
+        bad["message"]["from"] = {"id": True}
+        bad["message"]["date"] = {}
+        self.updates(bad, msg(2, OWNER, 10, "hey teeny", sender_id=OWNER))
+        out = inbox.ingest()
+        self.assertEqual(out["new"], {"offered": 2})
+        self.assertEqual(out["cursor"], 3)
+        self.assertIn("telegram:dm:42:10", self.pending())
+        row = inbox.db().execute(
+            "SELECT sender_id, sender, sent_at FROM telegram_messages WHERE id = ?",
+            ("-100123:5",)).fetchone()
+        self.assertEqual(tuple(row), (None, "someone", None))
+        self.assertIn("someone", self.pending()["telegram:mention:-100123:5"]["text"])
 
     def test_what_the_inbound_guard_holds_never_reaches_the_mind(self):
         self.updates(msg(1, OWNER, 10, "what a retard", sender_id=OWNER))
