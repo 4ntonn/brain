@@ -34,16 +34,32 @@ CREATE TABLE IF NOT EXISTS chart_candles (
 """
 
 
-def _api_base() -> str:
-    value = (hand.setting("CHART_API_BASE") or "https://api.coingecko.com/api/v3").strip()
+def _validate_url(url: str, *, label: str, allow_local_http: bool = True) -> urllib.parse.SplitResult:
     try:
-        parts = urllib.parse.urlsplit(value)
+        parts = urllib.parse.urlsplit(url)
         _ = parts.port
     except ValueError:
-        raise hand.HandError("chart: CHART_API_BASE must be https") from None
+        raise hand.HandError(f"chart: {label} must be https") from None
     host = (parts.hostname or "").lower()
-    if not host or (parts.scheme != "https" and not (parts.scheme == "http" and host in _LOCAL)):
-        raise hand.HandError("chart: CHART_API_BASE must be https")
+    is_local_http = allow_local_http and parts.scheme == "http" and host in _LOCAL
+    if not host or (parts.scheme != "https" and not is_local_http):
+        raise hand.HandError(f"chart: {label} must be https")
+    return parts
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def __init__(self, *, allow_local_http: bool) -> None:
+        super().__init__()
+        self._allow_local_http = allow_local_http
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+        _validate_url(newurl, label="redirect target", allow_local_http=self._allow_local_http)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _api_base() -> str:
+    value = (hand.setting("CHART_API_BASE") or "https://api.coingecko.com/api/v3").strip()
+    _validate_url(value, label="CHART_API_BASE", allow_local_http=True)
     return value.rstrip("/")
 
 
@@ -59,11 +75,17 @@ def fetch(coin: str, days: int) -> dict[str, Any]:
     non-positive timestamp, or has a negative price) raises
     HandError and stores nothing.
     """
-    url = f"{_api_base()}/coins/{coin}/ohlc?vs_currency=usd&days={int(days)}"
+    base = _api_base()
+    base_parts = urllib.parse.urlsplit(base)
+    allow_local_http = base_parts.scheme == "http" and (base_parts.hostname or "").lower() in _LOCAL
+    url = f"{base}/coins/{coin}/ohlc?vs_currency=usd&days={int(days)}"
     request = urllib.request.Request(url, headers={"accept": "application/json"})
+    opener = urllib.request.build_opener(_SafeRedirectHandler(allow_local_http=allow_local_http))
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
+        with opener.open(request, timeout=30) as response:
             payload = json.loads(response.read() or b"[]")
+    except hand.HandError:
+        raise
     except Exception as exc:
         raise hand.HandError(f"chart: fetch failed: {type(exc).__name__}: {exc}") from exc
     if not isinstance(payload, list):

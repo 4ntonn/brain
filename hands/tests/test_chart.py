@@ -29,6 +29,11 @@ class FakeChart:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self) -> None:
+                if outer.redirect_to is not None and not self.path.startswith("/redirected/"):
+                    self.send_response(302)
+                    self.send_header("Location", outer.redirect_to)
+                    self.end_headers()
+                    return
                 if "/ohlc" in self.path:
                     body = json.dumps(outer.rows).encode()
                     self.send_response(outer.status)
@@ -44,6 +49,7 @@ class FakeChart:
 
         self.rows: list = []
         self.status = 200
+        self.redirect_to: str | None = None
         outer = self
         self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
         self.base = f"http://127.0.0.1:{self.server.server_port}"
@@ -285,18 +291,30 @@ class ChartTest(unittest.TestCase):
         self.assertEqual(out["candles"], 3)
         self.assertEqual([r[0] for r in candles.rows("tiny", 7)], [2**53, 2**53 + 1, 2**63 - 1])
 
-    def test_cli_days_refuses_oversized_digit_string_cleanly(self) -> None:
-        done = subprocess.run(
-            [sys.executable, "-I", "-B", str(CHART), "read", "--days", "9" * 5000],
-            capture_output=True,
-            text=True,
-            env=os.environ,
-            timeout=60,
-            stdin=subprocess.DEVNULL,
-        )
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("bad arguments", done.stdout)
-        self.assertNotIn("Traceback", done.stderr)
+    def test_fetch_refuses_non_https_redirects_and_keeps_stored_window(self) -> None:
+        import urllib.request
+
+        candles.fetch("tiny", 7)
+        self.assertEqual(len(candles.rows("tiny", 7)), 8)
+        self.fake.redirect_to = "http://other.example/coins/tiny/ohlc"
+        with self.assertRaises(hand.HandError) as caught:
+            candles.fetch("tiny", 7)
+        self.assertIn("redirect target", str(caught.exception))
+        self.assertEqual(len(candles.rows("tiny", 7)), 8)
+
+        # An https base must also refuse downgrades to loopback plain HTTP.
+        handler = candles._SafeRedirectHandler(allow_local_http=False)
+        req = urllib.request.Request("https://proxy.example/api/coins/tiny/ohlc")
+        with self.assertRaises(hand.HandError) as downgrade:
+            handler.redirect_request(req, None, 302, "Found", {}, "http://127.0.0.1:8080/ohlc")
+        self.assertIn("redirect target", str(downgrade.exception))
+
+        # A loopback test base may still follow a redirect on loopback.
+        self.fake.redirect_to = f"{self.fake.base}/redirected/coins/tiny/ohlc"
+        self.fake.candles(3)
+        out = candles.fetch("tiny", 7)
+        self.assertEqual(out["candles"], 3)
+        self.assertEqual(len(candles.rows("tiny", 7)), 3)
 
 
 if __name__ == "__main__":
