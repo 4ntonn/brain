@@ -338,6 +338,45 @@ class CheckOfferTest(unittest.TestCase):
             self.assertFalse(ok)
             self.assertTrue(any("[order]" in m for m in missing), missing)
 
+        # Sibling items in a tight numbered list (1. a / 2. b) keep list scope for
+        # fences inside item 2, both hiding example headings and ending cleanly on a
+        # top-level heading after the list.
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "## Price")
+            page.write_text(
+                page.read_text(encoding="utf-8").replace(
+                    "REMOVED", "1. a\n2. b\n\n    ```\n   ## Price\n    ```\n"
+                ),
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("Price" in m for m in missing), missing)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "## Price")
+            page.write_text(
+                page.read_text(encoding="utf-8") + "\n1. a\n2. b\n   ```\n   x\n## Price\n   ```\n",
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
+
+        # CommonMark §5.2 (example 280): an empty list item ends at the following
+        # blank line, so a following indented-2 fence is top-level and hides ## Price.
+        for empty_item in ("-", "1."):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(
+                    page.read_text(encoding="utf-8").replace(
+                        "REMOVED", f"{empty_item}\n\n  ```\n## Price\n  ```\n"
+                    ),
+                    encoding="utf-8",
+                )
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertFalse(ok, empty_item)
+                self.assertTrue(any("Price" in m for m in missing), missing)
+
 
 if __name__ == "__main__":
     unittest.main()
