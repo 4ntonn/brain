@@ -965,6 +965,89 @@ class OperatorTest(Scratch, Refusing):
         self.assertEqual(rows("moltbook_posts")[0]["status"], "needs_verification")
         self.assertEqual(failures(), 1)
 
+    def test_a_competing_verify_cannot_discard_an_accepted_answer(self):
+        # Two verify calls for one challenge: the accepted answer is still
+        # in flight when the competing call would record a failure (a
+        # network error is enough). Verification is serialised per
+        # challenge, so the second call waits, then refuses as a sequential
+        # duplicate without sending its answer at all.
+        import threading
+        import time
+
+        self.created(ver=verification())
+        self.mb.route("POST", "/verify", {"statusCode": 429, "message": "Rate limit exceeded", "retry_after_minutes": 12},
+                      status=429, headers={"Retry-After": "720"})
+        self.refused(actions.post, {"submolt": "general", "title": "t"}, "rate_limit")
+        pending_id = rows("moltbook_pending")[0]["id"]
+        entered, release = threading.Event(), threading.Event()
+        sent = []
+
+        def answer(api, code, value):
+            sent.append(value)
+            if value == "15.00":
+                entered.set()
+                release.wait(10)
+                return True, "verified"
+            return False, "incorrect"
+
+        outcomes = {}
+
+        def call(name, value):
+            try:
+                outcomes[name] = ("ok", actions.verify(pending_id, value))
+            except hand.Refused as error:
+                outcomes[name] = ("refused", error.reason)
+
+        with mock.patch.object(actions, "_answer", side_effect=answer):
+            accepted = threading.Thread(target=call, args=("accepted", "15"))
+            accepted.start()
+            self.assertTrue(entered.wait(10))
+            competing = threading.Thread(target=call, args=("competing", "16"))
+            competing.start()
+            time.sleep(0.5)  # long enough for an unserialised call to complete
+            release.set()
+            accepted.join(10)
+            competing.join(10)
+        self.assertEqual(outcomes["accepted"][0], "ok", outcomes)
+        self.assertEqual(outcomes["competing"][0], "refused", outcomes)
+        self.assertIn("no challenge waiting", outcomes["competing"][1])
+        self.assertEqual(sent, ["15.00"])  # the duplicate answer was never sent
+        self.assertEqual(rows("moltbook_pending")[0]["status"], "verified")
+        self.assertEqual(rows("moltbook_posts")[0]["status"], "verified")
+        self.assertEqual(failures(), 0)
+
+    def test_a_rate_limited_challenge_expiring_in_flight_counts_once(self):
+        # A 429 left this challenge pending uncounted. If the sweep expires
+        # it while a wrong answer is in flight, that first failure must
+        # still be recorded (without the sweep the same answer counts);
+        # refusing before the increment would leave it uncounted forever.
+        self.created(ver=verification())
+        self.mb.route("POST", "/verify", {"statusCode": 429, "message": "Rate limit exceeded", "retry_after_minutes": 12},
+                      status=429, headers={"Retry-After": "720"})
+        self.refused(actions.post, {"submolt": "general", "title": "t"}, "rate_limit")
+        self.assertEqual(failures(), 0)
+        pending_id = rows("moltbook_pending")[0]["id"]
+
+        def answer_while_the_sweep_expires_it(api, code, answer):
+            other = hand.open_db(rules.SCHEMA)
+            try:
+                with hand.transaction(other):
+                    other.execute("UPDATE moltbook_pending SET status = 'expired',"
+                                  " note = coalesce(note || '; ', '') || 'expired unanswered' WHERE id = ?",
+                                  (pending_id,))
+            finally:
+                other.close()
+            return False, "expired"
+
+        with mock.patch.object(actions, "_answer", side_effect=answer_while_the_sweep_expires_it):
+            with self.assertRaises(hand.Refused) as caught:
+                actions.verify(pending_id, "16")
+        self.assertIn("already sent", caught.exception.reason)
+        self.assertEqual(caught.exception.detail.get("consecutive_failures"), 1)
+        self.assertEqual(failures(), 1)
+        self.assertEqual(rows("moltbook_pending")[0]["status"], "expired")
+        self.assertIn("operator answered 16.00", rows("moltbook_pending")[0]["note"])
+
     def test_the_operator_answers_a_pending_challenge(self):
         self.created(ver=verification(UNREADABLE))
         error = self.refused(actions.post, {"submolt": "general", "title": "t"}, "verification")

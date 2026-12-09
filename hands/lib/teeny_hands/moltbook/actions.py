@@ -1082,7 +1082,20 @@ def pending_list(status: str | None = None) -> Json:
 
 
 def verify(pending_id: int, answer: str, api: RestApi | None = None) -> Json:
-    """The operator's answer to a challenge the hand left pending."""
+    """The operator's answer to a challenge the hand left pending.
+
+    Serialised per challenge from the first lookup through completion,
+    _answer() included: without it a competing call can record `failed`
+    (a network error is enough) while an accepted answer is still in
+    flight, and the recheck below would then discard the acceptance.
+    The second call waits, re-reads the row, and refuses as a sequential
+    duplicate without sending its answer. expiry.sweep() does not take
+    this lock, so the expired-in-flight cases below still apply."""
+    with hand.lock(f"moltbook-verify-{pending_id}"):
+        return _verify(pending_id, answer, api)
+
+
+def _verify(pending_id: int, answer: str, api: RestApi | None = None) -> Json:
     try:
         value = float(answer)
     except ValueError:
@@ -1110,7 +1123,25 @@ def verify(pending_id: int, answer: str, api: RestApi | None = None) -> Json:
         # as it did before this recheck.
         fresh = conn.execute("SELECT * FROM moltbook_pending WHERE id = ?", (pending_id,)).fetchone()
         expired_in_flight = fresh is not None and fresh["status"] == "expired" and correct
-        if fresh is None or (fresh["status"] != "needs_verification" and not expired_in_flight):
+        # A rate-limited row was left pending uncounted (see below), so if
+        # the sweep expired it while a wrong answer was in flight, that
+        # answer is still the challenge's first failure and is recorded
+        # here, in this transaction, before refusing: sweep() only changes
+        # the status, and without it the same answer would have counted.
+        # The note check keeps a row that already recorded an operator
+        # answer from counting twice.
+        if (fresh is not None and fresh["status"] == "expired" and not correct
+                and str(fresh["note"] or "").startswith(RATE_LIMITED_NOTE)
+                and "operator answered" not in str(fresh["note"] or "")):
+            conn.execute("UPDATE moltbook_pending SET note = coalesce(note || '; ', '') || ? WHERE id = ?",
+                         (f"operator answered {formatted}: {why}", pending_id))
+            rules.set_failures(conn, rules.failures(conn) + 1)
+            expired_counted = True
+        else:
+            expired_counted = False
+        if expired_counted:
+            pass  # committed below, then refused with the count standing
+        elif fresh is None or (fresh["status"] != "needs_verification" and not expired_in_flight):
             # The answer is already sent, so say so and what Moltbook
             # replied, instead of reading as if nothing happened.
             state = "gone" if fresh is None else f"now {fresh['status']}"
@@ -1122,11 +1153,14 @@ def verify(pending_id: int, answer: str, api: RestApi | None = None) -> Json:
         note = f"operator answered {formatted}: {why}"
         if expired_in_flight:
             note += "; the row had expired while the answer was in flight"
-        conn.execute("UPDATE moltbook_pending SET status = ?, note = ? WHERE id = ?", ("verified" if correct else "failed", note, pending_id))
-        if fresh["content_id"]:
-            conn.execute(f"UPDATE {table} SET status = ? WHERE {column} = ?", ("verified" if correct else "verification_failed", fresh["content_id"]))
+        if not expired_counted:
+            conn.execute("UPDATE moltbook_pending SET status = ?, note = ? WHERE id = ?", ("verified" if correct else "failed", note, pending_id))
+            if fresh["content_id"]:
+                conn.execute(f"UPDATE {table} SET status = ? WHERE {column} = ?", ("verified" if correct else "verification_failed", fresh["content_id"]))
         if correct:
             rules.set_failures(conn, 0)
+        elif expired_counted:
+            pass  # the first failure was recorded above
         elif str(fresh["note"] or "").startswith(RATE_LIMITED_NOTE):
             # Only this pending row was not counted yet: _settle() counts an
             # unreadable challenge when it leaves it pending, but a 429 left
@@ -1135,6 +1169,11 @@ def verify(pending_id: int, answer: str, api: RestApi | None = None) -> Json:
             # count an unreadable challenge twice and lock out after two
             # failed challenges instead of three.
             rules.set_failures(conn, rules.failures(conn) + 1)
+    if expired_counted:
+        raise hand.Refused(
+            f"the answer {formatted} was already sent to Moltbook, which replied {why!r}, but challenge"
+            f" {pending_id} expired while it was in flight; its first failure is recorded",
+            rule="verification_failed", id=pending_id, consecutive_failures=rules.failures(conn))
     if not correct:
         raise hand.Refused(f"Moltbook did not accept {formatted} ({why})", rule="verification_failed", id=pending_id,
                            consecutive_failures=rules.failures(conn))
