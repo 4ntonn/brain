@@ -127,7 +127,14 @@ class ThreadTest(Scratch):
         self.assertEqual(self.fetched(2), 0)
         root["kids"] = [2, None, "x"]
         self.items(root, comment(2, 1, "still read"))
-        self.assertEqual([c["id"] for c in reads.thread("1", depth=3, max_items=30)["comments"]], [2])
+        got = reads.thread("1", depth=3, max_items=30)
+        self.assertEqual([c["id"] for c in got["comments"]], [2])
+        self.assertEqual(got["item"]["kids"], [2])
+        root["kids"] = [None, "x"]
+        self.items(root)
+        got = reads.thread("1", depth=3, max_items=30)
+        self.assertEqual(got["comments"], [])
+        self.assertNotIn("kids", got["item"])
 
     def test_depth_and_max_bound_the_walk(self):
         self.assertEqual([c["id"] for c in reads.thread("1", depth=2, max_items=30)["comments"]], [2, 6, 7])
