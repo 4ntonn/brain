@@ -25,7 +25,7 @@ function normalizeBase(raw: string, stripMind: boolean): string | undefined {
     return undefined
   }
   let pathname = parsed.pathname.replace(/\/+$/, '')
-  if (stripMind) pathname = pathname.replace(/\/mind$/, '')
+  if (stripMind) pathname = pathname.replace(/\/+mind$/, '')
   return `${parsed.origin}${pathname}`
 }
 

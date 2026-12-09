@@ -77,6 +77,12 @@ describe("malformed upstream API payloads and blank env fallback", () => {
     delete process.env.MIND_API_URL
     process.env.MIND_FEED_URL = "https://bot.example/v1/mind///"
     expect(apiUrl("/ledger?limit=1")).toBe("https://bot.example/v1/ledger?limit=1")
+
+    process.env.MIND_FEED_URL = "https://bot.example//mind"
+    expect(apiUrl("/ledger?limit=1")).toBe("https://bot.example/ledger?limit=1")
+
+    process.env.MIND_FEED_URL = "https://bot.example/v1//mind///"
+    expect(apiUrl("/ledger?limit=1")).toBe("https://bot.example/v1/ledger?limit=1")
   })
 
   it("loadTotals and loadLedger treat malformed totals shapes as unavailable instead of crashing grandTotal", async () => {
