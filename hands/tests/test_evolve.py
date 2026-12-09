@@ -2865,6 +2865,45 @@ class EvalStateWrongShape(unittest.TestCase):
         self.assertEqual(base.tasks(), {"t1", "t2"})
         self.assertEqual(base.missing(["t1", "t3"]), ["t3"])
 
+    def test_judge_notes_from_a_deeply_nested_report_are_no_notes(self):
+        # A report nested too deeply raises RecursionError out of
+        # json.loads, not the ValueError the read already turns into no
+        # notes. The report is a valid one with a deeply nested extra key,
+        # so a parse that succeeded would still return its notes — only
+        # the catch makes this no notes, on every version.
+        deep = "[" * 20000 + "]" * 20000
+        self._write("gen-1/eval/cand-1/report.json",
+                    '{"pairs": [{"task": "t1", "winner": "base", "notes": ["n1"]}], "deep": ' + deep + "}")
+        self.assertEqual(
+            evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()), [])
+
+    def test_a_doctor_report_nested_too_deeply_is_not_a_crash(self):
+        # Same shape at the doctor read: a red report with a deeply nested
+        # extra key reads as no report (None), not a traceback. A parse
+        # that succeeded would name the failed check instead.
+        self.state.mkdir(parents=True, exist_ok=True)
+        deep = "[" * 20000 + "]" * 20000
+        (self.state / "doctor.json").write_text(
+            '{"ok": false, "checks": [{"check": "disk", "status": "fail"}], "deep": ' + deep + "}",
+            encoding="utf-8")
+        self.assertIsNone(evolve.doctor_red())
+
+    def test_a_task_list_nested_too_deeply_is_no_tasks(self):
+        base = evolve.Baseline("abc", 1, "k", root=self.root / "baseline")
+        base.folder.mkdir(parents=True, exist_ok=True)
+        (base.folder / "tasks.json").write_text("[" * 20000 + "]" * 20000, encoding="utf-8")
+        self.assertEqual(base.tasks(), set())
+        self.assertEqual(base.missing(["t1"]), ["t1"])
+
+    def test_a_send_back_with_a_deeply_nested_report_still_sends_back(self):
+        self._write("1/cand-1.rounds.json", json.dumps(
+            {"learning": {"hash": "h"}, "rounds": [{"outcome": "approved"}]}))
+        self._write("1/eval/cand-1/report.json", "[" * 20000 + "]" * 20000)
+        cfg = evolve.Config({"EVOLVE_REVISE_ROUNDS": 3})
+        cand = {"gen": 1, "cand": 1, "learning": {"hash": "h"},
+                "report": "1/eval/cand-1/report.json"}
+        self.assertTrue(evolve.send_back(cfg, cand, set()))
+
 
 if __name__ == "__main__":
     unittest.main()
