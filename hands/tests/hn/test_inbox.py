@@ -228,7 +228,12 @@ class WatchedThreadTest(Inbox):
         bad["time"] = "soon"
         endless = comment(55, 50, "endless clock", by="dee", at=T0 + 50 * MINUTE)
         endless["time"] = float("inf")
-        self.items(story(50, "a thread worth following", kids=[51, 52, 54, 55]), bad, endless)
+        far = comment(56, 50, "far clock", by="eli", at=T0 + 55 * MINUTE)
+        far["time"] = 10**18
+        millis = comment(57, 50, "millisecond clock", by="fay", at=T0 + 58 * MINUTE)
+        millis["time"] = 1733600000000
+        self.items(story(50, "a thread worth following", kids=[51, 52, 54, 55, 56, 57]),
+                   bad, endless, far, millis)
         self.at(T0 + 30 * MINUTE)
         out = inbox.scan()
         self.assertEqual(out["added"], 2)
