@@ -284,6 +284,60 @@ class CheckOfferTest(unittest.TestCase):
             self.assertFalse(ok)
             self.assertTrue(any("Price" in m for m in missing), missing)
 
+        # Tab-indented content inside a list-item fence (e.g. Go code) expands to
+        # column 4 (>= fence_base) and must not prematurely close the fence.
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "offer.md"
+            shutil.copy(REPO / "docs" / "offer.md", page)
+            readme = Path(tmp) / "README.md"
+            shutil.copy(REPO / "README.md", readme)
+            page.write_text(
+                page.read_text(encoding="utf-8").replace(
+                    "## Delivery",
+                    "1. Example:\n   ```go\n\tfmt.Println()\n   ```\n\n## Delivery",
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
+
+        # Markers that cannot interrupt a paragraph (ordered != 1, or setext `-`)
+        # must not push a list column that would close a following fence early.
+        for snippet in (
+            "Notes\n2. see below\n   ```\n## Price\n   ```\n",
+            "Foo\n-\n  ```\n## Price\n  ```\n",
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(
+                    page.read_text(encoding="utf-8").replace("REMOVED", snippet),
+                    encoding="utf-8",
+                )
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertFalse(ok, snippet)
+                self.assertTrue(any("Price" in m for m in missing), missing)
+
+        # Indented (4-space) code blocks in README or offer page also stay hidden.
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "offer.md"
+            shutil.copy(REPO / "docs" / "offer.md", page)
+            readme = Path(tmp) / "README.md"
+            readme.write_text("# README\n\nExample:\n\n    see docs/offer.md\n", encoding="utf-8")
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("README" in m for m in missing), missing)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "[order]")
+            page.write_text(
+                page.read_text(encoding="utf-8") + "\nExample:\n\n    [order]\n",
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("[order]" in m for m in missing), missing)
+
 
 if __name__ == "__main__":
     unittest.main()

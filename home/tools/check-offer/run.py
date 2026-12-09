@@ -34,6 +34,48 @@ REQUIRED_SECTIONS = (
 
 _LIST_MARKER = re.compile(r"([-+*]|\d{1,9}[.)])([ \t]+|$)")
 _THEMATIC_BREAK = re.compile(r"^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$")
+_SETEXT_UNDERLINE = re.compile(r"^(?:=+|-+)[ \t]*$")
+_ATX_HEADING = re.compile(r"^#{1,6}(?:[ \t]|$)")
+
+
+def _indent(line):
+    """Return (column, index) of the first non-space/tab char (CommonMark 4-column tab stops)."""
+    col = 0
+    for idx, ch in enumerate(line):
+        if ch == " ":
+            col += 1
+        elif ch == "\t":
+            col += 4 - (col % 4)
+        else:
+            return col, idx
+    return col, len(line)
+
+
+def _strip_cols(line, cols):
+    """Strip COLS leading columns from LINE using CommonMark 4-column tab stops."""
+    if cols <= 0:
+        return line
+    col = 0
+    for idx, ch in enumerate(line):
+        if col >= cols:
+            return line[idx:]
+        if ch == " ":
+            col += 1
+        elif ch == "\t":
+            nxt = col + (4 - (col % 4))
+            if nxt >= cols:
+                return (" " * (nxt - cols)) + line[idx + 1:]
+            col = nxt
+        else:
+            return line[idx:]
+    return ""
+
+
+def _expanded_width(start_col, text):
+    col = start_col
+    for ch in text:
+        col += (4 - (col % 4)) if ch == "\t" else 1
+    return col - start_col
 
 
 def _opening_fence(text):
@@ -45,26 +87,28 @@ def _opening_fence(text):
 
 
 def _visible_lines(page):
-    """Lines outside fenced code blocks: a line inside a ``` or ~~~ block
-    is an example, not a section of the page.
+    """Lines outside fenced and indented code blocks: a line inside a code
+    block is an example, not a section of the page.
 
-    Fence rules follow CommonMark 0.31.2 sections 4.5 and 5.2: an opening or
-    closing fence may be indented by 0 to 3 spaces relative to its enclosing
-    container (top-level or active list item's content column); four spaces
-    or a tab past that column is not a fence. A backtick fence's info string
-    must not contain a backtick, so an inline-code line like ```example```
-    never opens a block. A block closes on a matching fence at least as long
-    as the opening run (with only optional trailing spaces or tabs), or when
-    an enclosing list item ends.
+    Rules follow CommonMark 0.31.2 sections 2.2, 4.1, 4.4, 4.5, and 5.2:
+    indentation is measured with 4-column tab stops relative to the enclosing
+    container (top-level or active list item's content column). Opening and
+    closing fences may be indented by 0 to 3 columns past that column; four or
+    more columns outside a paragraph is an indented code block and is skipped.
+    A backtick fence's info string must not contain a backtick, so an inline
+    span like ```example``` never opens a block. A fenced block closes on a
+    matching fence at least as long as the opening run (with only optional
+    trailing spaces or tabs), or when an enclosing list item ends.
     """
     lines = []
     list_cols = []
     fence_char = None
     fence_len = 0
     fence_base = 0
+    in_paragraph = False
     for line in page.splitlines():
         blank = not line.strip()
-        lead = len(line) - len(line.lstrip(" "))
+        lead, first_idx = _indent(line)
         if fence_char is not None:
             if not blank and fence_base > 0 and lead < fence_base:
                 # Enclosing list item ended; close its nested fence and process this line.
@@ -72,45 +116,74 @@ def _visible_lines(page):
                 fence_len = 0
                 fence_base = 0
             else:
-                if fence_base <= lead <= fence_base + 3:
-                    closing = line[lead:].rstrip(" \t")
+                if not blank and fence_base <= lead <= fence_base + 3:
+                    closing = line[first_idx:].rstrip(" \t")
                     if closing and set(closing) == {fence_char} and len(closing) >= fence_len:
                         fence_char = None
                         fence_len = 0
                         fence_base = 0
                 continue
-        base = 0
-        if not blank:
-            while list_cols and lead < list_cols[-1]:
-                list_cols.pop()
-            base = list_cols[-1] if list_cols else 0
-            if base <= lead <= base + 3:
-                after = line[lead:]
-                opened = _opening_fence(after)
-                if opened is not None:
-                    fence_char, fence_len = opened
-                    fence_base = base
+        if blank:
+            in_paragraph = False
+            lines.append(line)
+            continue
+        while list_cols and lead < list_cols[-1]:
+            list_cols.pop()
+        base = list_cols[-1] if list_cols else 0
+        if lead >= base + 4:
+            if not in_paragraph:
+                # CommonMark §4.4 indented code block.
+                continue
+            lines.append(_strip_cols(line, base))
+            continue
+        after = line[first_idx:]
+        opened = _opening_fence(after)
+        if opened is not None:
+            fence_char, fence_len = opened
+            fence_base = base
+            in_paragraph = False
+            continue
+        if _THEMATIC_BREAK.match(after) or (in_paragraph and _SETEXT_UNDERLINE.match(after)):
+            in_paragraph = False
+            lines.append(_strip_cols(line, base))
+            continue
+        if _ATX_HEADING.match(after):
+            in_paragraph = False
+            lines.append(_strip_cols(line, base))
+            continue
+        match = _LIST_MARKER.match(after)
+        if match:
+            marker, sep = match.group(1), match.group(2)
+            rest = after[match.end():]
+            can_start = (
+                not in_paragraph
+                or (
+                    bool(rest.strip())
+                    and (marker[-1] not in ".)" or marker in ("1.", "1)"))
+                )
+            )
+            if can_start:
+                sep_width = _expanded_width(lead + len(marker), sep)
+                if not rest.strip() or sep_width > 4:
+                    col = lead + len(marker) + 1
+                else:
+                    col = lead + len(marker) + sep_width
+                list_cols.append(col)
+                if sep_width > 4 and rest.strip():
+                    in_paragraph = False
                     continue
-                match = None if _THEMATIC_BREAK.match(after) else _LIST_MARKER.match(after)
-                if match:
-                    marker, sep = match.group(1), match.group(2)
-                    rest = after[match.end():]
-                    if not rest.strip():
-                        col = lead + len(marker) + 1
-                    elif "\t" in sep:
-                        col = lead + len(marker) + 1
-                    elif len(sep) <= 4:
-                        col = lead + len(marker) + len(sep)
-                    else:
-                        col = lead + len(marker) + 1
-                    list_cols.append(col)
-                    if not sep or len(sep) <= 4:
-                        opened = _opening_fence(rest)
-                        if opened is not None:
-                            fence_char, fence_len = opened
-                            fence_base = col
-                            continue
-        lines.append(line[base:] if not blank else line)
+                if sep_width <= 4:
+                    opened = _opening_fence(rest)
+                    if opened is not None:
+                        fence_char, fence_len = opened
+                        fence_base = col
+                        in_paragraph = False
+                        continue
+                in_paragraph = bool(rest.strip()) and not _ATX_HEADING.match(rest)
+                lines.append(_strip_cols(line, base))
+                continue
+        in_paragraph = True
+        lines.append(_strip_cols(line, base))
     return lines
 
 
@@ -125,7 +198,7 @@ def check_offer(page_path, readme_path):
     headings = {
         line.strip()
         for line in lines
-        if (len(line) - len(line.lstrip(" ")) <= 3) and not line.lstrip(" ").startswith("\t")
+        if _indent(line)[0] <= 3
     }
     text = "\n".join(lines)
     for section in REQUIRED_SECTIONS:
