@@ -125,8 +125,9 @@ def shape(item: Mapping[str, Any]) -> Json:
     for key in ("id", "type", "by", "time", "title", "url", "score", "descendants", "parent"):
         if item.get(key) not in (None, ""):
             out[key] = item[key]
-    if isinstance(item.get("kids"), list) and item["kids"]:
-        out["kids"] = item["kids"]
+    clean = kids(item)
+    if clean:
+        out["kids"] = clean
     if item.get("text"):
         out["text"] = _clip(plain(item["text"]))
     if isinstance(item.get("title"), str):
