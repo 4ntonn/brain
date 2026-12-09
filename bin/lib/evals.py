@@ -1148,7 +1148,7 @@ def unmeasurable(mode: str, tasks: list[str] | None, threshold: float) -> dict:
     return {"promote": False, "verdict": "unmeasurable", "reason": UNMEASURABLE, "mode": mode,
             "tasks": sorted(tasks or []), "wins": 0, "losses": 0, "ties": 0, "decided": 0, "win_rate": 0.0,
             "signal": NO_SIGNAL, "p_worse": 1.0, "p_better": 1.0, "threshold": threshold, "min_pairs": 0, "regressions": [], "fences": [], "hard_failure_rise": 0,
-            "hard_failures": {}, "unrun": [], "unmeasured_tasks": [], "pairs": []}
+            "hard_failures": {}, "unrun": [], "unjudged": [], "unmeasured_tasks": [], "pairs": []}
 
 
 def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float, min_pairs: int | None,
@@ -1183,10 +1183,12 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
     if visible_selected is not None and not visible_selected:
         return unmeasurable(mode, sorted(tasks or []), threshold)
     base, cand = _drafts(base_path, tasks), _drafts(cand_path, tasks)
-    judged = {(r["task"], r["sample"]): r for r in _read_jsonl(judged_path)} if judged_path.is_file() else {}
+    judged_exists = judged_path.is_file()
+    judged = {(r["task"], r["sample"]): r for r in _read_jsonl(judged_path)} if judged_exists else {}
 
     pairs = []
     unrun = []
+    unjudged = []
     failures: dict[str, dict[str, int]] = {}
     held_failures: dict[str, dict[str, int]] = {}
     fences: dict[bool, list[dict]] = {False: [], True: []}
@@ -1210,7 +1212,14 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
             winner = "tie" if b.get("draft") is None and c.get("draft") is None else ("cand" if b.get("draft") is None else "base")
             outcome = {"winner": winner, "consistent": True, "breaks": {"base": [], "cand": []}}
         else:
-            raise EvalError(f"{key[0]} sample {key[1]}: both sides drafted but nothing judged it")
+            if not judged_exists:
+                raise EvalError(f"{key[0]} sample {key[1]}: both sides drafted but nothing judged it")
+            # The verdict line was skipped (torn by a partial write, or
+            # nested too deeply): the pair is unmeasured, not a loss and
+            # not a crash — the same degrade-not-crash rule as a skipped
+            # drafts line. Rerunning `compare` regenerates the verdict.
+            unjudged.append({"task": key[0], "sample": key[1]})
+            continue
         hard = {
             "base": not b.get("ok") or bool(outcome["breaks"]["base"]),
             "cand": not c.get("ok") or bool(outcome["breaks"]["cand"]),
@@ -1368,6 +1377,7 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
         "hard_failures": failures,
         "base_noise": base_noise(list(base.values())),
         "unrun": unrun,
+        "unjudged": unjudged,
         "unmeasured_tasks": unmeasured["tasks"],
         "runs": {"base": str(base_path), "cand": str(cand_path), "judged": str(judged_path)},
         "pairs": pairs,

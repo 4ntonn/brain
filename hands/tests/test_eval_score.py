@@ -559,6 +559,44 @@ class RetrierBudget(unittest.TestCase):
         self.assertEqual(turn.returncode, 1)
 
 
+class Unjudged(ScoreCase):
+    def test_a_torn_verdict_line_is_unmeasured_not_a_crash(self):
+        # A judged line torn by a partial write (#1190): the pair it judged
+        # is unmeasured — not a crash, and not counted as a win, loss or
+        # tie — while the pair whose verdict survived still scores. The
+        # torn line cannot even name its pair, so the missing verdict is
+        # found by the pair both sides drafted but nothing judged.
+        base = [drafted("task-00", 1), drafted("task-01", 1)]
+        cand = [drafted("task-00", 1), drafted("task-01", 1)]
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        good = {"task": "task-00", "sample": 1,
+                "first": verdict("tie"), "second": verdict("tie")}
+        (self.dir / "judged.jsonl").write_text(
+            json.dumps(good) + "\n"
+            + '{"task": "task-01", "sample": 1, "first": {"better": "1", "brea')
+        got = evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                          self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+        self.assertEqual(got["unjudged"], [{"task": "task-01", "sample": 1}])
+        self.assertEqual(len(got["pairs"]), 1)
+        self.assertEqual(got["ties"], 1)
+        self.assertEqual(got["decided"], 0)
+
+    def test_a_missing_judged_file_still_raises(self):
+        # No judged file at all is not a torn line: the judge never ran,
+        # so score() still fails closed instead of silently unmeasuring
+        # every pair.
+        base = [drafted("task-00", 1)]
+        cand = [drafted("task-00", 1)]
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        with self.assertRaises(evals.EvalError):
+            evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                        self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+
+
 class ReadJsonl(unittest.TestCase):
     """evals._read_jsonl: a line my drafts or judged files hold that is
     nested too deeply, torn by a partial write, or not an object is
@@ -623,7 +661,7 @@ class ReadJsonl(unittest.TestCase):
             path = Path(tmp) / "drafts.jsonl"
             row = drafted("task-00", 0)
             row["draft"] = {"text": "gm \ufffd"}
-            path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+            path.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
             self.assertEqual(
                 evals._drafts(path)[("task-00", 0)]["draft"],
                 {"text": "gm \ufffd"},
