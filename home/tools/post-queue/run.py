@@ -59,6 +59,7 @@ import datetime
 import fcntl
 import json
 import os
+import re
 import sys
 import uuid
 
@@ -69,6 +70,20 @@ REASONS = ("gap", "cap", "voice", "other")
 KINDS = ("release", "show", "news", "thought")
 RESULTS = ("posted", "carried", "expired", "refused")
 ACTIVE_STATUSES = ("queued", "waiting")
+_ASCII_POS_INT = re.compile(r"[0-9]+")
+_ASCII_SIGNED_INT = re.compile(r"-?[0-9]+")
+
+
+def parse_ascii_int(text, *, allow_negative=False):
+    if not isinstance(text, str):
+        return None
+    pattern = _ASCII_SIGNED_INT if allow_negative else _ASCII_POS_INT
+    if not pattern.fullmatch(text):
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        return None
 
 
 def parse_time(text):
@@ -135,12 +150,12 @@ def _is_entry(row):
 
 def load_queue(path):
     """Read the queue file. Returns a list of entries; a missing file is empty."""
-    if not os.path.exists(path):
-        return []
     try:
+        if not os.path.exists(path):
+            return []
         with open(path, "r", encoding="utf-8") as f:
             lines = f.read().splitlines()
-    except OSError as e:
+    except (OSError, UnicodeDecodeError, ValueError) as e:
         print(f"post-queue: cannot read {path}: {e}", file=sys.stderr)
         raise SystemExit(2)
     entries = []
@@ -149,10 +164,11 @@ def load_queue(path):
             continue
         try:
             row = json.loads(line)
-        except (json.JSONDecodeError, RecursionError):
+        except (ValueError, RecursionError):
             # A line nested deeper than this interpreter can parse (json
-            # recurses per level) is unreadable the same way a line that is
-            # not JSON is — the same defect class as thread-walk #975.
+            # recurses per level) or carrying an integer past int_max_str_digits
+            # is unreadable the same way a line that is not JSON is — the same
+            # defect class as thread-walk #975.
             print(f"post-queue: unreadable line in {path}: {line[:80]!r}", file=sys.stderr)
             raise SystemExit(2)
         if not _is_entry(row):
@@ -172,8 +188,8 @@ def save_queue(path, entries):
             for entry in entries:
                 f.write(json.dumps(entry, sort_keys=True) + "\n")
         os.replace(tmp, path)
-    except OSError as e:
-        with contextlib.suppress(OSError):
+    except (OSError, ValueError) as e:
+        with contextlib.suppress(OSError, ValueError):
             os.unlink(tmp)
         print(f"post-queue: cannot write {path}: {e}", file=sys.stderr)
         raise SystemExit(2)
@@ -188,7 +204,7 @@ def locked(path):
         if parent:
             os.makedirs(parent, exist_ok=True)
         fd = os.open(path + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
-    except OSError as e:
+    except (OSError, ValueError) as e:
         print(f"post-queue: cannot lock {path}: {e}", file=sys.stderr)
         raise SystemExit(2)
     try:
@@ -277,7 +293,7 @@ def next_score(entry, at):
     """Releases, then entries stale within 24h, then oldest; legacy priority
     remains the final tie-breaker so old queue files and commands still work."""
     expires = parse_time(entry.get("expires"))
-    stale = expires is not None and expires <= at + STALE_WINDOW
+    stale = expires is not None and expires - at <= STALE_WINDOW
     return (
         0 if entry.get("kind", "thought") == "release" else 1,
         0 if stale else 1,
@@ -292,20 +308,19 @@ def cmd_add(flags, pos, at):
     if not pos:
         return fail("usage: add <ref> [priority] [expiry] [--kind KIND] [--ready TIME]")
     ref = pos[0]
-    try:
-        priority = int(pos[1]) if len(pos) > 1 else 0
-    except ValueError:
+    priority = parse_ascii_int(pos[1], allow_negative=True) if len(pos) > 1 else 0
+    if priority is None:
         return fail(f"priority must be an integer, got {pos[1]!r}")
     kind = flags.get("kind", "thought")
     if kind not in KINDS:
         return fail(f"kind must be one of {', '.join(KINDS)}, got {kind!r}")
-    if flags.get("expires") and len(pos) > 2:
+    if "expires" in flags and len(pos) > 2:
         return fail("give expiry either positionally or with --expires, not both")
-    expiry_text = flags.get("expires") or (pos[2] if len(pos) > 2 else None)
+    expiry_text = flags["expires"] if "expires" in flags else (pos[2] if len(pos) > 2 else None)
     expires = parse_time(expiry_text)
     if expiry_text is not None and expires is None:
         return fail(f"expiry must be an ISO 8601 time, got {expiry_text!r}")
-    ready = parse_time(flags.get("ready")) if flags.get("ready") else at
+    ready = parse_time(flags["ready"]) if "ready" in flags else at
     if ready is None:
         return fail(f"ready must be an ISO 8601 time, got {flags['ready']!r}")
     path = flags.get("queue") or os.environ.get("POST_QUEUE_FILE") or default_queue_path()
@@ -325,9 +340,11 @@ def cmd_add(flags, pos, at):
 
 
 def cmd_next(flags, pos, at):
-    when = parse_time(flags.get("now") or (pos[0] if pos else None)) or at
-    if pos and parse_time(pos[0]) is None and not flags.get("now"):
-        return fail(f"bad time {pos[0]!r}")
+    when = at
+    if pos and "now" not in flags:
+        when = parse_time(pos[0])
+        if when is None:
+            return fail(f"bad time {pos[0]!r}")
     path = flags.get("queue") or os.environ.get("POST_QUEUE_FILE") or default_queue_path()
     entries = load_queue(path)
     if close_expired(entries, when):
@@ -370,16 +387,22 @@ def cmd_refused(flags, pos, at):
     if entry.get("status") == "expired":
         save_queue(path, entries)
         return fail(f"entry {entry_id!r} expired before the refusal was recorded")
+    retry_at = None
+    if reason in ("cap", "gap"):
+        try:
+            retry_at = next_utc_day(at) if reason == "cap" else at + GAP_RETRY
+        except OverflowError:
+            return fail(f"retry time for {reason!r} is out of range")
     entry.setdefault("refusals", []).append({"reason": reason, "at": fmt_time(at)})
     entry["refusal_count"] = len(entry["refusals"])
     if reason == "cap":
         entry["status"] = "waiting"
-        entry["next_try"] = fmt_time(next_utc_day(at))
+        entry["next_try"] = fmt_time(retry_at)
         record_result(entry, "carried", at, "no-slot")
     else:
         record_result(entry, "refused", at, reason)
         if reason == "gap":
-            entry["next_try"] = fmt_time(at + GAP_RETRY)
+            entry["next_try"] = fmt_time(retry_at)
         elif reason == "voice":
             entry["status"] = "needs-rewrite"
             entry["next_try"] = None
@@ -414,21 +437,21 @@ def cmd_sent(flags, pos, at):
 
 
 def cmd_stats(flags, pos, at):
-    since_text = flags.get("since") or (pos[0] if pos else None)
-    if since_text is not None and flags.get("days"):
+    since_text = flags["since"] if "since" in flags else (pos[0] if pos else None)
+    if since_text is not None and "days" in flags:
         return fail("give --since or --days, not both")
     since = parse_time(since_text)
     if since_text is not None and since is None:
         return fail(f"bad time {since_text!r}")
     days = None
-    if flags.get("days"):
-        try:
-            days = int(flags["days"])
-            since = at - datetime.timedelta(days=days)
-        except (ValueError, OverflowError):
+    if "days" in flags:
+        days = parse_ascii_int(flags["days"])
+        if days is None or days < 1:
             return fail(f"days must be a positive integer, got {flags['days']!r}")
-        if days < 1:
-            return fail("days must be a positive integer")
+        try:
+            since = at - datetime.timedelta(days=days)
+        except OverflowError:
+            return fail(f"days must be a positive integer, got {flags['days']!r}")
     path = flags.get("queue") or os.environ.get("POST_QUEUE_FILE") or default_queue_path()
     entries = load_queue(path)
     if since is not None and days is None:
@@ -506,8 +529,8 @@ def main(argv=None):
         print("usage: post-queue <add|next|refused|sent|stats> ...", file=sys.stderr)
         return 1
     command = pos[0]
-    at = parse_time(flags.get("now"))
-    if flags.get("now") and at is None:
+    at = parse_time(flags["now"]) if "now" in flags else None
+    if "now" in flags and at is None:
         return fail(f"bad --now time {flags['now']!r}")
     if at is None:
         at = now_utc()
