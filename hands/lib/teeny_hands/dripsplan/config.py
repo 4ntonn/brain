@@ -31,7 +31,8 @@ _SLUG = re.compile(
     r"(?=[^/]{1,39}/)[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
     r"/(?!\.{1,2}\Z)(?![^\n]*\.git\Z)[A-Za-z0-9._-]{1,100}\Z")
 _ADDR = re.compile(r"^0x[0-9a-fA-F]{40}\Z")
-_INT = re.compile(r"^[+-]?\d+$")
+_INT = re.compile(r"^[+-]?[0-9]+\Z")
+_MAX_YAML_DEPTH = 32
 
 
 class ConfigError(Exception):
@@ -57,17 +58,22 @@ def _scalar(raw):
     return text
 
 
-def _value(text):
+def _value(text, _depth=0):
     """A scalar, or an inline list like [70, 30]. Ints stay ints."""
+    if _depth > _MAX_YAML_DEPTH:
+        raise ConfigError(["config is nested too deeply"])
     text = text.strip()
     if text.startswith("[") and text.endswith("]"):
         inner = text[1:-1].strip()
         if not inner:
             return []
-        return [_value(part) for part in inner.split(",")]
+        return [_value(part, _depth + 1) for part in inner.split(",")]
     scalar = _scalar(text)
     if _INT.match(scalar):
-        return int(scalar)
+        try:
+            return int(scalar)
+        except ValueError:
+            raise ConfigError([f"integer scalar is too large: {scalar[:32]!r}..."]) from None
     return scalar
 
 
@@ -224,6 +230,8 @@ def read_text(text, source="<config>"):
 
     try:
         doc = json.loads(text, object_pairs_hook=no_repeats)
+    except RecursionError:
+        raise ConfigError([f"{source}: JSON is nested too deeply"]) from None
     except ValueError:
         try:
             return _read_yaml(text)
@@ -370,5 +378,5 @@ def main(argv):
               f"weights sum to {sum(validated['weights'])}")
         return 0
     print(f"call plan for {source} (dry run, nothing signed, nothing sent):")
-    print(write_json(plan(path, source)), end="")
+    print(write_json(emit(validated, source)), end="")
     return 0

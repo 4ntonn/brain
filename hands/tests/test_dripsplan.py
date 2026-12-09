@@ -480,6 +480,39 @@ class DripsplanTest(unittest.TestCase):
         self.assertIn("refusal-ledger", plan.stdout)
         self.assertIn("csvstat", plan.stdout)
 
+    def test_deeply_nested_json_or_yaml_is_a_config_error_not_a_crash(self):
+        with self.assertRaises(config.ConfigError) as json_ctx:
+            config.read_text("[" * 20000 + "]" * 20000, "deep.json")
+        self.assertIn("nested too deeply", json_ctx.exception.issues[0])
+
+        with self.assertRaises(config.ConfigError) as yaml_ctx:
+            config.read_text("weights: " + "[" * 2000 + "]" * 2000, "deep.yaml")
+        self.assertIn("nested too deeply", yaml_ctx.exception.issues[0])
+
+    def test_non_ascii_and_oversized_yaml_integers_are_refused_cleanly(self):
+        with self.assertRaises(config.ConfigError):
+            config.validate(config.read_text("entries: [a/b]\nweights: [١٠٠]\n"))
+
+        with self.assertRaises(config.ConfigError) as ctx:
+            config.read_text(f"entries: [a/b]\nweights: [{'9' * 5000}]\n")
+        self.assertIn("too large", ctx.exception.issues[0])
+
+    def test_emit_reads_config_once_without_rereading_from_disk(self):
+        # Calling plan(path) after validate(read(path)) re-read the file outside
+        # the ConfigError handler, breaking non-seekable streams (/dev/stdin) and
+        # risking emitting different data than what was validated.
+        got = subprocess.run(
+            [sys.executable, "-I", str(DRIPSPLAN), "emit", "/dev/stdin"],
+            input=GOOD,
+            capture_output=True,
+            text=True,
+            cwd=str(HANDS.parent),
+            env={**os.environ, "PYTHONPATH": str(HANDS / "lib")},
+        )
+        self.assertEqual(got.returncode, 0, got.stderr)
+        doc = json.loads(got.stdout.splitlines()[-1])
+        self.assertEqual(doc["steps"][1]["recipients"][0]["to"], "tiny-terminal/refusal-ledger")
+
 
 if __name__ == "__main__":
     unittest.main()
