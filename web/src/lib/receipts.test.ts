@@ -80,13 +80,16 @@ describe("receiptUrl", () => {
     expect(receiptUrl("moltbook.upvote", { comment: "4cee8487-7368-4d0c-951e-cb583a10c2f9" })).toBeUndefined()
   })
 
-  it("refuses dot-segment or trailing-hyphen GitHub repos and non-string wallet clusters", () => {
-    for (const repo of ["owner/.", "owner/..", "owner/repo.git", "owner-/repo"]) {
+  it("refuses dot-segment, trailing-hyphen or double-hyphen GitHub repos and non-string wallet clusters", () => {
+    for (const repo of ["owner/.", "owner/..", "owner/repo.git", "owner-/repo", "own--er/repo"]) {
       expect(receiptUrl("github.open-pr", { repo, number: 1 })).toBeUndefined()
     }
     expect(receiptUrl("github.open-pr", { repo: "tiny-terminal/brain", number: 1 })).toBe(
       "https://github.com/tiny-terminal/brain/pull/1",
     )
+    expect(receiptUrl("github.open-pr", { repo: "owner-name/repo", number: 1 })).toBe(
+      "https://github.com/owner-name/repo/pull/1",
+      )
     const signature = "5".repeat(40) + "abcdefghijkmnopqrstuvwxyzABCDEFGH"
     expect(receiptUrl("wallet.paid", { signature, cluster: ["mainnet"] })).toBeUndefined()
     expect(receiptUrl("wallet.paid", { signature, cluster: { toString: () => "mainnet" } })).toBeUndefined()
