@@ -149,6 +149,14 @@ class JudgeTest(support.WithCore):
         )
         self.assertEqual(len(core.calls), 3)
 
+    def test_a_judge_answer_nested_too_deeply_fails_closed(self):
+        deep = support.result({"response": "[" * 20000 + "1" + "]" * 20000})
+        core = self.core(deep, deep, deep)
+        self.assertEqual(
+            judge("gm", "inbound"), JudgeVerdict("prohibited", "unknown", "the judge answered in an unreadable shape")
+        )
+        self.assertEqual(len(core.calls), 3)
+
     def test_a_readable_answer_is_never_asked_twice(self):
         core = self.core(support.verdict("prohibited", "sexual", "explicit"))
         self.assertEqual(judge("x", "outbound").verdict, "prohibited")
