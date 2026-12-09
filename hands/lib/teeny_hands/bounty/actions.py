@@ -29,7 +29,6 @@ import datetime as _dt
 import json
 import re
 import sqlite3
-from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping
 
 from .. import hand
@@ -119,12 +118,11 @@ def open_bounty(body: Any) -> Json:
     if not isinstance(rules_text, str) or not 1 <= len(rules_text.strip()) <= 2000:
         raise hand.Refused("rules are 1-2000 characters", rule="rules")
     try:
-        prize = Decimal(str(body.get("prize_usdc")).strip())
-    except (InvalidOperation, ValueError):
-        raise hand.Refused("prize_usdc is a decimal number", rule="prize") from None
-    if not prize.is_finite() or prize <= 0 or prize * caps.MICRO != (prize * caps.MICRO).to_integral_value():
+        prize_raw = caps.dollars_to_micro(body.get("prize_usdc"), "prize_usdc")
+    except caps.CapsError as exc:
+        raise hand.Refused(str(exc), rule="prize") from None
+    if prize_raw <= 0:
         raise hand.Refused("prize_usdc is above zero, at most 6 decimals", rule="prize")
-    prize_raw = int(prize * caps.MICRO)
     try:
         the_caps = caps.load(hand.secrets())
     except caps.CapsError as exc:
