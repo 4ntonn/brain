@@ -47,6 +47,17 @@ class SaidToTeenyTest(Inbox):
             comment(11, 10, "too late", by="dee"),
         )
 
+    def test_a_kids_that_is_not_a_list_does_not_stop_the_sweep(self):
+        self.configure(HN_CACHE_ENABLED="0")
+        for bad, added in ((21, 1), ("21", 0), ([21, None, "x"], 1)):
+            root = story(20, "Show HN: Teeny", by=ME, kids=[21])
+            root["kids"] = bad
+            self.items(root)
+            out = inbox.scan(days=7, max_items=10)
+            # 31 files on the first sweep; 21 only once kids is a list again
+            self.assertEqual(out["added"], added, bad)
+            self.batch()
+
     def test_direct_replies_to_teeny_reach_the_inbox_once(self):
         out = inbox.scan(days=7, max_items=10)
         self.assertEqual((out["own"], out["seen"], out["added"], out["held"]), (2, 3, 2, 1))
