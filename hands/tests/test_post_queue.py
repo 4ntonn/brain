@@ -482,6 +482,72 @@ class PostQueueTest(unittest.TestCase):
         self.assertNotIn("bin/box post-queue", text)
         self.assertIn("voice-data-gate", text)
 
+    def test_non_utf8_and_huge_int_queue_files_exit_2_cleanly(self):
+        # Invalid UTF-8 bytes or a JSON integer past Python's int_max_str_digits
+        # limit must report an unreadable queue (exit 2), not crash with a traceback.
+        cases = [
+            b"\xff\xfe\x00not-utf8\n",
+            (f'{{"id": "a1", "ref": "r", "status": "queued", "priority": {"9" * 5000}}}\n').encode("utf-8"),
+        ]
+        for raw in cases:
+            with self.subTest(sample=raw[:24]):
+                Path(self.queue).write_bytes(raw)
+                err = io.StringIO()
+                with contextlib.redirect_stdout(io.StringIO()), \
+                        contextlib.redirect_stderr(err):
+                    with self.assertRaises(SystemExit) as caught:
+                        post_queue.main(["--queue", self.queue, "next", "--now", T1])
+                self.assertEqual(caught.exception.code, 2)
+                self.assertNotIn("Traceback", err.getvalue())
+
+    def test_boundary_max_datetime_does_not_crash_next_or_refused(self):
+        # Near datetime.MAXYEAR, next_score's 24h stale check must not overflow
+        # at + STALE_WINDOW, and gap/cap retries that would overflow the calendar
+        # must fail cleanly (exit 1) without mutating the entry.
+        entry = self.add("notes/max-year.md", "1", expiry="9999-12-31T23:59:59Z", now=T0)
+        code, data = self.run_tool("next", "--now", "9999-12-31T20:00:00Z")
+        self.assertEqual(code, 0)
+        self.assertEqual(data["entry"]["id"], entry["id"])
+
+        for reason, when in (("gap", "9999-12-31T20:00:00Z"), ("cap", "9999-12-31T23:00:00Z")):
+            with self.subTest(reason=reason):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code, data = self.run_tool("refused", entry["id"], "--reason", reason, "--now", when)
+                self.assertEqual(code, 1)
+                self.assertIsNone(data)
+                self.assertNotIn("Traceback", err.getvalue())
+                # Queue entry stays intact and active when the refusal overflows.
+                stored = post_queue.load_queue(self.queue)[0]
+                self.assertEqual(stored["status"], "queued")
+                self.assertEqual(stored["refusal_count"], 0)
+
+    def test_non_ascii_digits_and_empty_flags_are_rejected_cleanly(self):
+        # Non-ASCII digits / underscores for priority and --days, or explicit
+        # empty flag values (--now "", --days "", --ready "", --expires "", --since ""),
+        # must fail with exit 1 instead of silently parsing or falling back.
+        bad_invocations = [
+            ["add", "notes/a.md", "٥", "--now", T0],
+            ["add", "notes/a.md", "1_0", "--now", T0],
+            ["add", "notes/a.md", "9" * 5000, "--now", T0],
+            ["add", "notes/a.md", "--ready", "", "--now", T0],
+            ["add", "notes/a.md", "--expires", "", "--now", T0],
+            ["next", "--now", ""],
+            ["stats", "--days", "٥", "--now", T1],
+            ["stats", "--days", "1_0", "--now", T1],
+            ["stats", "--days", "9" * 5000, "--now", T1],
+            ["stats", "--days", "", "--now", T1],
+            ["stats", "--since", "", "--now", T1],
+        ]
+        for argv in bad_invocations:
+            with self.subTest(argv=argv):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code, data = self.run_tool(*argv)
+                self.assertEqual(code, 1)
+                self.assertIsNone(data)
+                self.assertNotIn("Traceback", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()
