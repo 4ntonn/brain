@@ -22,6 +22,13 @@ default: a typo must not lift a limit.
                            (default 0.00002, ceiling 1); the bridge, which
                            pays the surplus wallet directly, needs none
 
+An amount is plain digits, optionally with a decimal point and digits
+after it (`10`, `0.05`): no sign, no leading or trailing dot, no
+underscores, no exponents, no Unicode digits. `.50`, `10.` and `+10`
+used to load through `Decimal` and no longer do — the narrowing is
+intended, so a value that looks odd fails here instead of silently
+setting a different reserve.
+
 Every dollar moved is still held under the wallet's own caps
 (WALLET_MAX_PER_TX_USD, WALLET_MAX_PER_DAY_USD,
 WALLET_MAX_PER_RECIPIENT_WEEK_USD, WALLET_MAX_CONVERT_PER_DAY_USD): these
@@ -51,6 +58,7 @@ AMOUNTS = {
 KEYS = ("SURPLUS_SWEEP", "SURPLUS_ADDRESS", *AMOUNTS)
 
 _EVM = re.compile(r"^0x[0-9a-fA-F]{40}$")
+_PLAIN = re.compile(r"[0-9]+(\.[0-9]+)?")
 
 
 class SettingsError(Exception):
@@ -83,6 +91,11 @@ def on(env: Mapping[str, str]) -> bool:
 def _amount(env: Mapping[str, str], key: str) -> int:
     scale, default, ceiling = AMOUNTS[key]
     raw = _raw(env, key) or default
+    # Plain digits only: Decimal reads underscores, exponents and Unicode
+    # digits, so 5_0 or 5e1 would silently load as 50. `[0-9]` (not `\d`)
+    # because `\d` also matches Unicode digits, which Decimal would read.
+    if not _PLAIN.fullmatch(raw):
+        raise SettingsError(f"{key} must be a plain amount like 10 or 0.05")
     try:
         value = Decimal(raw)
     except InvalidOperation:
