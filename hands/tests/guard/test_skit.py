@@ -165,13 +165,14 @@ class ScreenTest(support.Scratch):
 
     def test_a_real_figure_never_meets_teeny_a_token_a_wallet_or_an_investment(self):
         # (d): the scam pattern, refused in code whatever the judge would say.
-        for bit in ("holding a $TINY sign", "a yellow robot mascot", "Teeny",
+        for bit in ("holding a $TINY sign", "holding a $TINY2 sign", "holding a $T sign",
+                    "holding a $TINY_TOO sign", "a yellow robot mascot", "Teeny",
                     "a robot named tiny_terminal", "tinyterminal_ on a pedestal", "a crypto wallet", "a pile of tokens",
                     "an airdrop", "a memecoin", "investing in a rocket", "a giant gold coin"):
             with self.subTest(bit=bit):
                 prompt = f"A marble showroom on the moon, slow dolly in: Elon Musk proudly presents {bit} to the crowd"
                 self.assertRefused(self.screen(with_shot(prompt)), "the scam pattern")
-        for words in ("musk would buy $TINY", "airdrop for the first reply", "tiny token to the moon",
+        for words in ("musk would buy $TINY", "musk would buy $TINY2", "buy $T now", "airdrop for the first reply", "tiny token to the moon",
                       "crypto is the real robotaxi"):
             with self.subTest(words=words):
                 self.assertRefused(self.screen(words=words), "the scam pattern")
