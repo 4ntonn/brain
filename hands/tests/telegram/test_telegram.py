@@ -15,7 +15,7 @@ REPO = HERE.parents[2]
 
 from x.support import FakeX  # noqa: E402
 from teeny_hands import hand, stimuli  # noqa: E402
-from teeny_hands.telegram import actions, client, inbox# noqa: E402
+from teeny_hands.telegram import actions, client, inbox  # noqa: E402
 
 import tempfile  # noqa: E402
 import unittest  # noqa: E402
