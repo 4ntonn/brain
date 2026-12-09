@@ -3996,6 +3996,15 @@ model-checked half (a second model reads each storyline's fields against
 the ledgers and strikes what it cannot source) comes later, through
 `audit.model_check`, which calls no model yet.
 
+## `dripsplan`: offline Drips funding config validator and call planner
+
+Offline by design: holds no key, opens no socket, and signs nothing. Reads a JSON or subset-YAML mapping of `entries` (1..200 GitHub `owner/name` slugs or non-zero `0x` addresses) and `weights` (ASCII percent-point integers summing to 100), plus optional text `recipient` and `note`. Deeply nested JSON/YAML and oversized integer scalars fail cleanly as `ConfigError`, and `emit` plans from the already-validated config without re-reading the file.
+
+| Verb | | Does |
+|---|---|---|
+| `validate <config>` | R | Reads and validates a YAML or JSON config, printing counts on success or one error per line (exit 1). |
+| `emit <config>` | R | Validates the config once and prints the byte-deterministic dry-run call plan (`create_drip_list`, `set_splits`, `fund`). |
+
 ## `lab`: Teeny's experiments on what gets attention
 
 An experiment is one guess about one surface: "a `confession` post on
