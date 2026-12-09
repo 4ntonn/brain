@@ -25,6 +25,7 @@ day's value rather than adding a row.
 
 from __future__ import annotations
 
+import math
 import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
@@ -57,7 +58,11 @@ def today() -> str:
 def _number(value: Any) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    return float(value)
+    try:
+        number = float(value)
+    except OverflowError:
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _pick(raw: Mapping[str, Any], names: Mapping[str, str]) -> dict[str, float]:
@@ -145,14 +150,24 @@ def github_metrics() -> dict[str, float]:
     login = user()
     profile = gh.call("GET", "/users/" + urllib.parse.quote(login, safe=""))
     out = _pick(profile if isinstance(profile, Mapping) else {}, {"followers": "followers", "public_repos": "public_repos"})
-    stars = 0
+    stars = 0.0
     for page in range(1, 11):
         repos = gh.call("GET", f"/users/{urllib.parse.quote(login, safe='')}/repos", [("type", "owner"), ("per_page", "100"), ("page", str(page))])
         repos = repos if isinstance(repos, list) else []
-        stars += sum(int(r.get("stargazers_count") or 0) for r in repos if isinstance(r, Mapping) and not r.get("fork"))
+        for repo in repos:
+            if isinstance(repo, Mapping) and not repo.get("fork"):
+                # A count that is not a finite, float-sized number is left
+                # out, like every other metric _number reads: int(inf) and
+                # float(10**400) would otherwise abort the whole snapshot.
+                count = _number(repo.get("stargazers_count"))
+                if count is not None:
+                    stars += count
         if len(repos) < 100:
             break
-    out["stars"] = float(stars)
+    # Finite counts can still sum past a float (1e308 + 1e308 is inf): a
+    # total the ledger cannot hold is left out, like a count _number refuses.
+    if math.isfinite(stars):
+        out["stars"] = stars
     return out
 
 
