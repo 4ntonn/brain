@@ -3466,7 +3466,7 @@ its three limits, or a floor not below the target:
 | `X402_TEXT_CHARS` | 4000 | 10000 (at least 200) | Text kept per result. |
 | `X402_CACHE` | on | | `0` turns the hour-long cache off. |
 
-An amount above is plain digits, optionally with a decimal point and digits after it (`5`, `0.02`): no sign, no leading or trailing dot, no underscores, no exponents, no Unicode digits.
+A dollar or SOL amount above (`*_USD`, `X402_FUND_KEEP_SOL`) is plain digits, optionally with a decimal point and digits after it (`5`, `0.02`): no sign, no leading or trailing dot, no underscores, no exponents, no Unicode digits.
 
 ### The mind's web search
 
