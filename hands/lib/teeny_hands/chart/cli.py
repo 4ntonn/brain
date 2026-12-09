@@ -29,7 +29,10 @@ DAYS = (1, 7, 14, 30, 90, 180, 365)
 def _days(value: str) -> int:
     if not (value.isascii() and value.isdigit()):
         raise argparse.ArgumentTypeError(f"--days is one of {', '.join(map(str, DAYS))}")
-    number = int(value)
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"--days is one of {', '.join(map(str, DAYS))}") from None
     if number not in DAYS:
         raise argparse.ArgumentTypeError(f"--days is one of {', '.join(map(str, DAYS))}")
     return number

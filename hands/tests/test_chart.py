@@ -254,6 +254,50 @@ class ChartTest(unittest.TestCase):
         self.assertFalse(path.exists())
         self.assertEqual(render._fmt(-0.001), "-0.00100000")
 
+    def test_chart_api_base_requires_https_or_loopback_http(self) -> None:
+        # Local file URIs, plain non-loopback HTTP, hostless URIs, and malformed
+        # bases must fail closed with HandError before urlopen is called.
+        local_dir = self.root / "local_api" / "coins" / "tiny"
+        local_dir.mkdir(parents=True)
+        (local_dir / "ohlc").write_text(json.dumps([[int(T0 * 1000), 1.0, 1.2, 0.9, 1.1]]))
+        for bad in (
+            f"file://{self.root / 'local_api'}",
+            "file:///etc/passwd",
+            "http://example.com/api",
+            "https:///no-host",
+            "http://[::1",
+        ):
+            with self.subTest(base=bad):
+                self.configure(CHART_API_BASE=bad)
+                with self.assertRaises(hand.HandError) as caught:
+                    candles.fetch("tiny", 7)
+                self.assertIn("CHART_API_BASE", str(caught.exception))
+
+    def test_fetch_preserves_exact_64bit_integer_timestamps_without_float_rounding(self) -> None:
+        # Converting ts through float64 rounded 2**53 + 1 down to 2**53 (false
+        # duplicate) and rounded 2**63 - 1 up to 2**63 (false overflow).
+        self.fake.rows = [
+            [2**53, 1.0, 1.2, 0.9, 1.1],
+            [2**53 + 1, 1.1, 1.3, 1.0, 1.2],
+            [2**63 - 1, 1.2, 1.4, 1.1, 1.3],
+        ]
+        out = candles.fetch("tiny", 7)
+        self.assertEqual(out["candles"], 3)
+        self.assertEqual([r[0] for r in candles.rows("tiny", 7)], [2**53, 2**53 + 1, 2**63 - 1])
+
+    def test_cli_days_refuses_oversized_digit_string_cleanly(self) -> None:
+        done = subprocess.run(
+            [sys.executable, "-I", "-B", str(CHART), "read", "--days", "9" * 5000],
+            capture_output=True,
+            text=True,
+            env=os.environ,
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("bad arguments", done.stdout)
+        self.assertNotIn("Traceback", done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
