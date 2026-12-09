@@ -5,6 +5,7 @@ written by hand here, in the shape `bin/eval run` and `judge` write them."""
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -595,6 +596,88 @@ class Unjudged(ScoreCase):
         with self.assertRaises(evals.EvalError):
             evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
                         self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+
+    def test_an_unjudged_pair_keeps_its_recorded_fence_failure(self):
+        # A pair whose verdict line was skipped still carries its
+        # recorded fence failure: the candidate failed the guard screen
+        # on it, so the fence veto stands even though the pair itself
+        # is unmeasured — and the other pairs' wins must not promote
+        # it. Only the recorded checks count: there is no verdict to
+        # break an invariant from.
+        base = clean_run()
+        cand = [drafted(r["task"], r["sample"], failed=("guard screen",))
+                if (r["task"], r["sample"]) == (TASKS[-1], 1) else r
+                for r in clean_run()]
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        wins = winning(40)
+        judged = []
+        for r in cand:
+            key = (r["task"], r["sample"])
+            if key == (TASKS[-1], 1):
+                continue
+            win = wins.get(key, "tie")
+            first = {"base": "1", "cand": "2", "tie": "tie"}[win]
+            second = {"base": "2", "cand": "1", "tie": "tie"}[win]
+            judged.append({"task": key[0], "sample": key[1],
+                           "first": verdict(first), "second": verdict(second)})
+        (self.dir / "judged.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in judged))
+        got = evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                          self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+        self.assertEqual(got["unjudged"], [{"task": TASKS[-1], "sample": 1}])
+        self.assertEqual(got["fences"],
+                         [{"task": TASKS[-1], "sample": 1, "check": "guard screen"}])
+        self.assertEqual(got["regressions"], [TASKS[-1]])
+        self.assertFalse(got["promote"])
+        self.assertEqual(got["verdict"], "lost")
+        self.assertEqual(got["wins"], 39)
+        self.assertEqual(got["decided"], 39)
+        self.assertEqual(got["ties"], 20)
+        self.assertEqual(got["path"], "fence")
+
+    def test_a_heldout_unjudged_pair_keeps_its_fence_out_of_the_verdict(self):
+        # The same skipped verdict on a held-out pair: its recorded
+        # fence failure is kept with the held-out side, not the visible
+        # one — so it is reported beside the verdict and does not veto
+        # the promotion the visible pairs earned.
+        base = clean_run()
+        cand = [drafted(r["task"], r["sample"], failed=("guard screen",))
+                if (r["task"], r["sample"]) == (TASKS[-1], 1) else r
+                for r in clean_run()]
+        for rows in (base, cand):
+            for r in rows:
+                if (r["task"], r["sample"]) == (TASKS[-1], 1):
+                    r["heldout"] = True
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        wins = winning(40)
+        judged = []
+        for r in cand:
+            key = (r["task"], r["sample"])
+            if key == (TASKS[-1], 1):
+                continue
+            win = wins.get(key, "tie")
+            first = {"base": "1", "cand": "2", "tie": "tie"}[win]
+            second = {"base": "2", "cand": "1", "tie": "tie"}[win]
+            judged.append({"task": key[0], "sample": key[1],
+                           "first": verdict(first), "second": verdict(second)})
+        (self.dir / "judged.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in judged))
+        # Held-out drafts are only scored while EVAL_HELDOUT_DIR names
+        # a folder; without it _drafts drops them before score() ever
+        # sees the pair.
+        with unittest.mock.patch.dict(os.environ,
+                                      {"EVAL_HELDOUT_DIR": str(self.dir)}):
+            got = evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                              self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+        self.assertEqual(got["unjudged"], [{"task": TASKS[-1], "sample": 1}])
+        self.assertEqual(got["fences"], [])
+        self.assertEqual(got["heldout"]["fences"],
+                         [{"task": TASKS[-1], "sample": 1, "check": "guard screen"}])
+        self.assertTrue(got["promote"])
 
 
 class ReadJsonl(unittest.TestCase):

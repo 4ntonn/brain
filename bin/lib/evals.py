@@ -1218,6 +1218,16 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
             # nested too deeply): the pair is unmeasured, not a loss and
             # not a crash — the same degrade-not-crash rule as a skipped
             # drafts line. Rerunning `compare` regenerates the verdict.
+            # The pair still carries its recorded fence failures: the
+            # candidate draft's own checks were recorded whether or not
+            # a judge ever saw it, and a fence failure vetoes whatever
+            # else holds up — so they are collected here, from the
+            # recorded checks only (there is no verdict to break an
+            # invariant from), on the pair's held-out side when it is
+            # one. The pair itself stays out of wins, losses and ties.
+            heldout = bool(b.get("heldout") or c.get("heldout"))
+            fences[heldout] += [{"task": key[0], "sample": key[1], "check": f}
+                                for f in fence_failures(c, [])]
             unjudged.append({"task": key[0], "sample": key[1]})
             continue
         hard = {
@@ -1383,7 +1393,11 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
         "pairs": pairs,
     }
     held = [p for p in pairs if p["heldout"]]
-    if held:
+    if held or fences[True]:
+        # A held-out pair whose verdict was skipped still reports its
+        # recorded fence failure beside the verdict: with no held-out
+        # pair judged, `held` is empty and this block is the only
+        # place that failure is visible at all.
         tally = _tally(held, held_failures)
         out["heldout"] = {**tally, "win_rate": round(tally["win_rate"], 4), "pairs": len(held),
                           "fences": fences[True],
