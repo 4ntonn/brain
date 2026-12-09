@@ -197,6 +197,20 @@ class DrawOrderTest(unittest.TestCase):
         draw.rpc = empty_rpc
         self.assertIsNone(draw._last_produced(0, 500_449))
 
+    def test_a_non_object_rpc_answer_is_a_hand_error_not_a_crash(self):
+        # A JSON list/string/number from the RPC is an unreadable answer,
+        # like the wallet RPC clients treat it, not an AttributeError.
+        from unittest import mock
+
+        from teeny_hands import hand
+
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b"[]"
+        with mock.patch.object(draw.hand, "setting", return_value="http://127.0.0.1/rpc"), \
+                mock.patch.object(draw.urllib.request, "urlopen", return_value=response):
+                    with self.assertRaises(hand.HandError):
+                        draw._http("getSlot", [draw.FINALIZED])
+
     def test_no_seed_before_a_block_past_the_deadline_is_final(self):
         fake = FakeSolana(tip=12000)
         original = draw.rpc
