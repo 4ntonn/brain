@@ -24,6 +24,9 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
+const RECEIPT_SOURCES = new Set(['live', 'unavailable'])
+const STATS_SOURCES = new Set(['live', 'missing', 'unavailable'])
+
 /** The snapshot if it has the expected shape, otherwise undefined. */
 export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
   if (!isObject(body) || typeof body.generatedAt !== 'string' || Number.isNaN(Date.parse(body.generatedAt))) {
@@ -31,6 +34,19 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
   }
   for (const key of KEYS) {
     if (!isObject(body[key])) return undefined
+  }
+  const receipts = body.receipts as Record<string, unknown>
+  if (
+    typeof receipts.source !== 'string' ||
+    !RECEIPT_SOURCES.has(receipts.source) ||
+    !Array.isArray(receipts.latest) ||
+    !Array.isArray(receipts.tally)
+  ) {
+    return undefined
+  }
+  const stats = body.stats as Record<string, unknown>
+  if (typeof stats.source !== 'string' || !STATS_SOURCES.has(stats.source)) {
+    return undefined
   }
   return body as HomeSnapshot
 }
