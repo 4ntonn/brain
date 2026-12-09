@@ -211,7 +211,7 @@ async function startCoreInner(env: Env, opts: StartOptions): Promise<RunningCore
   const secretFiles = { gatewayToken: gatewayTokenFile(paths.openclawDir), modelKey: join(paths.openclawDir, "model.key") };
   ensureGatewayToken(paths.openclawDir);
   const gatewayPort = Number(env.OPENCLAW_GATEWAY_PORT || DEFAULT_GATEWAY_PORT);
-  if (!Number.isInteger(gatewayPort) || gatewayPort < 0 || gatewayPort > 65535) {
+  if (!Number.isInteger(gatewayPort) || gatewayPort < 1 || gatewayPort > 65535) {
     throw new Error(`OPENCLAW_GATEWAY_PORT is not a port: ${env.OPENCLAW_GATEWAY_PORT}`);
   }
   const configPath = join(paths.openclawDir, "openclaw.json");
