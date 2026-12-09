@@ -907,6 +907,64 @@ class OperatorTest(Scratch, Refusing):
         self.assertEqual(rows("moltbook_pending")[0]["note"], "operator answered 15.00: incorrect")
         self.assertEqual(rows("moltbook_posts")[0]["status"], "verification_failed")
 
+    def test_a_correct_answer_that_expired_while_in_flight_still_verifies(self):
+        # expiry.sweep() runs every beat and can mark the row expired while
+        # /verify is in flight. Moltbook accepted the answer, so the row
+        # records verified and the count resets, as it did before the
+        # recheck: refusing here would throw away a correct answer and
+        # leave the post needs_verification with the count still standing.
+        self.created(ver=verification(UNREADABLE))
+        error = self.refused(actions.post, {"submolt": "general", "title": "t"}, "verification")
+        self.assertEqual(failures(), 1)
+        pending_id = error.detail["pending_id"]
+
+        def answer_while_the_sweep_expires_it(api, code, answer):
+            other = hand.open_db(rules.SCHEMA)
+            try:
+                with hand.transaction(other):
+                    other.execute("UPDATE moltbook_pending SET status = 'expired',"
+                                  " note = coalesce(note || '; ', '') || 'expired unanswered' WHERE id = ?",
+                                  (pending_id,))
+            finally:
+                other.close()
+            return True, "verified"
+
+        with mock.patch.object(actions, "_answer", side_effect=answer_while_the_sweep_expires_it):
+            out = actions.verify(pending_id, "15")
+        self.assertEqual((out["verified"], out["answer"]), (pending_id, "15.00"))
+        self.assertEqual(rows("moltbook_pending")[0]["status"], "verified")
+        self.assertEqual(rows("moltbook_posts")[0]["status"], "verified")
+        self.assertEqual(failures(), 0)
+
+    def test_a_wrong_answer_that_expired_while_in_flight_says_what_was_sent(self):
+        # The refusal after _answer() must not read as if nothing happened:
+        # the answer was already sent, and Moltbook's reply is part of it.
+        self.created(ver=verification(UNREADABLE))
+        error = self.refused(actions.post, {"submolt": "general", "title": "t"}, "verification")
+        self.assertEqual(failures(), 1)
+        pending_id = error.detail["pending_id"]
+
+        def answer_while_the_sweep_expires_it(api, code, answer):
+            other = hand.open_db(rules.SCHEMA)
+            try:
+                with hand.transaction(other):
+                    other.execute("UPDATE moltbook_pending SET status = 'expired' WHERE id = ?", (pending_id,))
+            finally:
+                other.close()
+            return False, "expired"
+
+        with mock.patch.object(actions, "_answer", side_effect=answer_while_the_sweep_expires_it):
+            with self.assertRaises(hand.Refused) as caught:
+                actions.verify(pending_id, "16")
+        self.assertIn("16.00", caught.exception.reason)
+        self.assertIn("already sent", caught.exception.reason)
+        self.assertIn("expired", caught.exception.reason)
+        # Nothing is recorded over the expiry, and the count _settle() added
+        # for the unreadable challenge stands as the one count.
+        self.assertEqual(rows("moltbook_pending")[0]["status"], "expired")
+        self.assertEqual(rows("moltbook_posts")[0]["status"], "needs_verification")
+        self.assertEqual(failures(), 1)
+
     def test_the_operator_answers_a_pending_challenge(self):
         self.created(ver=verification(UNREADABLE))
         error = self.refused(actions.post, {"submolt": "general", "title": "t"}, "verification")

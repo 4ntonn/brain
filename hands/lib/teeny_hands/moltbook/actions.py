@@ -71,6 +71,11 @@ except ImportError:  # the guard hand is not installed: nothing is published
 POST_TYPES = ("text", "link", "image")
 Json = dict[str, Any]
 
+#: The note _settle() leaves on a challenge a 429 kept pending, and the
+#: prefix verify() reads to tell that row (not counted yet) from an
+#: unreadable one (counted when it was left pending).
+RATE_LIMITED_NOTE = "rate limited"
+
 
 # --- the body ---------------------------------------------------------------------------------
 
@@ -404,7 +409,7 @@ def _settle(conn: sqlite3.Connection, api: RestApi, kind: str, table: str, row_i
         correct, why = _answer(api, code, answer)
     except hand.Refused:
         status("needs_verification")
-        pending("needs_verification", f"rate limited before the answer {answer} was sent")
+        pending("needs_verification", f"{RATE_LIMITED_NOTE} before the answer {answer} was sent")
         raise
     if correct:
         status("verified")
@@ -1098,16 +1103,31 @@ def verify(pending_id: int, answer: str, api: RestApi | None = None) -> Json:
         # same pending row before this one committed and completed it first
         # (BEGIN IMMEDIATE serialises the writes but cannot see that the
         # row read above is stale). Refuse the second completion instead of
-        # counting one challenge twice toward the lockout.
+        # counting one challenge twice toward the lockout. One status is
+        # not a second completion: expiry.sweep() runs every beat and can
+        # mark the row expired while /verify is in flight, and a correct
+        # answer Moltbook accepted still verifies (and resets the count),
+        # as it did before this recheck.
         fresh = conn.execute("SELECT * FROM moltbook_pending WHERE id = ?", (pending_id,)).fetchone()
-        if fresh is None or fresh["status"] != "needs_verification":
-            raise hand.Refused("no challenge waiting under that id", id=pending_id)
-        conn.execute("UPDATE moltbook_pending SET status = ?, note = ? WHERE id = ?", ("verified" if correct else "failed", f"operator answered {formatted}: {why}", pending_id))
+        expired_in_flight = fresh is not None and fresh["status"] == "expired" and correct
+        if fresh is None or (fresh["status"] != "needs_verification" and not expired_in_flight):
+            # The answer is already sent, so say so and what Moltbook
+            # replied, instead of reading as if nothing happened.
+            state = "gone" if fresh is None else f"now {fresh['status']}"
+            raise hand.Refused(
+                f"the answer {formatted} was already sent to Moltbook, which replied {why!r}, but challenge"
+                f" {pending_id} is no longer waiting ({state}), so nothing was recorded here",
+                id=pending_id,
+            )
+        note = f"operator answered {formatted}: {why}"
+        if expired_in_flight:
+            note += "; the row had expired while the answer was in flight"
+        conn.execute("UPDATE moltbook_pending SET status = ?, note = ? WHERE id = ?", ("verified" if correct else "failed", note, pending_id))
         if fresh["content_id"]:
             conn.execute(f"UPDATE {table} SET status = ? WHERE {column} = ?", ("verified" if correct else "verification_failed", fresh["content_id"]))
         if correct:
             rules.set_failures(conn, 0)
-        elif str(fresh["note"] or "").startswith("rate limited"):
+        elif str(fresh["note"] or "").startswith(RATE_LIMITED_NOTE):
             # Only this pending row was not counted yet: _settle() counts an
             # unreadable challenge when it leaves it pending, but a 429 left
             # it pending before the answer was sent, so this wrong answer is
