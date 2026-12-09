@@ -159,6 +159,16 @@ class InboxTest(Scratch):
         with self.assertRaises(hand.HandError):
             stimuli.add("myspace", "poke", "1", "hi")
 
+    def test_an_unusable_arrival_stamp_files_the_event_at_now(self):
+        stimuli.add("hn", "comment", "43", "a", at=float("nan"))
+        stimuli.add("hn", "comment", "44", "b", at=10**400)
+        stimuli.add("hn", "comment", "45", "c", at="soon")
+        stimuli.add("hn", "comment", "46", "d", at=float("inf"))
+        stimuli.add("hn", "comment", "47", "e", at=T0 - 60)
+        batch = stimuli.take(max_items=10, max_chars=10_000)
+        # The valid stamp is kept unchanged and taken first; the rest file at now.
+        self.assertEqual([s["at"] for s in batch["stimuli"]], [T0 - 60, T0, T0, T0, T0])
+
 
 class FollowUpTest(Scratch):
     def test_a_follow_up_arrives_when_it_comes_due(self):
