@@ -863,12 +863,31 @@ class OutwardTest(Posting):
 
     def test_two_commit_hashes_and_no_mint_still_go_out(self):
         # Both hashes are 40 hex characters with no `0`: each one matches
-        # the mint pattern on its own, so if the check looked at only the
-        # first (or only the last) match this test would still pass.
+        # the mint pattern on its own, and neither exempt run is refused.
         result = publish.post({"text": "fixed in aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, "
                                       "see also abcdef123456789abcdef123456789abcdef1234",
                                "quote_of": "555"})
         self.assertEqual(result["kind"], "quote")
+
+    def test_a_real_mint_before_a_commit_hash_is_still_refused(self):
+        # The mirror of the hash-before-mint case: every match is checked,
+        # so an exempt hash after a real mint does not let the mint out.
+        with self.assertRaises(hand.Refused) as caught:
+            publish.post({"text": "mint 7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU, "
+                                  "fixed in aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                          "quote_of": "555"})
+        self.assertEqual(caught.exception.detail["rule"], "outward_ticker")
+        self.assertEqual(self.posted(), [])
+
+    def test_a_bare_checksummed_evm_address_is_still_refused(self):
+        # Git prints SHAs in lowercase; a mixed-case 40-hex run with no `0`
+        # is a bare checksummed EVM address, not a commit hash, so the
+        # lowercase-only exemption must not let it through.
+        with self.assertRaises(hand.Refused) as caught:
+            publish.post({"text": "send it to aBcDeF123456789aBcDeF123456789aBcDeF1234 please",
+                          "quote_of": "555"})
+        self.assertEqual(caught.exception.detail["rule"], "outward_ticker")
+        self.assertEqual(self.posted(), [])
 
     def test_a_plain_quote_goes_out_and_tiny_in_lowercase_is_a_word(self):
         result = publish.post({"text": "a tiny agent kept the same memory layer for a week, it held", "quote_of": "555"})
