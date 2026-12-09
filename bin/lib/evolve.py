@@ -1927,6 +1927,8 @@ class FileProposer:
             path = self.folder / f"cand-{request['cand']}.json"
         try:
             return json.loads(path.read_text(encoding="utf-8"))
+        except RecursionError:
+            raise EvolveError(f"{path}: nested too deeply") from None
         except (OSError, ValueError) as exc:
             raise EvolveError(f"{path}: {exc}") from None
 
@@ -1935,6 +1937,8 @@ class FileProposer:
         path = self.folder / f"fix-{request['slug']}.json"
         try:
             return json.loads(path.read_text(encoding="utf-8"))
+        except RecursionError:
+            raise EvolveError(f"{path}: nested too deeply") from None
         except (OSError, ValueError) as exc:
             raise EvolveError(f"{path}: {exc}") from None
 
@@ -1946,6 +1950,8 @@ class FileProposer:
             return None
         try:
             return json.loads(path.read_text(encoding="utf-8"))
+        except RecursionError:
+            raise EvolveError(f"{path}: nested too deeply") from None
         except (OSError, ValueError) as exc:
             raise EvolveError(f"{path}: {exc}") from None
 
@@ -2876,7 +2882,7 @@ class SearchBudget:
     def used(self) -> int:
         try:
             value = json.loads(self.path.read_text(encoding="utf-8")).get("used")
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, RecursionError, AttributeError):
             return 0
         return value if isinstance(value, int) else 0
 
@@ -3072,7 +3078,7 @@ def pending_research(gdir: Path, i: int, learning: Mapping[str, Any]) -> Json:
     and the searches run on them ({} when there is none)."""
     try:
         saved = json.loads((gdir / f"cand-{i}.research.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     if (isinstance(saved, dict) and isinstance(saved.get("pending"), dict)
             and (saved.get("learning") or {}).get("hash") == learning.get("hash")):
@@ -3085,7 +3091,7 @@ def saved_research(gdir: Path, i: int, learning: Mapping[str, Any]) -> Json | No
     learning's text."""
     try:
         saved = json.loads((gdir / f"cand-{i}.research.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     if (isinstance(saved, dict) and isinstance(saved.get("research"), dict)
             and (saved.get("learning") or {}).get("hash") == learning.get("hash")):
@@ -3343,6 +3349,8 @@ class FileReviewer:
             if path.is_file():
                 try:
                     return json.loads(path.read_text(encoding="utf-8"))
+                except RecursionError:
+                    raise EvolveError(f"{path}: nested too deeply") from None
                 except (OSError, ValueError) as exc:
                     raise EvolveError(f"{path}: {exc}") from None
         return {"verdict": "approve", "findings": [], "note": "the operator's own proposal: no reviewer turn"}
@@ -6273,7 +6281,7 @@ def _saved_proposal(gdir: Path, i: int, learning: Mapping[str, Any]) -> Json | N
     was for this learning's text."""
     try:
         saved = json.loads((gdir / f"cand-{i}.proposal.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(saved, dict) or not isinstance(saved.get("proposal"), dict):
         return None
@@ -6294,7 +6302,7 @@ def load_rounds(gdir: Path, i: int, learning: Mapping[str, Any]) -> list[Json]:
     cand-<i>.proposal.json: that is round 1."""
     try:
         saved = json.loads(rounds_path(gdir, i).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         saved = None
     if isinstance(saved, dict) and isinstance(saved.get("rounds"), list):
         if (saved.get("learning") or {}).get("hash") == learning.get("hash"):

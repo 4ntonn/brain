@@ -1342,6 +1342,96 @@ class GenerationMetaNestedTooDeeply(unittest.TestCase):
         self.assertEqual(evolve.generations_today(), 1)
 
 
+class GenerationFilesNestedTooDeeply(unittest.TestCase):
+    """evolve.FileProposer/FileReviewer: an operator file nested too deeply
+    is a clean EvolveError, not a crash — the same defect class as
+    first_json/run_json above, at the generation files the run reads back."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.folder = Path(self.tmp.name)
+        self.nested = '{"a": ' + "[" * 200_000 + "]" * 200_000 + "}"
+        with self.assertRaises(RecursionError):
+            json.loads(self.nested)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_a_proposal_nested_too_deeply_fails_saying_so(self):
+        (self.folder / "cand-1.json").write_text(self.nested, encoding="utf-8")
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.FileProposer(self.folder).propose({"cand": 1, "gen": 1})
+        self.assertIn("nested too deeply", str(err.exception))
+
+    def test_a_fix_nested_too_deeply_fails_saying_so(self):
+        (self.folder / "fix-x.json").write_text(self.nested, encoding="utf-8")
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.FileProposer(self.folder).fix({"slug": "x"})
+        self.assertIn("nested too deeply", str(err.exception))
+
+    def test_a_research_file_nested_too_deeply_fails_saying_so(self):
+        (self.folder / "cand-1.research.json").write_text(self.nested, encoding="utf-8")
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.FileProposer(self.folder).research({"cand": 1, "gen": 1})
+        self.assertIn("nested too deeply", str(err.exception))
+
+    def test_a_review_nested_too_deeply_fails_saying_so(self):
+        (self.folder / "cand-1.review.json").write_text(self.nested, encoding="utf-8")
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.FileReviewer(self.folder).review({"cand": 1, "round": 1})
+        self.assertIn("nested too deeply", str(err.exception))
+
+    def test_a_proposal_that_parses_still_reads(self):
+        (self.folder / "cand-1.json").write_text('{"title": "t"}', encoding="utf-8")
+        self.assertEqual(
+            evolve.FileProposer(self.folder).propose({"cand": 1, "gen": 1}),
+            {"title": "t"},
+        )
+
+
+class ResumedGenerationFilesNestedTooDeeply(unittest.TestCase):
+    """evolve resume reads: a generation file nested too deeply is the
+    fallback (no searches used, no pending research, no saved proposal,
+    no rounds), not a crash — the same defect class as the operator files
+    above, at the files a restarted run reads back."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.gdir = Path(self.tmp.name)
+        self.nested = '{"a": ' + "[" * 200_000 + "]" * 200_000 + "}"
+        with self.assertRaises(RecursionError):
+            json.loads(self.nested)
+        self.learning = {"id": "m1", "hash": "h"}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_a_searches_file_nested_too_deeply_counts_as_zero(self):
+        (self.gdir / "searches.json").write_text(self.nested, encoding="utf-8")
+        self.assertEqual(evolve.SearchBudget(self.gdir).used(), 0)
+
+    def test_a_searches_file_that_parses_still_counts(self):
+        (self.gdir / "searches.json").write_text('{"used": 3}', encoding="utf-8")
+        self.assertEqual(evolve.SearchBudget(self.gdir).used(), 3)
+
+    def test_pending_research_nested_too_deeply_is_none_pending(self):
+        (self.gdir / "cand-1.research.json").write_text(self.nested, encoding="utf-8")
+        self.assertEqual(evolve.pending_research(self.gdir, 1, self.learning), {})
+
+    def test_saved_research_nested_too_deeply_is_none_saved(self):
+        (self.gdir / "cand-1.research.json").write_text(self.nested, encoding="utf-8")
+        self.assertIsNone(evolve.saved_research(self.gdir, 1, self.learning))
+
+    def test_a_saved_proposal_nested_too_deeply_is_none_saved(self):
+        (self.gdir / "cand-1.proposal.json").write_text(self.nested, encoding="utf-8")
+        self.assertIsNone(evolve._saved_proposal(self.gdir, 1, self.learning))
+
+    def test_rounds_nested_too_deeply_are_no_rounds(self):
+        (self.gdir / "cand-1.rounds.json").write_text(self.nested, encoding="utf-8")
+        self.assertEqual(evolve.load_rounds(self.gdir, 1, self.learning), [])
+
+
+
 class Credit(EvolveCase):
     def history(self, points):
         path = self.root / "history.json"
