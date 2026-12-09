@@ -52,6 +52,7 @@ from __future__ import annotations
 import argparse
 import fcntl
 import json
+import math
 import os
 import re
 import shlex
@@ -868,10 +869,31 @@ def run(date: str, only: str | None = None, dry_run: bool = False, claude: Claud
     return {"ok": True, "cycle": date, "done": done}
 
 
+def _cost_value(row: Json) -> float:
+    """One ledger row's cost as a finite number, or 0.0.
+
+    A row's cost_usd is untrusted data (the ledger is append-only and a
+    torn write can leave anything behind), so only a real, finite number
+    counts: a string "0.5" used to raise TypeError on the sum, a bool True
+    used to add $1, and a NaN made the total nan, which json.dumps prints
+    as a bare NaN that jq and JSON.parse reject. A JSON integer too large
+    for a float raises OverflowError on float() — it is skipped, not a
+    crash.
+    """
+    value = row.get("cost_usd")
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0.0
+    try:
+        number = float(value)
+    except (OverflowError, ValueError):
+        return 0.0
+    return number if math.isfinite(number) else 0.0
+
+
 def status() -> Json:
     days = sorted(d for d in CYCLES.iterdir() if d.is_dir()) if CYCLES.is_dir() else []
     if not days:
-        return {"cycles": 0}
+        return {"cycles": 0, "cost_read_error": False}
     day = days[-1]
     costs: list[Json] = []
     cost_read_error = False
@@ -900,10 +922,16 @@ def status() -> Json:
             continue
         if isinstance(row, dict):
             costs.append(row)
+    total = sum(_cost_value(c) for c in costs)
+    # Two huge rows can still sum past float range; a non-finite total
+    # would print as Infinity and break every JSON consumer, so it reads
+    # as zero rather than crashing the report.
+    if not math.isfinite(total):
+        total = 0.0
     return {"cycles": len(days), "latest": day.name,
             "stages": {s: (day / OUTPUT[s]).exists() for s in STAGES},
             "error": read_json(day / "error.json"),
-            "cost_usd": round(sum(c.get("cost_usd") or 0 for c in costs), 2),
+            "cost_usd": round(total, 2),
             "cost_read_error": cost_read_error,
             "tracking": (read_json(day / "filed.json", {}) or {}).get("tracking"),
             "stopped": (CYCLES / "STOP").exists()}

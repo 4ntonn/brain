@@ -721,6 +721,42 @@ class StatusTest(unittest.TestCase):
         self._write_costs('{"cost_usd": 1.5}\n{"cost_usd": 0.5}\n')
         self.assertEqual(cycle.status()["cost_usd"], 2.0)
 
+    def test_no_cycle_days_yet_still_reports_cost_read_error(self):
+        # The early return used to omit cost_read_error, so status() had
+        # two shapes and status()["cost_read_error"] raised KeyError with
+        # no cycle days yet (tiny-terminal, review 2026-12-09).
+        self.day.rmdir()
+        out = cycle.status()
+        self.assertEqual(out, {"cycles": 0, "cost_read_error": False})
+
+    def test_a_string_cost_is_not_summed_and_does_not_crash(self):
+        self._write_costs('{"cost_usd": 1.5}\n{"cost_usd": "0.5"}\n')
+        out = cycle.status()
+        self.assertEqual(out["cost_usd"], 1.5)
+        json.loads(json.dumps(out))  # the report stays valid JSON
+
+    def test_a_bool_cost_is_not_summed(self):
+        self._write_costs('{"cost_usd": 1.5}\n{"cost_usd": true}\n')
+        self.assertEqual(cycle.status()["cost_usd"], 1.5)
+
+    def test_a_nan_cost_does_not_poison_the_total(self):
+        self._write_costs('{"cost_usd": 1.5}\n{"cost_usd": NaN}\n')
+        out = cycle.status()
+        self.assertEqual(out["cost_usd"], 1.5)
+        json.loads(json.dumps(out))  # no bare NaN in the report
+
+    def test_a_huge_integer_cost_is_skipped_not_a_crash(self):
+        # math.isfinite converts to float, so a 400-digit JSON integer
+        # raises OverflowError there; it must be skipped, not crash.
+        self._write_costs('{"cost_usd": 1.5}\n{"cost_usd": ' + "1" * 400 + "}\n")
+        self.assertEqual(cycle.status()["cost_usd"], 1.5)
+
+    def test_a_total_past_float_range_stays_valid_json(self):
+        self._write_costs('{"cost_usd": 1e308}\n{"cost_usd": 1e308}\n')
+        out = cycle.status()
+        self.assertEqual(out["cost_usd"], 0.0)
+        json.loads(json.dumps(out))  # no Infinity in the report
+
 
 class AppendCostRowTest(unittest.TestCase):
     """_append_cost_row: a torn last line is terminated before the next row,
