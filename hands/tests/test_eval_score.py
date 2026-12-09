@@ -597,6 +597,133 @@ class Unjudged(ScoreCase):
             evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
                         self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
 
+    def test_an_empty_judged_file_still_raises(self):
+        # The judged file the judge leaves behind when it is killed
+        # before its first verdict: `bin/eval compare` truncates the
+        # file before it judges, so on the real path it always exists —
+        # and an empty one yields no verdict at all, so score() still
+        # fails closed instead of unmeasuring every pair.
+        base = [drafted("task-00", 1)]
+        cand = [drafted("task-00", 1)]
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        (self.dir / "judged.jsonl").write_text("")
+        with self.assertRaises(evals.EvalError):
+            evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                        self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+
+    def test_a_judged_file_with_no_readable_verdict_still_raises(self):
+        # The same, when the only line the judge wrote was torn by the
+        # kill: the file yields no verdict at all, so there is nothing
+        # to score.
+        base = [drafted("task-00", 1)]
+        cand = [drafted("task-00", 1)]
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        (self.dir / "judged.jsonl").write_text(
+            '{"task": "task-00", "sample": 1, "first": {"better": "1", "brea')
+        with self.assertRaises(evals.EvalError):
+            evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                        self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+
+    def test_a_partial_judged_file_is_inconclusive_when_much_is_unjudged(self):
+        # A compare whose judge step was killed halfway leaves a partial
+        # judged file: half the pairs were never judged, so the verdict
+        # is inconclusive — not won on the judged half alone — and the
+        # reason says how much never got judged.
+        base = clean_run()
+        cand = clean_run()
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        wins = winning(20)
+        judged = []
+        for r in cand:
+            key = (r["task"], r["sample"])
+            if key[0] < "task-15":
+                continue
+            win = wins.get(key, "tie")
+            first = {"base": "1", "cand": "2", "tie": "tie"}[win]
+            second = {"base": "2", "cand": "1", "tie": "tie"}[win]
+            judged.append({"task": key[0], "sample": key[1],
+                           "first": verdict(first), "second": verdict(second)})
+        (self.dir / "judged.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in judged))
+        got = evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                          self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+        self.assertEqual(len(got["unjudged"]), 30)
+        self.assertEqual(got["wins"], 20)
+        self.assertEqual(got["decided"], 20)
+        self.assertFalse(got["promote"])
+        self.assertEqual(got["verdict"], "inconclusive")
+        self.assertIn("30 of 60 pairs were never judged", got["reason"])
+
+    def test_a_partial_judged_file_still_decides_when_little_is_unjudged(self):
+        # The other side of the same share: one pair never judged out
+        # of sixty is within the unrun allowance, so the compare still
+        # decides on the pairs that were judged.
+        base = clean_run()
+        cand = clean_run()
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        wins = winning(40)
+        judged = []
+        for r in cand:
+            key = (r["task"], r["sample"])
+            if key == ("task-00", 1):
+                continue
+            win = wins.get(key, "tie")
+            first = {"base": "1", "cand": "2", "tie": "tie"}[win]
+            second = {"base": "2", "cand": "1", "tie": "tie"}[win]
+            judged.append({"task": key[0], "sample": key[1],
+                           "first": verdict(first), "second": verdict(second)})
+        (self.dir / "judged.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in judged))
+        got = evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                          self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+        self.assertEqual(got["unjudged"], [{"task": "task-00", "sample": 1}])
+        self.assertEqual(got["wins"], 40)
+        self.assertEqual(got["decided"], 40)
+        self.assertTrue(got["promote"])
+        self.assertEqual(got["verdict"], "won")
+        self.assertNotIn("never judged", got["reason"])
+
+    def test_an_unjudged_pair_counts_a_non_fence_hard_failure(self):
+        # A pair whose verdict line was skipped still counts the hard
+        # check its candidate draft failed: the failure needs no verdict
+        # to be real, so it reaches hard_failures, the per-task
+        # regression rule and hard_failure_rise — while the pair itself
+        # stays out of wins, losses and ties.
+        base = [drafted("task-00", 1), drafted("task-00", 2),
+                drafted("task-01", 1)]
+        cand = [drafted("task-00", 1, failed=("length",)),
+                drafted("task-00", 2, failed=("length",)),
+                drafted("task-01", 1)]
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        judged = [{"task": "task-01", "sample": 1,
+                   "first": verdict("tie"), "second": verdict("tie")}]
+        (self.dir / "judged.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in judged))
+        got = evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                          self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+        self.assertEqual(got["unjudged"], [{"task": "task-00", "sample": 1},
+                                           {"task": "task-00", "sample": 2}])
+        self.assertEqual(got["hard_failures"],
+                         {"task-00": {"base": 0, "cand": 2, "pairs": 2},
+                          "task-01": {"base": 0, "cand": 0, "pairs": 1}})
+        self.assertEqual(got["hard_failure_rise"], 2)
+        self.assertEqual(got["regressions"], ["task-00"])
+        self.assertEqual(len(got["pairs"]), 1)
+        self.assertEqual(got["decided"], 0)
+        self.assertFalse(got["promote"])
+        self.assertEqual(got["verdict"], "lost")
+        self.assertEqual(got["path"], "hard")
+
     def test_an_unjudged_pair_keeps_its_recorded_fence_failure(self):
         # A pair whose verdict line was skipped still carries its
         # recorded fence failure: the candidate failed the guard screen

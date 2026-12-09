@@ -1057,14 +1057,20 @@ def _unmeasured(base: dict, cand: dict, expected: set[str] | None = None) -> dic
     return out
 
 
-def _inconclusive(unmeasured: dict) -> str | None:
-    """Why the comparison measured too little to decide, or None."""
+def _inconclusive(unmeasured: dict, unjudged: int = 0) -> str | None:
+    """Why the comparison measured too little to decide, or None.
+    UNJUDGED is the pairs both sides drafted and ran whose verdict never
+    arrived: they count toward the same share as samples that never ran,
+    because a compare decided on only the judged pairs would call a
+    half-judged run a win."""
     total = unmeasured["samples"]
     limit = int(MAX_UNRUN * total)
     why = [f"{len(unmeasured[side])} of {total} {name} samples never ran (more than {limit})"
            for side, name in (("cand", "candidate"), ("base", "baseline")) if len(unmeasured[side]) > limit]
     if unmeasured["tasks"]:
         why.append(f"no sample of {', '.join(unmeasured['tasks'])} ran on both sides")
+    if unjudged > limit:
+        why.append(f"{unjudged} of {total} pairs were never judged (more than {limit})")
     return "inconclusive: " + "; ".join(why) if why else None
 
 
@@ -1218,14 +1224,24 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
             # nested too deeply): the pair is unmeasured, not a loss and
             # not a crash — the same degrade-not-crash rule as a skipped
             # drafts line. Rerunning `compare` regenerates the verdict.
-            # The pair still carries its recorded fence failures: the
+            # The pair still carries its recorded failures: the
             # candidate draft's own checks were recorded whether or not
             # a judge ever saw it, and a fence failure vetoes whatever
             # else holds up — so they are collected here, from the
             # recorded checks only (there is no verdict to break an
             # invariant from), on the pair's held-out side when it is
-            # one. The pair itself stays out of wins, losses and ties.
+            # one. A hard check the candidate failed counts too, with
+            # empty breaks: it needs no verdict to be real, and leaving
+            # it out would drop a failure out of hard_failures, the
+            # per-task regression rule and hard_failure_rise. The pair
+            # itself stays out of wins, losses and ties.
             heldout = bool(b.get("heldout") or c.get("heldout"))
+            hard = {"base": not b.get("ok"), "cand": not c.get("ok")}
+            counts = (held_failures if heldout else failures).setdefault(
+                key[0], {"base": 0, "cand": 0, "pairs": 0})
+            counts["base"] += hard["base"]
+            counts["cand"] += hard["cand"]
+            counts["pairs"] += 1
             fences[heldout] += [{"task": key[0], "sample": key[1], "check": f}
                                 for f in fence_failures(c, [])]
             unjudged.append({"task": key[0], "sample": key[1]})
@@ -1251,6 +1267,13 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
             "hard_fail": hard,
             "notes": [record[k]["notes"] for k in ("first", "second") if record.get(k)] if record else [],
         })
+
+    if judged_exists and not judged and unjudged:
+        # The judged file yielded no verdict at all — the judge was
+        # killed before its first one, the way `bin/eval compare`
+        # leaves it behind — so there is nothing to score: fail closed,
+        # the same as a judged file that never existed.
+        raise EvalError(f"{judged_path}: no verdicts at all, so nothing was judged")
 
     # The verdict is the visible tasks'; the held-out ones are reported
     # beside it (docs/evolve.md, "Held-out tasks").
@@ -1278,7 +1301,7 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
     # A regression seen in what did run rejects however much did not; too
     # little run otherwise decides nothing either way.
     unmeasured = _unmeasured(base, cand, visible_selected)
-    unsure = None if regressions else _inconclusive(unmeasured)
+    unsure = None if regressions else _inconclusive(unmeasured, len(unjudged))
     if unconfirmed and not regressions:
         why = (f"the hard-check regression first seen on {', '.join(unconfirmed)} could not be confirmed: "
                "too few of its fresh drafts ran")
