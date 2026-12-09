@@ -215,7 +215,11 @@ def _blank_idioms(plain: str, leet: str) -> tuple[str, str]:
     span!") matches in neither. So the leet reading is also searched
     with trailing punctuation ("!", "$", "@" after a letter, before
     spacing or the end) spaced out, where it cannot stick to a word. Blanking the union of
-    every span found keeps all of these from being held."""
+    every span found keeps all of these from being held. A stray word
+    keeps its whole token: in the spaced reading "spic naz! and span!"
+    captures only "naz", and blanking the "!" with the idiom would
+    delete the leet "i" that makes it "nazi", so a trailing "!", "$"
+    or "@" on a stray word is restored with it."""
     if _IDIOM_PATTERN is None:
         return plain, leet
     spans: list[tuple[int, int]] = []
@@ -229,7 +233,15 @@ def _blank_idioms(plain: str, leet: str) -> tuple[str, str]:
             spans.append(match.span())
             for group in range(1, (match.lastindex or 0) + 1):
                 if match.group(group):
-                    strays.append(match.span(group))
+                    start, end = match.span(group)
+                    # The complete original stray token: a trailing
+                    # "!", "$" or "@" is a leet letter ("naz!"), not
+                    # punctuation the idiom may blank (see above).
+                    if (end < len(plain) and plain[end] in "!$@"
+                            and (end + 1 == len(plain)
+                                 or not plain[end + 1].isalnum())):
+                        end += 1
+                    strays.append((start, end))
     out = []
     for text in (plain, leet):
         chars = list(text)

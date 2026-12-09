@@ -60,6 +60,9 @@ class HatefulTest(unittest.TestCase):
         self.assertTrue(slurs.hateful("news from Niger, say n1ger"))
         self.assertTrue(slurs.hateful("chink nazi of light"))
         self.assertTrue(slurs.hateful("spic nazi and span"))
+        # A stray slur whose last letter is leet punctuation, inside an
+        # idiom that ends in punctuation too, is still a slur.
+        self.assertTrue(slurs.hateful("spic naz! and span!"))
         # A slur outside an idiom is not built into another idiom by the
         # first idiom's removal (see test_screen).
         self.assertTrue(slurs.hateful("chink spic of and span light"))

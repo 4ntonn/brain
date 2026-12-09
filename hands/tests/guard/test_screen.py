@@ -137,11 +137,20 @@ class ScreenTest(unittest.TestCase):
     def test_a_slur_between_idiom_words_is_still_held(self):
         # _LOOSE_GAP let one stray word sit between idiom words, and the
         # idiom was removed whole — taking the slur between its words with it.
-        for text in ("chink nazi of light", "spic nazi and span", "a chink of nazi light"):
+        for text, term in (("chink nazi of light", "nazi"), ("spic nazi and span", "nazi"),
+                           ("a chink of nazi light", "nazi"),
+                           # The stray word's last letter is leet punctuation
+                           # ("naz!") and the idiom's last word carries some
+                           # too ("span!"): only the spaced reading matches,
+                           # and it captures "naz" — blanking must keep the
+                           # whole stray token, "!" and all, or "nazi" is
+                           # deleted with the idiom.
+                           ("spic naz! and span!", "nazi"), ("chink naz! of light!", "nazi"),
+                           ("spic nigg@ and span!", "nigga")):
             for direction in DIRECTIONS:
                 found = screen_text(text, direction)
                 self.assertIsNotNone(found, (text, direction))
-                self.assertEqual(found.term, "nazi", text)
+                self.assertEqual(found.term, term, text)
 
     def test_a_slur_outside_an_idiom_is_not_built_into_another(self):
         # One idiom's removal must not assemble another idiom out of words
@@ -157,7 +166,8 @@ class ScreenTest(unittest.TestCase):
     def test_an_idiom_with_a_harmless_stray_word_is_still_exempt(self):
         # The stray word survives the idiom's removal, so it is still
         # screened — but a harmless one leaves nothing to hold.
-        for text in ("everything is spic and really span", "a chink of pure light"):
+        for text in ("everything is spic and really span", "a chink of pure light",
+                     "spic really! and span!"):
             for direction in DIRECTIONS:
                 self.assertIsNone(screen_text(text, direction), (text, direction))
 

@@ -378,6 +378,22 @@ term made of one repeated letter, which keeps its count (`x{3,}`). Otherwise
 `xxx` would read as `x+` and hold "x.com" and "on X". `xxx`, `XXXX` and `kkk`
 are still held. `hands/tests/guard/test_screen.py` pins this.
 
+**Plain words that share a slur's letters.** A few turns of phrase contain a
+listed word and mean nothing by it (`lexicon.IDIOMS`): "spic and span" (and
+its `&` spellings), "chink(s) of light" and "chink(s) in the armor/armour".
+The screen blanks those phrases out before matching, in their plain and
+leetspeak spellings alike ("$pic and span", "5pic and span!"), so they are
+not held; a stray word the phrase survives ("chink nazi of light", "spic
+naz! and span!") stays in the text and is still screened. The country
+"Niger" is not an idiom: it reads as the slur only because the screen
+collapses the slur's doubled `g`, so a bare "niger" is let through only in
+country context — after "in"/"from", after "capital of" and its like, at
+the start of the text, or possessive in one of those contexts ("Niger's
+uranium") or after "and" ("France and Niger's relations"). A hostile
+one-`g` use ("you niger", "dirty niger scum") and the leet spellings
+("n1ger", "n!ger") are still held. `hands/tests/guard/test_screen.py` and
+`hands/tests/test_slurs.py` pin this.
+
 The judge runs through the core (`inference_agent_chat_simple`), so the model
 key stays in the core's encrypted store. It fails closed: an unreachable core
 or an unreadable verdict is a hold. `SAFETY_JUDGE=0` turns it off, leaving the
