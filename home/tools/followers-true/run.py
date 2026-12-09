@@ -30,9 +30,10 @@ cannot be read or written (it is never rewritten).
 """
 import datetime as dt
 import fcntl
+from fractions import Fraction
 import json
+import math
 import os
-import statistics
 import subprocess
 import sys
 import time
@@ -42,7 +43,9 @@ MAX_SHARE = 0.25      # an implausible reading is more than 25% away ...
 MAX_ABS = 30          # ... and more than 30 followers away
 AGREE_SHARE = 0.02    # two readings agree when within 2%
 LOCK_WAIT_SECS = 10
+MAX_LOCK_WAIT_SECS = 60
 CALL_TIMEOUT_SECS = 60
+MAX_READ_TIMEOUT_SECS = 300
 METRIC = "x.followers"
 
 
@@ -71,10 +74,25 @@ def stamp(when):
     return when.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _env_seconds(name, default, *, max_value, allow_zero=False):
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    if not raw or not raw.isascii() or raw != raw.strip() or "_" in raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        return default
+    if not math.isfinite(value) or value < 0 or value > max_value or (not allow_zero and value == 0):
+        return default
+    return value
+
+
 def read_raw():
     """The newest raw count and when it was read: (int, str)."""
     cli = os.environ.get("TEENY_CLI", "bin/teeny")
-    timeout = float(os.environ.get("FOLLOWERS_TRUE_READ_TIMEOUT", CALL_TIMEOUT_SECS))
+    timeout = _env_seconds("FOLLOWERS_TRUE_READ_TIMEOUT", CALL_TIMEOUT_SECS, max_value=MAX_READ_TIMEOUT_SECS)
     try:
         proc = subprocess.run([cli, "pulse"], capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -83,7 +101,7 @@ def read_raw():
         raise ReadFailed(f"could not run {cli}: {exc}") from None
     try:
         answer = json.loads(proc.stdout)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise ReadFailed(f"pulse did not answer JSON: {(proc.stdout + proc.stderr)[:200]}") from None
     if not isinstance(answer, dict) or answer.get("status") != "ok":
         raise ReadFailed(f"pulse refused: {json.dumps(answer)[:200]}")
@@ -139,8 +157,28 @@ def window(rows):
     return out[-WINDOW:]
 
 
+def _median(values):
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[mid]
+    total = ordered[mid - 1] + ordered[mid]
+    return total // 2 if total % 2 == 0 else Fraction(total, 2)
+
+
+def _json_median(value):
+    if isinstance(value, Fraction):
+        try:
+            return float(value)
+        except OverflowError:
+            # Even-length median of ints with an odd sum always has denominator 2;
+            # emit the exact half-integer string instead of silently truncating 0.5.
+            return f"{value.numerator // value.denominator}.5"
+    return value
+
+
 def agree(a, b):
-    return abs(a - b) <= AGREE_SHARE * max(abs(a), abs(b), 1)
+    return abs(a - b) <= Fraction(str(AGREE_SHARE)) * max(abs(a), abs(b), 1)
 
 
 def judge(rows, raw):
@@ -150,13 +188,13 @@ def judge(rows, raw):
     current = last["accepted"] if last else raw
     line = {"raw": raw}
     if len(kept) < WINDOW:
-        median = statistics.median(kept) if kept else None
-        line.update(accepted=raw, verdict="accepted", median5=median)
+        median = _median(kept) if kept else None
+        line.update(accepted=raw, verdict="accepted", median5=_json_median(median))
         return line
-    median = statistics.median(kept)
-    line["median5"] = median
+    median = _median(kept)
+    line["median5"] = _json_median(median)
     gap = abs(raw - median)
-    if not (gap > MAX_SHARE * median and gap > MAX_ABS):
+    if not (gap > Fraction(str(MAX_SHARE)) * median and gap > MAX_ABS):
         line.update(accepted=raw, verdict="accepted")
     elif last is not None and last.get("pending") and agree(raw, last["raw"]):
         line.update(accepted=raw, verdict="confirmed", pending_raw=last["raw"])
@@ -170,7 +208,7 @@ def judge(rows, raw):
 def lock(path):
     """An exclusive lock beside the series, waited for up to LOCK_WAIT_SECS.
     The open file holds it; None when another run kept it."""
-    wait = float(os.environ.get("FOLLOWERS_TRUE_LOCK_WAIT", LOCK_WAIT_SECS))
+    wait = _env_seconds("FOLLOWERS_TRUE_LOCK_WAIT", LOCK_WAIT_SECS, max_value=MAX_LOCK_WAIT_SECS, allow_zero=True)
     fh = open(path + ".lock", "a")
     deadline = time.monotonic() + wait
     while True:
@@ -260,6 +298,8 @@ def stats(args):
     if len(args) > 1:
         return None
     if args:
+        if not (args[0].isascii() and args[0].isdigit()):
+            return None
         try:
             days = int(args[0])
         except ValueError:
