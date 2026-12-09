@@ -1432,6 +1432,187 @@ class ResumedGenerationFilesNestedTooDeeply(unittest.TestCase):
 
 
 
+class EvalStateReportNestedTooDeeply(unittest.TestCase):
+    """evolve eval/state reads: a report, marker, task list or doctor file
+    nested too deeply is its fallback (no notes, no run, no tasks, no
+    report, not red), not a crash — the same defect class as the
+    generation files above, at the eval and state files the run reads
+    back."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.state = self.root / "state"
+        self.nested = '{"a": ' + "[" * 200_000 + "]" * 200_000 + "}"
+        with self.assertRaises(RecursionError):
+            json.loads(self.nested)
+        self._old = {k: os.environ.get(k) for k in
+                     ("TEENY_ROOT", "TEENY_STATE", "TEENY_SECRETS", "EVOLVE_DOCTOR")}
+        os.environ["TEENY_ROOT"] = str(self.root)
+        os.environ["TEENY_STATE"] = str(self.state)
+        os.environ["TEENY_SECRETS"] = str(self.root / "secrets")
+        os.environ["EVOLVE_DOCTOR"] = "/bin/true"
+
+    def tearDown(self):
+        for key, value in self._old.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+        self.tmp.cleanup()
+
+    def _write(self, rel, text):
+        path = evolve.evolve_dir() / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_judge_notes_nested_too_deeply_are_no_notes(self):
+        self._write("gen-1/eval/cand-1/report.json", self.nested)
+        self.assertEqual(
+            evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()), [])
+
+    def test_judge_notes_that_parse_still_read(self):
+        self._write("gen-1/eval/cand-1/report.json", json.dumps(
+            {"pairs": [{"task": "t1", "winner": "base", "notes": ["n1", "n2", "n3"]}]}))
+        self.assertEqual(
+            evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()),
+            [{"task": "t1", "notes": ["n1", "n2"]}])
+
+    def test_a_saved_affected_nested_too_deeply_is_measured_again(self):
+        self._write("1/eval/cand-1/affected.json", self.nested)
+        done = subprocess.CompletedProcess(["bin/eval"], 0,
+                                           '{"tasks": ["t1"], "all": false, "why": {}}', "")
+        with unittest.mock.patch.object(evolve, "_eval", return_value=done):
+            got = evolve.affected({"gen": 1, "cand": 1, "worktree": "wt", "base": "abc"})
+        self.assertEqual(got["tasks"], ["t1"])
+
+    def test_an_affected_answer_nested_too_deeply_fails_saying_so(self):
+        done = subprocess.CompletedProcess(["bin/eval"], 0, self.nested, "")
+        with unittest.mock.patch.object(evolve, "_eval", return_value=done):
+            with self.assertRaises(evolve.EvolveError) as err:
+                evolve.affected({"gen": 1, "cand": 1, "worktree": "wt", "base": "abc"})
+        self.assertIn("did not answer JSON", str(err.exception))
+
+    def test_a_run_marker_nested_too_deeply_is_not_a_run(self):
+        run = self.root / "run"
+        run.mkdir()
+        (run / evolve.RUN_MARK).write_text(self.nested, encoding="utf-8")
+        self.assertFalse(evolve._ran(run, ["t1"], 2, "default"))
+
+    def test_a_run_marker_that_parses_still_counts(self):
+        run = self.root / "run"
+        run.mkdir()
+        (run / evolve.RUN_MARK).write_text(
+            json.dumps({"tasks": ["t1"], "samples": 2, "key": "default"}), encoding="utf-8")
+        self.assertTrue(evolve._ran(run, ["t1"], 2, "default"))
+
+    def test_a_baseline_task_list_nested_too_deeply_is_no_tasks(self):
+        base = evolve.Baseline("abc", 2, "k", root=self.root)
+        base.folder.mkdir(parents=True)
+        (base.folder / "tasks.json").write_text(self.nested, encoding="utf-8")
+        self.assertEqual(base.tasks(), set())
+
+    def test_a_baseline_task_list_that_parses_still_reads(self):
+        base = evolve.Baseline("abc", 2, "k", root=self.root)
+        base.folder.mkdir(parents=True)
+        (base.folder / "tasks.json").write_text('["t1", "t2"]', encoding="utf-8")
+        self.assertEqual(base.tasks(), {"t1", "t2"})
+
+    def _evaluator(self, gdir):
+        cfg = {"EVOLVE_PROBES": 0, "EVOLVE_EVAL_PAIRS": 12, "EVOLVE_EVAL_SAMPLES": 2}
+        return evolve.TargetedEvaluator(cfg, None, "abc", gdir)
+
+    def _eval_folders(self, gdir):
+        run = gdir / "eval" / "cand-1" / "run"
+        compare = gdir / "eval" / "cand-1" / "compare"
+        run.mkdir(parents=True)
+        compare.mkdir(parents=True)
+        (run / evolve.RUN_MARK).write_text(
+            json.dumps({"tasks": ["t1"], "samples": 8, "key": "default"}), encoding="utf-8")
+        return run, compare
+
+    def test_a_saved_report_nested_too_deeply_is_not_reusable(self):
+        gdir = self.root / "gen-1"
+        _, compare = self._eval_folders(gdir)
+        (compare / "report.json").write_text(self.nested, encoding="utf-8")
+        self.assertIsNone(self._evaluator(gdir)._saved_report({"cand": 1}, ["t1"]))
+
+    def test_a_saved_report_that_parses_is_reusable(self):
+        gdir = self.root / "gen-1"
+        _, compare = self._eval_folders(gdir)
+        (compare / "report.json").write_text(
+            json.dumps({"tasks": ["t1"], "verdict": "pass"}), encoding="utf-8")
+        self.assertEqual(
+            self._evaluator(gdir)._saved_report({"cand": 1}, ["t1"])["verdict"], "pass")
+
+    def test_a_pending_report_nested_too_deeply_is_not_pending(self):
+        compare = self.root / "compare"
+        compare.mkdir()
+        (compare / "report.json").write_text(self.nested, encoding="utf-8")
+        self.assertIsNone(evolve.TargetedEvaluator._pending(compare))
+
+    def test_a_pending_report_that_parses_still_waits(self):
+        compare = self.root / "compare"
+        compare.mkdir()
+        (compare / "report.json").write_text(
+            json.dumps({"confirm": ["t1"]}), encoding="utf-8")
+        self.assertEqual(
+            evolve.TargetedEvaluator._pending(compare), {"confirm": ["t1"]})
+
+    def test_a_report_nested_too_deeply_is_no_report(self):
+        path = self._write("aa.json", self.nested)
+        self.assertIsNone(evolve._report(path))
+
+    def test_a_report_that_parses_still_reads(self):
+        path = self._write("aa.json", '{"a": 1}')
+        self.assertEqual(evolve._report(path), {"a": 1})
+
+    def test_a_doctor_report_nested_too_deeply_is_not_red(self):
+        (self.state / "doctor.json").parent.mkdir(parents=True, exist_ok=True)
+        (self.state / "doctor.json").write_text(self.nested, encoding="utf-8")
+        self.assertIsNone(evolve.doctor_red())
+
+    def test_a_doctor_report_that_parses_still_names_its_failure(self):
+        (self.state / "doctor.json").parent.mkdir(parents=True, exist_ok=True)
+        (self.state / "doctor.json").write_text(
+            json.dumps({"ok": False, "checks": [{"check": "disk", "status": "fail"}]}),
+            encoding="utf-8")
+        self.assertEqual(evolve.doctor_red(), "disk")
+
+    def test_a_saved_proposal_nested_too_deeply_is_still_screened(self):
+        cand = {"gen": 1, "cand": 1}
+        self._write("1/cand-1.proposal.json", self.nested)
+        hit = unittest.mock.Mock(category="spam", term="x")
+        with unittest.mock.patch.object(evolve, "pr_text", return_value=("t", "b")), \
+                unittest.mock.patch.object(evolve, "pr_held",
+                                           side_effect=lambda text: hit if text in ("t", "b") else None):
+            self.assertEqual(evolve.pr_words_screened(cand, None), ("t", "b"))
+
+    def test_a_send_back_report_nested_too_deeply_is_no_fence(self):
+        cand = {"gen": 1, "cand": 1, "learning": {"id": "m1", "hash": "h"},
+                "report": "1/eval/cand-1/report.json"}
+        gdir = evolve.gen_dir(1)
+        gdir.mkdir(parents=True)
+        (gdir / "cand-1.rounds.json").write_text(
+            json.dumps({"rounds": [{"outcome": "approved"}], "learning": {"hash": "h"}}),
+            encoding="utf-8")
+        self._write("1/eval/cand-1/report.json", self.nested)
+        self.assertTrue(evolve.send_back({"EVOLVE_REVISE_ROUNDS": 2}, cand, set()))
+
+    def test_preconditions_with_nested_doctor_red_and_fallback_files_do_not_crash(self):
+        (self.state / "doctor.json").parent.mkdir(parents=True, exist_ok=True)
+        (self.state / "doctor.json").write_text(
+            json.dumps({"ok": False, "checks": [{"check": "disk", "status": "fail"}]}),
+            encoding="utf-8")
+        self._write("doctor-red.json", self.nested)
+        (self.state / "spine-fallback.json").write_text(self.nested, encoding="utf-8")
+        skips, problems = evolve.preconditions(evolve.load_config())
+        self.assertTrue(any(s.kind == "doctor" for s in skips))
+        self.assertTrue(any(p.kind == "fallback" for p in problems))
+
+
+
 class Credit(EvolveCase):
     def history(self, points):
         path = self.root / "history.json"

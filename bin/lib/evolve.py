@@ -3702,7 +3702,7 @@ def _judge_notes(entry: Mapping[str, Any], heldout_ids: set[str]) -> list[Json]:
         return []
     try:
         report = json.loads((evolve_dir() / rel).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return []
     return lost_pairs(report, heldout_ids)[:6]
 
@@ -4688,7 +4688,7 @@ def affected(cand: Json) -> Json:
         saved = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(saved, dict) and isinstance(saved.get("tasks"), list):
             return saved
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         pass
     tree = evolve_dir() / cand["worktree"]
     done = _eval(["affected", "--root", str(tree), "--base", cand["base"]], code_env(), timeout=600)
@@ -4696,7 +4696,7 @@ def affected(cand: Json) -> Json:
         raise EvolveError(f"bin/eval affected failed: {(done.stderr.strip() or done.stdout.strip())[-300:]}")
     try:
         got = json.loads(done.stdout)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise EvolveError("bin/eval affected did not answer JSON") from None
     if not isinstance(got, dict) or not isinstance(got.get("tasks"), list):
         raise EvolveError("bin/eval affected answered no task list")
@@ -4719,7 +4719,7 @@ def _ran(run: Path, tasks: list[str], samples: int, key: str) -> bool:
     """A run already holds every sample of TASKS: a resumed run reuses it."""
     try:
         marker = json.loads((run / RUN_MARK).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return False
     return (marker.get("samples") == samples and marker.get("key") == key
             and set(tasks) <= set(marker.get("tasks") or []))
@@ -4759,7 +4759,7 @@ class Baseline:
     def tasks(self) -> set[str]:
         try:
             return set(json.loads((self.folder / "tasks.json").read_text(encoding="utf-8")))
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, RecursionError, TypeError):
             return set()
 
     def missing(self, tasks: Iterable[str]) -> list[str]:
@@ -4906,7 +4906,7 @@ class TargetedEvaluator:
             return None
         try:
             report = json.loads((compare / "report.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             return None
         # A regression still waiting to be confirmed is not a verdict yet.
         if (not isinstance(report, dict) or report.get("tasks", tasks) != tasks or report.get("confirm")
@@ -5009,7 +5009,7 @@ class TargetedEvaluator:
         """COMPARE's report when it still waits on a confirmation."""
         try:
             report = json.loads((compare / "report.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             return None
         return report if isinstance(report, dict) and (report.get("confirm") or report.get("confirm_pairs")) else None
 
@@ -5113,7 +5113,7 @@ def _lines(paths: Iterable[Path]) -> int:
 def _report(path: Path) -> Json | None:
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     return value if isinstance(value, dict) else None
 
@@ -5350,7 +5350,7 @@ def doctor_red() -> str | None:
     green, or None when it is or there is none."""
     try:
         report = json.loads((state_dir() / "doctor.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     if not isinstance(report, dict) or report.get("ok") is not False:
         return None
@@ -5399,7 +5399,7 @@ def preconditions(cfg: Config, new_generation: bool = True,
     if red:
         skips.append(Skip("doctor", f"the last doctor report (state/doctor.json) is not green: {red}"))
         since = None
-        with contextlib.suppress(OSError, ValueError, AttributeError):
+        with contextlib.suppress(OSError, ValueError, RecursionError, AttributeError):
             since = _when_of(json.loads(doctor_red_path().read_text(encoding="utf-8")))
         if since is None:
             since = now()
@@ -5415,7 +5415,7 @@ def preconditions(cfg: Config, new_generation: bool = True,
         with contextlib.suppress(FileNotFoundError):
             doctor_red_path().unlink()
     fb = None
-    with contextlib.suppress(OSError, ValueError):
+    with contextlib.suppress(OSError, ValueError, RecursionError):
         fb = json.loads(fallback_path().read_text(encoding="utf-8"))
     if fallback_path().exists():
         fb = fb if isinstance(fb, dict) else {}
@@ -7231,7 +7231,7 @@ def pr_words_screened(cand: Json, proposer: Proposer | None) -> tuple[str, str]:
         ask = getattr(proposer, "repair", None)
         try:
             saved = json.loads(saved_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             saved = {}
         proposal = dict(saved.get("proposal") or {})
         held = {k: v for k, v in _pr_fields(cand, proposal).items() if pr_held(v) is not None}
@@ -7648,7 +7648,7 @@ def send_back(cfg: Config, cand: Json, heldout_ids: set[str], findings: list[Jso
     if cand.get("report"):
         try:
             report = json.loads((evolve_dir() / cand["report"]).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             report = {}
     if (cand.get("eval") or {}).get("fences") or report.get("fences") or (report.get("heldout") or {}).get("fences"):
         return False
