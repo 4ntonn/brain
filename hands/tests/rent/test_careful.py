@@ -69,9 +69,10 @@ class DefaultsTest(unittest.TestCase):
         # is intended (see the module docstring), so they fail here.
         day = {"RENT_MAX_PER_DAY_USD": "300", "RENT_MAX_PER_MONTH_USD": "500"}
         for value in (".50", "20.", "+20"):
-            with self.subTest(value=value), self.assertRaises(settings.SettingsError) as caught:
-                settings.load({**day, "RENT_MAX_PER_BOUNTY_USD": value})
-            self.assertIn("plain amount", str(caught.exception))
+            with self.subTest(value=value):
+                with self.assertRaises(settings.SettingsError) as caught:
+                    settings.load({**day, "RENT_MAX_PER_BOUNTY_USD": value})
+                self.assertIn("plain amount", str(caught.exception))
 
     def test_unicode_digits_are_an_error(self) -> None:
         # `\d` matches them and Decimal/int would read them as 20, so the
