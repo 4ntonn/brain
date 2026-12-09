@@ -7,7 +7,9 @@
  * path taken off.
  */
 export function apiUrl(path: string): string | undefined {
-  const base = process.env.MIND_API_URL ?? process.env.MIND_FEED_URL?.replace(/\/mind\/?$/, '')
+  const apiBase = process.env.MIND_API_URL?.trim()
+  const feedBase = process.env.MIND_FEED_URL?.trim().replace(/\/mind\/?$/, '')
+  const base = apiBase || feedBase
   if (!base) return undefined
   return `${base.replace(/\/$/, '')}${path}`
 }
