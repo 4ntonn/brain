@@ -198,21 +198,49 @@ _SHAPES = [(category, re.compile(pattern, re.IGNORECASE)) for category, pattern 
 _BLANK = "·"
 
 
-def _leet_letter_makes_a_term(leet: str, i: int) -> bool:
-    """True when the leet letter at `i` completes a listed term: the
-    whole token it stands in ("spics" in "spic$ and span") is one. Such
-    a character is a letter of the slur, not trailing punctuation the
-    spaced reading may space out before blanking an idiom over it."""
-    start = i
-    while start and leet[start - 1].isalnum():
-        start -= 1
-    end = i + 1
-    while end < len(leet) and leet[end].isalnum():
-        end += 1
-    token = leet[start:end]
+def _token_makes_a_term(token: str) -> bool:
+    """True when the whole token is a listed term ("spics" in
+    "spic$ and span")."""
     return any(match is not None and match.span() == (0, len(token))
                for _, _, _, terms in _COMPILED for _, pattern in terms
                for match in (pattern.search(token),))
+
+
+def _leet_punctuation_to_space(plain: str, leet: str) -> set[int]:
+    """The trailing "!", "$" or "@" positions (after a letter, before
+    spacing or the end) the spaced reading may space out: every one
+    whose leet letter does not complete a listed term. One that does
+    ("spic$ and span" is "spics") is a letter of the slur, not
+    punctuation, and stays.
+
+    Each alphanumeric run of the leet reading is judged once, however
+    many candidates stand in it: "a!!" repeated is one 60k-character
+    token with 20k candidates, and judging the token per candidate --
+    walking it and searching every term over it -- is quadratic and
+    hangs the babysitter on a long PR body. A run with no candidate in
+    it is never judged, so ordinary words cost nothing."""
+    candidates = [i for i, c in enumerate(plain)
+                  if c in "!$@" and i and plain[i - 1].isalnum()
+                  and (i + 1 == len(plain) or not plain[i + 1].isalnum())]
+    space = set(candidates)
+    next_candidate = 0
+    i = 0
+    while i < len(leet) and next_candidate < len(candidates):
+        if not leet[i].isalnum():
+            i += 1
+            continue
+        start = i
+        while i < len(leet) and leet[i].isalnum():
+            i += 1
+        # A candidate's leet letter is alphanumeric, so every candidate
+        # stands in a run and the ones below this run's end are its own.
+        in_run = []
+        while next_candidate < len(candidates) and candidates[next_candidate] < i:
+            in_run.append(candidates[next_candidate])
+            next_candidate += 1
+        if in_run and _token_makes_a_term(leet[start:i]):
+            space.difference_update(in_run)
+    return space
 
 
 def _blank_idioms(plain: str, leet: str) -> tuple[str, str]:
@@ -244,11 +272,8 @@ def _blank_idioms(plain: str, leet: str) -> tuple[str, str]:
         return plain, leet
     spans: list[tuple[int, int]] = []
     strays: list[tuple[int, int]] = []
-    spaced = "".join(
-        " " if c in "!$@" and i and plain[i - 1].isalnum()
-        and (i + 1 == len(plain) or not plain[i + 1].isalnum())
-        and not _leet_letter_makes_a_term(leet, i) else leet[i]
-        for i, c in enumerate(plain))
+    to_space = _leet_punctuation_to_space(plain, leet)
+    spaced = "".join(" " if i in to_space else c for i, c in enumerate(leet))
     for text in (plain, leet, spaced):
         for match in _IDIOM_PATTERN.finditer(text):
             spans.append(match.span())

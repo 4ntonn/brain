@@ -3,6 +3,7 @@ else is the judge's since 2026-11-22 (guard/lexicon.py)."""
 
 from __future__ import annotations
 
+import time
 import unittest
 
 from . import support  # noqa: F401  (puts hands/lib on the path)
@@ -176,6 +177,16 @@ class ScreenTest(unittest.TestCase):
         # punctuation on the idiom.
         for text in ("spic and span$", "spic! and span", "a chink$ of light"):
             self.assertIsNone(screen_text(text, OUTBOUND), text)
+
+    def test_a_long_run_of_trailing_leet_punctuation_stays_fast(self):
+        # "a!!" repeated is one 60k-character token in the leet reading
+        # ("aiiaii...") with 20k trailing-"!" candidates in it. Judging
+        # the whole token again for every candidate -- walking it and
+        # searching every term over it -- is quadratic and hangs the
+        # babysitter on a long PR body; each token is judged once.
+        started = time.perf_counter()
+        self.assertIsNone(screen_text("a!!" * 20000, INBOUND))
+        self.assertLess(time.perf_counter() - started, 10)
 
     def test_a_slur_outside_an_idiom_is_not_built_into_another(self):
         # One idiom's removal must not assemble another idiom out of words
