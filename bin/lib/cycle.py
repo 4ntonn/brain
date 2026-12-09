@@ -865,7 +865,10 @@ def status() -> Json:
     costs: list[Json] = []
     try:
         lines = (day / "cost.jsonl").read_text().splitlines() if (day / "cost.jsonl").exists() else []
-    except OSError:
+    except (OSError, ValueError):
+        # ValueError covers UnicodeDecodeError: a cost.jsonl with invalid
+        # UTF-8 bytes is unreadable the same way a missing one is, so it
+        # reads as no costs instead of crashing status(). Matches read_json.
         lines = []
     for line in lines:
         # A torn, deeply nested or wrong-shaped cost line is skipped, not a

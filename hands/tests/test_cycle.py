@@ -693,6 +693,13 @@ class StatusTest(unittest.TestCase):
         self._write_costs('{"cost_usd": 1.5}\n' + "[" * 2000 + "]" * 2000 + "\n")
         self.assertEqual(cycle.status()["cost_usd"], 1.5)
 
+    def test_invalid_utf8_bytes_in_cost_ledger_read_as_no_costs(self):
+        # Invalid UTF-8 raises UnicodeDecodeError (a ValueError, not an
+        # OSError) on read_text(); status() must still run and report no
+        # costs instead of crashing.
+        (self.day / "cost.jsonl").write_bytes(b'{"cost_usd": 1.5}\n\xff\xfe\n')
+        self.assertEqual(cycle.status()["cost_usd"], 0)
+
     def test_clean_cost_lines_still_sum(self):
         self._write_costs('{"cost_usd": 1.5}\n{"cost_usd": 0.5}\n')
         self.assertEqual(cycle.status()["cost_usd"], 2.0)
