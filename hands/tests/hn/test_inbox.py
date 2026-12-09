@@ -65,10 +65,28 @@ class SaidToTeenyTest(Inbox):
         bad["time"] = "soon"
         huge = comment(26, 20, "huge clock", by="dee")
         huge["time"] = 10**30
-        self.items(story(20, "Show HN: Teeny", by=ME, kids=[21, 22, 23, 25, 26]), bad, huge)
+        notime = comment(27, 20, "no clock", by="fay")
+        del notime["time"]
+        self.items(story(20, "Show HN: Teeny", by=ME, kids=[21, 22, 23, 25, 26, 27]),
+                   bad, huge, notime)
+        out = inbox.scan(days=7, max_items=10)
+        # Present-but-unusable times are skipped; no time at all files at now.
+        self.assertEqual(out["added"], 3)
+        self.assertEqual(sorted(self.batch()), ["21", "27", "31"])
+
+    def test_an_own_item_with_no_usable_time_does_not_stop_the_sweep(self):
+        self.user(ME, [10, 20, 30, 39, 40])
+        newest = story(40, "newest own", by=ME, kids=[41])
+        newest["time"] = "soon"
+        booltime = story(39, "bool own", by=ME, kids=[42])
+        booltime["time"] = True
+        self.items(newest, booltime,
+                   comment(41, 40, "never read", by="cy"),
+                   comment(42, 39, "never read either", by="dee"))
         out = inbox.scan(days=7, max_items=10)
         self.assertEqual(out["added"], 2)
         self.assertEqual(sorted(self.batch()), ["21", "31"])
+        self.assertEqual((self.fetched(41), self.fetched(42)), (0, 0))
 
     def test_the_guard_holds_what_it_holds_and_says_where_from(self):
         inbox.scan()
