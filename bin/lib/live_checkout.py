@@ -73,6 +73,11 @@ def term_spine(state: Path) -> str | None:
     """None once bin/spine (state/spine.pid) has TERM, else why not."""
     try:
         pid = int((state / "spine.pid").read_text(encoding="utf-8").strip())
+        if not 1 <= pid < 2**31:
+            # kill(0) is this process's group and kill(-1) is every process
+            # it may signal; a pid past the C long range raises OverflowError.
+            # bin/spine is the container entrypoint, so pid 1 stays allowed.
+            raise ValueError(f"{pid} is not a pid")
         os.kill(pid, signal.SIGTERM)
     except (OSError, ValueError) as exc:
         return f"no spine to TERM (state/spine.pid): {exc}"
