@@ -69,7 +69,7 @@ def check(data, manifest, min_own, train=None):
         raise Unreadable("the manifest is not an object of id to label")
     counts = dict.fromkeys(LABELS, 0)
     missing = unknown = total = overlap = 0
-    ids, texts, contents = set(), set(), set()
+    ids, contents = set(), set()
     # Lines are split as hands/tinker splits them.
     for number, line in enumerate(data.splitlines(), 1):
         if not line.strip():
@@ -91,17 +91,18 @@ def check(data, manifest, min_own, train=None):
         else:
             unknown += 1
         try:
-            text = json.dumps(squeeze(record), sort_keys=True)
             content = json.dumps(squeeze(record.get("messages", record)), sort_keys=True)
         except RecursionError:
             raise Unreadable(f"line {number} is nested too deeply") from None
-        texts.add(text)
         contents.add(content)
         if train is not None and ((isinstance(key, str) and key in train[0]) or content in train[1]):
             overlap += 1
     if not total:
         raise Unreadable("the dataset has no records")
-    duplicates = total - len(texts)
+    # I count a duplicate by its messages, as the holdout overlap check
+    # does: a fresh id or an extra field beside the same messages is the
+    # same training example again, not a new one.
+    duplicates = total - len(contents)
     reasons = []
     if counts["own"] / total < min_own:
         reasons.append("too little own voice")
