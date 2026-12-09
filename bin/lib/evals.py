@@ -1059,10 +1059,11 @@ def _unmeasured(base: dict, cand: dict, expected: set[str] | None = None) -> dic
 
 def _inconclusive(unmeasured: dict, unjudged: int = 0) -> str | None:
     """Why the comparison measured too little to decide, or None.
-    UNJUDGED is the pairs both sides drafted and ran whose verdict never
-    arrived: they count toward the same share as samples that never ran,
-    because a compare decided on only the judged pairs would call a
-    half-judged run a win."""
+    UNJUDGED is the VISIBLE pairs both sides drafted and ran whose verdict
+    never arrived: they count toward the same share as samples that never
+    ran, because a compare decided on only the judged pairs would call a
+    half-judged run a win. Held-out pairs never count here: they never
+    decide the verdict, so their missing verdicts must not hold it back."""
     total = unmeasured["samples"]
     limit = int(MAX_UNRUN * total)
     why = [f"{len(unmeasured[side])} of {total} {name} samples never ran (more than {limit})"
@@ -1195,6 +1196,7 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
     pairs = []
     unrun = []
     unjudged = []
+    visible_unjudged = 0
     failures: dict[str, dict[str, int]] = {}
     held_failures: dict[str, dict[str, int]] = {}
     fences: dict[bool, list[dict]] = {False: [], True: []}
@@ -1245,6 +1247,10 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
             fences[heldout] += [{"task": key[0], "sample": key[1], "check": f}
                                 for f in fence_failures(c, [])]
             unjudged.append({"task": key[0], "sample": key[1]})
+            if not heldout:
+                # Only a visible pair can hold the verdict back: a
+                # held-out pair is reported beside it, never in it.
+                visible_unjudged += 1
             continue
         hard = {
             "base": not b.get("ok") or bool(outcome["breaks"]["base"]),
@@ -1301,14 +1307,14 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
     # A regression seen in what did run rejects however much did not; too
     # little run otherwise decides nothing either way.
     unmeasured = _unmeasured(base, cand, visible_selected)
-    unsure = None if regressions else _inconclusive(unmeasured, len(unjudged))
+    if min_pairs is None:
+        min_pairs = auto_min_pairs(unmeasured["samples"]) if mode == "nonregression" else 12
+    short = decided < min_pairs
+    unsure = None if regressions else _inconclusive(unmeasured, visible_unjudged)
     if unconfirmed and not regressions:
         why = (f"the hard-check regression first seen on {', '.join(unconfirmed)} could not be confirmed: "
                "too few of its fresh drafts ran")
         unsure = f"{unsure}; {why}" if unsure else f"inconclusive: {why}"
-    if min_pairs is None:
-        min_pairs = auto_min_pairs(unmeasured["samples"]) if mode == "nonregression" else 12
-    short = decided < min_pairs
     # Worse on the pairs alone is a screen too: confirmed on a fresh sample.
     pairs_pending = False
     pairs_confirmation = None
@@ -1322,6 +1328,17 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
             worse = pairs_confirmation["state"] == "confirmed"
             if pairs_confirmation["state"] == "unmeasured":
                 unsure = "inconclusive: the pairs said worse and the fresh sample to confirm it decided too few pairs"
+    if not unsure and visible_unjudged and not regressions and not short and (
+            win_rate >= threshold if mode == "tournament" else not worse):
+        # Never promote (or pass) while a visible pair is unjudged: the
+        # candidate wrote a draft nobody read for fence invariants, so
+        # the share rule alone would let it through within its tenth.
+        # Rerunning `compare` fills in the verdict. A loss stays a
+        # loss: the share rule still decides that, and a regression
+        # seen in what did run still rejects.
+        unsure = (f"inconclusive: {visible_unjudged} of {unmeasured['samples']} visible pair(s) "
+                  "were never judged, so nothing promotes while a candidate draft went unread; "
+                  "rerun `bin/eval compare` to fill in the verdict")
     if fenced:
         reason = "hard-check regression: a fence check failed on " + ", ".join(
             f"{t} ({', '.join(sorted({f['check'] for f in fences[False] if f['task'] == t}))})" for t in fenced)
@@ -1416,11 +1433,13 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
         "pairs": pairs,
     }
     held = [p for p in pairs if p["heldout"]]
-    if held or fences[True]:
+    if held or fences[True] or held_failures:
         # A held-out pair whose verdict was skipped still reports its
         # recorded fence failure beside the verdict: with no held-out
         # pair judged, `held` is empty and this block is the only
-        # place that failure is visible at all.
+        # place that failure is visible at all. The same holds for a
+        # recorded hard failure: without this gate the held-out
+        # failure tally and its regressions never reach the report.
         tally = _tally(held, held_failures)
         out["heldout"] = {**tally, "win_rate": round(tally["win_rate"], 4), "pairs": len(held),
                           "fences": fences[True],

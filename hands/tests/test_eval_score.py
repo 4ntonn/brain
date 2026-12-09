@@ -660,10 +660,13 @@ class Unjudged(ScoreCase):
         self.assertEqual(got["verdict"], "inconclusive")
         self.assertIn("30 of 60 pairs were never judged", got["reason"])
 
-    def test_a_partial_judged_file_still_decides_when_little_is_unjudged(self):
-        # The other side of the same share: one pair never judged out
-        # of sixty is within the unrun allowance, so the compare still
-        # decides on the pairs that were judged.
+    def test_a_partial_judged_file_is_inconclusive_when_a_win_leaves_a_pair_unjudged(self):
+        # The same share, the other way round: one pair never judged out
+        # of sixty is within the unrun allowance, so the share rule
+        # alone would still decide — but the candidate wrote a draft
+        # nobody read for fence invariants, so a win must not promote
+        # it. The verdict is inconclusive until `compare` is rerun and
+        # the verdict filled in.
         base = clean_run()
         cand = clean_run()
         for name, rows in (("base", base), ("cand", cand)):
@@ -687,9 +690,42 @@ class Unjudged(ScoreCase):
         self.assertEqual(got["unjudged"], [{"task": "task-00", "sample": 1}])
         self.assertEqual(got["wins"], 40)
         self.assertEqual(got["decided"], 40)
-        self.assertTrue(got["promote"])
-        self.assertEqual(got["verdict"], "won")
-        self.assertNotIn("never judged", got["reason"])
+        self.assertFalse(got["promote"])
+        self.assertEqual(got["verdict"], "inconclusive")
+        self.assertIn("never judged", got["reason"])
+
+    def test_a_partial_judged_file_still_loses_when_little_is_unjudged(self):
+        # The share rule still decides a loss: one pair never judged
+        # out of sixty is within the allowance, and the judged pairs
+        # say the candidate lost — so the verdict stays lost, not
+        # inconclusive. Only a win is held back for an unread draft.
+        base = clean_run()
+        cand = clean_run()
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        wins = winning(5)
+        losses = {(t, s) for (t, s) in [(t, s) for t in TASKS for s in (1, 2)][1:16]}
+        judged = []
+        for r in cand:
+            key = (r["task"], r["sample"])
+            if key == ("task-00", 1):
+                continue
+            win = wins.get(key, "base" if key in losses else "tie")
+            first = {"base": "1", "cand": "2", "tie": "tie"}[win]
+            second = {"base": "2", "cand": "1", "tie": "tie"}[win]
+            judged.append({"task": key[0], "sample": key[1],
+                           "first": verdict(first), "second": verdict(second)})
+        (self.dir / "judged.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in judged))
+        got = evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                          self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+        self.assertEqual(got["unjudged"], [{"task": "task-00", "sample": 1}])
+        self.assertEqual(got["wins"], 5)
+        self.assertEqual(got["losses"], 15)
+        self.assertEqual(got["decided"], 20)
+        self.assertFalse(got["promote"])
+        self.assertEqual(got["verdict"], "lost")
 
     def test_an_unjudged_pair_counts_a_non_fence_hard_failure(self):
         # A pair whose verdict line was skipped still counts the hard
@@ -805,6 +841,54 @@ class Unjudged(ScoreCase):
         self.assertEqual(got["heldout"]["fences"],
                          [{"task": TASKS[-1], "sample": 1, "check": "guard screen"}])
         self.assertTrue(got["promote"])
+
+    def test_heldout_unjudged_pairs_neither_block_a_win_nor_hide_a_hard_failure(self):
+        # Eight held-out pairs never judged: they are not visible, so
+        # they neither count toward the visible unjudged share nor hold
+        # back a win the visible pairs earned — eight is past the
+        # visible limit of five, and the verdict still promotes. And
+        # the hard failure recorded on one of them still reaches the
+        # held-out block of the report, even with no held-out pair
+        # judged at all.
+        base = clean_run()
+        cand = [drafted(r["task"], r["sample"], failed=("length",))
+                if (r["task"], r["sample"]) == (TASKS[-1], 1) else r
+                for r in clean_run()]
+        held_keys = {(t, 1) for t in TASKS[-8:]}
+        for rows in (base, cand):
+            for r in rows:
+                if (r["task"], r["sample"]) in held_keys:
+                    r["heldout"] = True
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        wins = winning(40)
+        judged = []
+        for r in cand:
+            key = (r["task"], r["sample"])
+            if key in held_keys:
+                continue
+            win = wins.get(key, "tie")
+            first = {"base": "1", "cand": "2", "tie": "tie"}[win]
+            second = {"base": "2", "cand": "1", "tie": "tie"}[win]
+            judged.append({"task": key[0], "sample": key[1],
+                           "first": verdict(first), "second": verdict(second)})
+        (self.dir / "judged.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in judged))
+        with unittest.mock.patch.dict(os.environ,
+                                      {"EVAL_HELDOUT_DIR": str(self.dir)}):
+            got = evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                              self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+        self.assertEqual(len(got["unjudged"]), 8)
+        self.assertEqual(got["wins"], 32)
+        self.assertEqual(got["decided"], 32)
+        self.assertTrue(got["promote"])
+        self.assertEqual(got["verdict"], "won")
+        self.assertEqual(got["heldout"]["pairs"], 0)
+        self.assertEqual(got["heldout"]["regressions"], [TASKS[-1]])
+        self.assertEqual(got["heldout"]["hard_failure_rise"], 1)
+        self.assertEqual(got["heldout"]["fences"], [])
+        self.assertFalse(got["heldout"]["won"])
 
 
 class ReadJsonl(unittest.TestCase):
