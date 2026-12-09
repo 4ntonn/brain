@@ -276,17 +276,32 @@ def record():
 def summary(rows, days, at=None):
     end = at or now()
     since = end - dt.timedelta(days=days)
-    picked = []
+    parsed = []
     for row in rows:
         try:
             when = dt.datetime.strptime(str(row.get("at")), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc)
         except ValueError:
             continue
-        # The last N days end now: a line stamped in the future (a clock
-        # that jumped ahead and came back) is not in them yet, and counting
-        # it would make it the last value until its date arrives.
-        if since <= when <= end:
+        parsed.append((row, when))
+    # A stamp after now is not by itself a reason to drop a line: record
+    # stamps with the local clock, so the newest line can be a real
+    # reading written while the clock ran ahead, and dropping it hides
+    # the newest snapshot until the wall clock catches up. The window is
+    # judged by order instead: a future-stamped line that a later line
+    # is stamped before is out of order -- the clock jumped ahead and
+    # came back -- and counting it would put it in every stats run until
+    # its date arrives. A future-stamped line with no earlier line after
+    # it is the newest reading and stays.
+    picked = []
+    earliest_following = None
+    for row, when in reversed(parsed):
+        out_of_order = (when > end and earliest_following is not None
+                        and earliest_following < when)
+        if when >= since and not out_of_order:
             picked.append(row)
+        if earliest_following is None or when < earliest_following:
+            earliest_following = when
+    picked.reverse()
     values = [row["accepted"] for row in picked]
     steps = [abs(b - a) for a, b in zip(values, values[1:])]
     return {"first": values[0] if values else None, "last": values[-1] if values else None,
