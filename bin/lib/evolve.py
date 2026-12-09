@@ -449,8 +449,10 @@ def _carries_lone_surrogate(value: Any) -> bool:
     """Whether VALUE, or a string nested in it (keys included), holds a lone
     surrogate: a `\\ud800`-`\\udfff` a model's JSON escape can carry, which
     strict UTF-8 cannot encode, so no file, prompt or pull request of it can
-    be written. Iterative: an answer nested past the interpreter's stack
-    parses, and a recursive walk of it would not."""
+    be written. Iterative: the walk keeps its own stack on the heap, so
+    checking a deeply nested value cannot itself overflow the
+    interpreter's stack. A value nested past the stack never reaches this
+    walk at all: the decoder raises RecursionError first."""
     stack = [value]
     while stack:
         item = stack.pop()
@@ -480,7 +482,7 @@ def first_json(text: str) -> Any:
         text = text.split("\n", 1)[1] if "\n" in text else ""
         text = text.rsplit("```", 1)[0]
     decoder = json.JSONDecoder(strict=False)
-    start, first_error = text.find("{"), None
+    start, first_error, surrogate_error = text.find("{"), None, None
     if start < 0:
         raise EvolveError("no JSON in the answer")
     for _ in range(MAX_JSON_STARTS):
@@ -496,8 +498,11 @@ def first_json(text: str) -> Any:
         else:
             if isinstance(value, dict):
                 if _carries_lone_surrogate(value):
-                    first_error = first_error or ("a lone surrogate (\\ud800-\\udfff): "
-                                                  "text strict UTF-8 cannot write")
+                    # The surrogate is the reason this answer cannot be used:
+                    # keep it apart from the first decode error, so a `{` in
+                    # prose failing first does not hide it from the retry.
+                    surrogate_error = surrogate_error or ("a lone surrogate (\\ud800-\\udfff): "
+                                                          "text strict UTF-8 cannot write")
                     # A rejected answer is one answer, nested objects included:
                     # resume after its end, so a clean object nested inside it
                     # is not read as a separate answer (review on #1131).
@@ -509,7 +514,7 @@ def first_json(text: str) -> Any:
         start = text.find("{", start + 1)
         if start < 0:
             break
-    raise EvolveError(f"not JSON: {first_error}")
+    raise EvolveError(f"not JSON: {surrogate_error or first_error}")
 
 
 def run_json(argv: list[str], env: Mapping[str, str] | None = None, timeout: float = 120) -> Any:

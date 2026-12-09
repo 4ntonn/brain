@@ -1213,6 +1213,21 @@ class AnswersThatDoNotParse(unittest.TestCase):
                                 '{"title": "t", "component": "attention"}')
         self.assertEqual(got["title"], "t")
 
+    def test_a_surrogate_after_a_bad_brace_is_named_not_the_first_error(self):
+        # A `{` in prose fails first ("Expecting property name"), then the
+        # answer is rejected for its lone surrogate: the retry is told about
+        # the surrogate, not the prose brace (review on #1131).
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.first_json('Here is my plan {x}\n{"title": "t\\ud800"}')
+        self.assertIn("lone surrogate", str(err.exception))
+
+    def test_a_bad_brace_alone_still_names_its_own_error(self):
+        # No surrogate anywhere: the first decode error is still the one
+        # reported, as before.
+        with self.assertRaises(evolve.EvolveError) as err:
+            evolve.first_json('Here is my plan {x}')
+        self.assertIn("Expecting property name", str(err.exception))
+
 
 class RunJsonThatDoesNotParse(unittest.TestCase):
     """evolve.run_json: a hand answer nested too deeply is no answer, not a
