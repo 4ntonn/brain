@@ -50,10 +50,21 @@ class SettingTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(SystemExit):
                 self.setting("SANDBOX_UID")
-        for bad in ("nope", "1.5", "", "-1", "9" * 5000):
+        for bad in ("nope", "1.5", "", "-1"):
             with self.subTest(bad=bad), mock.patch.dict(os.environ, {"SANDBOX_UID": bad}):
                 with self.assertRaises(SystemExit):
                     self.setting("SANDBOX_UID")
+        # PYTHONINTMAXSTRDIGITS=0 disables the integer-string conversion
+        # limit, so int() would accept the 5000-digit value below. Pin a
+        # known limit for this case only, then restore the saved limit.
+        previous_limit = sys.get_int_max_str_digits()
+        try:
+            sys.set_int_max_str_digits(4300)
+            with mock.patch.dict(os.environ, {"SANDBOX_UID": "9" * 5000}):
+                with self.assertRaises(SystemExit):
+                    self.setting("SANDBOX_UID")
+        finally:
+            sys.set_int_max_str_digits(previous_limit)
 
 
 if __name__ == "__main__":
