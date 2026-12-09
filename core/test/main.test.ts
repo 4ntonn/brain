@@ -135,12 +135,12 @@ describe("startCore", () => {
         throw new Error("gateway must not spawn on a bad port");
       },
     };
-    for (const bad of ["nope", "70000", "18789.5", "-1"]) {
+    for (const bad of ["nope", "70000", "18789.5", "-1", "0", " "]) {
       await expect(startCore({ ...base, OPENCLAW_GATEWAY_PORT: bad }, opts as never)).rejects.toThrow(
         /OPENCLAW_GATEWAY_PORT is not a port/,
-    );
+      );
     }
-      expect(badSpawnAttempts).toHaveLength(0);
+    expect(badSpawnAttempts).toHaveLength(0);
     const spawned: unknown[] = [];
     const core = await startCore(
       { ...base, OPENCLAW_GATEWAY_PORT: "18789" },
@@ -151,7 +151,7 @@ describe("startCore", () => {
           return new QuietChild() as never;
         },
       },
-  );
+    );
     try {
       expect(spawned).toHaveLength(1);
     } finally {
