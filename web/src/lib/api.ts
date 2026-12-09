@@ -1,11 +1,3 @@
-/**
- * Where the page reads the journal and the inference ledger from.
- * `MIND_API_URL` is the base of an API that serves them at /mind and /ledger
- * (Teeny's previous runtime did; the current spine serves neither, so it is
- * normally unset and the counter and journal are left out). The older
- * `MIND_FEED_URL` pointed straight at /mind and is still honoured, with the
- * path taken off.
- */
 function normalizeBase(raw: string, stripMind: boolean): string | undefined {
   let parsed: URL
   try {
@@ -29,6 +21,14 @@ function normalizeBase(raw: string, stripMind: boolean): string | undefined {
   return `${parsed.origin}${pathname}`
 }
 
+/**
+ * Where the page reads the journal and the inference ledger from.
+ * `MIND_API_URL` is the base of an API that serves them at /mind and /ledger
+ * (Teeny's previous runtime did; the current spine serves neither, so it is
+ * normally unset and the counter and journal are left out). The older
+ * `MIND_FEED_URL` pointed straight at /mind and is still honoured, with the
+ * path taken off.
+ */
 export function apiUrl(path: string): string | undefined {
   const apiRaw = process.env.MIND_API_URL?.trim()
   if (apiRaw) {

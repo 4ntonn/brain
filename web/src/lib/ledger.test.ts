@@ -57,8 +57,7 @@ describe("malformed upstream API payloads and blank env fallback", () => {
   })
 
   it("apiUrl rejects non-http(s), malformed, credentialed, or query/fragment bases and strips repeated trailing slashes", () => {
-    process.env.MIND_FEED_URL = "https://fallback.example/mind"
-    for (const bad of [
+    const badUrls = [
       "file:///etc/passwd",
       "ftp://bot.example",
       "javascript:alert(1)",
@@ -66,8 +65,21 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       "https://user:pass@bot.example",
       "https://bot.example/api?token=secret",
       "https://bot.example/api#frag",
-    ]) {
+    ]
+    process.env.MIND_FEED_URL = "https://fallback.example/mind"
+    for (const bad of badUrls) {
       process.env.MIND_API_URL = bad
+      expect(apiUrl("/ledger?limit=1"), bad).toBeUndefined()
+    }
+
+    delete process.env.MIND_API_URL
+    for (const bad of [
+      ...badUrls,
+      "https://user:pass@bot.example/mind",
+      "https://bot.example/mind?token=x",
+      "https://bot.example/mind#frag",
+    ]) {
+      process.env.MIND_FEED_URL = bad
       expect(apiUrl("/ledger?limit=1"), bad).toBeUndefined()
     }
 
