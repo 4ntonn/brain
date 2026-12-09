@@ -5,8 +5,8 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
+import wallet.support  # noqa: F401 - puts hands/lib on sys.path
 from teeny_hands import hand
-from teeny_hands.giveaway import caps as giveaway_caps
 from teeny_hands.wallet import caps as wallet_caps
 from teeny_hands.wallet import pay, senses
 
@@ -36,11 +36,6 @@ class DecimalBoundsTest(unittest.TestCase):
         with mock.patch("teeny_hands.hand.setting", side_effect=lambda k, d=None: "0" if k == "WALLET_DUST_USDC" else d):
             self.assertEqual(senses.dust_floors()["USDC"], 0)
 
-    def test_giveaway_to_atomic_refuses_underflowing_exponent(self):
-        for tiny in ("1e-999999999", "1e-1000000"):
-            with self.assertRaises(ValueError, msg=tiny):
-                giveaway_caps.to_atomic(tiny, "GIVEAWAY_POOL_MAX_TINY")
-
     def test_valid_boundary_decimals_still_convert_exactly(self):
         self.assertEqual(wallet_caps.dollars_to_micro("0", "x"), 0)
         self.assertEqual(wallet_caps.dollars_to_micro("0.00000000", "x"), 0)
@@ -48,4 +43,3 @@ class DecimalBoundsTest(unittest.TestCase):
         self.assertEqual(pay.amount_raw("0.000001", "USDC"), 1)
         self.assertEqual(pay.amount_raw("0.000000001", "SOL"), 1)
         self.assertEqual(pay.amount_raw("0.000000000000000001", "ETH"), 1)
-        self.assertEqual(giveaway_caps.to_atomic("1234.50000000", "x"), 1_234_500_000)

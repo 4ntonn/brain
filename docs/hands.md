@@ -2645,7 +2645,7 @@ refuses with its `rule`:
 - never $TINY, named as a mint, an asset or the recipient (`tiny`);
 - a chain it knows, an EVM one only on mainnet (`chain`, `cluster`);
 - the chain's native asset or its pinned USDC and nothing else (`asset`);
-- exactly one amount above zero within the asset's decimals (`amount`);
+- exactly one amount above zero within the asset's decimals (`amount`), scaled in exact integer arithmetic (magnitudes above `10^30`, excess fractional precision, and extreme negative exponents that would otherwise underflow to zero are refused cleanly across payments, dollar caps, and `WALLET_DUST_*` floors);
 - a purpose and a ref;
 - a valid address for the chain (base58 on Solana, `0x` and 40 hex digits on
   EVM) that is not a token (`address`);
@@ -3682,7 +3682,7 @@ the child prints is scrubbed of the key before it is stored or shown.
 
 | Verb | | Does |
 |---|---|---|
-| `open` | O | `{title, rules, prize_usdc, deadline, channels: [x, moltbook]}`. The prize is at most `WALLET_MAX_PER_TX_USD`, the deadline 1 hour to 60 days away. Returns the bounty with its tag, `bounty #N`, which every post about it carries. |
+| `open` | O | `{title, rules, prize_usdc, deadline, channels: [x, moltbook]}`. The prize is parsed in exact micro-dollars (at most 6 decimals, refusing magnitudes above `10^30` and extreme negative exponents under rule `prize`) and is at most `WALLET_MAX_PER_TX_USD`, the deadline 1 hour to 60 days away. Returns the bounty with its tag, `bounty #N`, which every post about it carries. |
 | `list [--status S]`, `get ID` | R | Bounties (statuses `open`, `picked`, `claimed`, `paid`, `in_doubt`), one with its entry counts and winner. |
 | `announcements` | R | What the playbooks owe a post for: `open` (no tagged post yet), `to_pick` (past the deadline, with the entries that are neither late nor held), `paid` (a prize whose signature no post carries yet). |
 | `entries ID` | J | Links the bounty's posts (Teeny's earliest X post carrying the tag; a Moltbook post whose title carries it). Collects the replies to the X post and to the winner's announcement (the x hand's client) and the comments on the Moltbook post (the moltbook hand's reads), screened by `guard inbound` (`held`), marked `late` after the deadline, Teeny's own left out. Then notices the claim: the first reply by the winning account, after the pick, carrying exactly one valid address. |
@@ -3835,7 +3835,7 @@ The switch `GIVEAWAYS` and the caps (`GIVEAWAY_POOL_MAX_TINY`,
 `GIVEAWAY_SEASON_MAX_TINY`, `GIVEAWAY_ROUNDS_PER_WEEK`,
 `GIVEAWAY_MAX_PER_WINNER_TINY`, `GIVEAWAY_CLAWBACK_DAYS`,
 `GIVEAWAY_X_LOOKUPS_PER_ROUND`, `GIVEAWAY_CLUSTER`) are in
-`deploy/teeny.env.example`; with the switch off no round is opened, judged,
+`deploy/teeny.env.example`; `$TINY` caps and round amounts are scaled to 6-decimal atomic units in exact integer arithmetic (refusing extreme exponents instead of overflowing or underflowing to zero), and with the switch off no round is opened, judged,
 drawn or settled. `GIVEAWAY_AUTHORITY` (the giveaway wallet's address) and
 `GIVEAWAY_RPC_URL` (a Solana JSON-RPC for the round's cluster) are needed to
 settle and to draw. On devnet, `GIVEAWAY_DEVNET_MINT` names a Token-2022 test
