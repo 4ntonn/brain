@@ -46,10 +46,14 @@ from __future__ import annotations
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
 import urllib.request
+
+_ASCII_DIGITS = re.compile(r"[0-9]+")
+_ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 RAW = "https://raw.githubusercontent.com/tiny-terminal/diary/main/"
 TIMEOUT = 30
@@ -96,6 +100,8 @@ def parse_args(argv: list[str], today: dt.date) -> dict:
                 raise Usage(f"{arg} needs a value")
             value = args.pop(0)
         opts[name] = value
+    if not _ASCII_DIGITS.fullmatch(opts["days"]):
+        raise Usage(f"days must be a whole number, not {opts['days']!r}")
     try:
         days = int(opts["days"])
     except ValueError:
@@ -106,8 +112,13 @@ def parse_args(argv: list[str], today: dt.date) -> dict:
     if until is None:
         end = today
     elif until == "yesterday":
-        end = today - dt.timedelta(days=1)
+        try:
+            end = today - dt.timedelta(days=1)
+        except OverflowError:
+            raise Usage(f"until must leave room for the window, not {today.isoformat()}") from None
     else:
+        if not _ISO_DATE.fullmatch(until):
+            raise Usage(f"until must be YYYY-MM-DD or yesterday, not {until!r}")
         try:
             end = dt.date.fromisoformat(until)
         except ValueError:
@@ -164,7 +175,10 @@ def read_cli(cli: str, rel: str) -> str | None:
         raise SourceError(f"{rel}: HTTP {got.get('http')}")
     if got.get("truncated"):
         raise SourceError(f"{rel}: the page was cut short")
-    return got.get("text") or ""
+    text = got.get("text")
+    if text is not None and not isinstance(text, str):
+        raise SourceError(f"{rel}: the broker's text field is not a string")
+    return text or ""
 
 
 def read_url(rel: str) -> str | None:
@@ -197,6 +211,8 @@ def receipt_files(first: dt.date, last: dt.date) -> list[str]:
     out, day = [], first
     while day <= last:
         out.append(f"receipts/{day:%Y}/{day:%m}/{day.isoformat()}.jsonl")
+        if day == last:
+            break
         day += dt.timedelta(days=1)
     return out
 
@@ -255,8 +271,13 @@ def load(read, first: dt.date, last: dt.date, skip: set[str] = frozenset()) -> l
 
 def x_id_date(post_id) -> dt.date | None:
     """The UTC day an X id was made on: ids are snowflakes with their time in them."""
+    if isinstance(post_id, bool) or not isinstance(post_id, (str, int)):
+        return None
+    text = str(post_id)
+    if not _ASCII_DIGITS.fullmatch(text):
+        return None
     try:
-        ms = (int(str(post_id)) >> 22) + X_EPOCH_MS
+        ms = (int(text) >> 22) + X_EPOCH_MS
         return dt.datetime.fromtimestamp(ms / 1000, dt.timezone.utc).date()
     except (ValueError, OverflowError, OSError):
         return None
@@ -378,11 +399,18 @@ def main(argv: list[str], now: dt.datetime | None = None, read=None) -> int:
     first = start - dt.timedelta(days=LOOKBACK_DAYS)
     try:
         head_seq = read_head(read)
-        files = receipt_files(first, max(end, today) + dt.timedelta(days=1))
-        lines = load(read, first, max(end, today) + dt.timedelta(days=1))
+        upper = max(end, today)
+        fetch_last = upper if upper == dt.date.max else upper + dt.timedelta(days=1)
+        files = receipt_files(first, fetch_last)
+        lines = load(read, first, fetch_last)
         for day in sorted(quoted_days(lines, start, end, first)):
-            lines += load(read, day, day + dt.timedelta(days=PUSH_SLACK_DAYS), skip=set(files))
-            files += receipt_files(day, day + dt.timedelta(days=PUSH_SLACK_DAYS))
+            slack_end = (
+                dt.date.max
+                if (dt.date.max - day).days < PUSH_SLACK_DAYS
+                else day + dt.timedelta(days=PUSH_SLACK_DAYS)
+            )
+            lines += load(read, day, slack_end, skip=set(files))
+            files += receipt_files(day, slack_end)
         out = count(head_seq, lines, start, end)
         code = 0
     except SourceError as exc:
@@ -393,7 +421,7 @@ def main(argv: list[str], now: dt.datetime | None = None, read=None) -> int:
     if opts["log"]:
         try:
             append_log(out)
-        except OSError as exc:
+        except (OSError, ValueError) as exc:
             print(f"originals-count: could not append to {log_path()}: {exc}", file=sys.stderr)
             return code or 1
     return code
