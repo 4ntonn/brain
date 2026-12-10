@@ -510,6 +510,48 @@ class VoteTest(Scratch):
         calls = [json.loads(line) for line in (self.root / "x-calls.jsonl").read_text().splitlines()]
         self.assertEqual(calls[-1]["body"]["anchor"], "requests:" + ",".join(str(i) for i in (self.ids[0], self.ids[3])))
 
+    def test_two_runs_opening_together_open_one_vote(self):
+        # The check ("no vote open", "one vote a week") and the post + record
+        # are one step: a second run that starts while the first is still
+        # posting must wait, then be refused, not post a second vote.
+        import threading
+
+        entered, release = threading.Event(), threading.Event()
+        posts = []
+
+        def slow_post(text, anchor=None):
+            posts.append(text)
+            entered.set()
+            release.wait(10)
+            return {"id": f"9{len(posts)}"}
+
+        results = {}
+
+        def run(name):
+            try:
+                results[name] = self.votes.open_vote({"text": self.TEXT, "options": self.ids[:3]})
+            except hand.Refused as refused:
+                results[name] = refused
+
+        with mock.patch.object(self.votes.xpost, "post", slow_post):
+            first = threading.Thread(target=run, args=("first",))
+            first.start()
+            self.assertTrue(entered.wait(10))
+            second = threading.Thread(target=run, args=("second",))
+            second.start()
+            second.join(1)  # a window for the second run to reach the post
+            release.set()
+            first.join(10)
+            second.join(10)
+        self.assertEqual(len(posts), 1, posts)
+        opened = [r for r in results.values() if isinstance(r, dict) and r.get("opened")]
+        refused = [r for r in results.values() if isinstance(r, hand.Refused)]
+        self.assertEqual(len(opened), 1, results)
+        self.assertEqual([r.detail["rule"] for r in refused], ["open"], results)
+        conn = hand.db()
+        self.assertEqual(conn.execute("SELECT count(*) AS n FROM votes").fetchone()["n"], 1)
+        conn.close()
+
     def test_the_cli(self):
         env = dict(os.environ)
         done = subprocess.run([sys.executable, str(HAND), "vote"], capture_output=True, text=True, env=env, timeout=60)
