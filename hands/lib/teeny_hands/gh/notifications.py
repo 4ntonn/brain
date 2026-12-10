@@ -272,7 +272,15 @@ def ingest(gh: GitHubApi | None = None) -> Json:
             while True:
                 got = gh.call("GET", "/notifications",
                               [("all", "true"), ("since", since), ("per_page", str(PAGE)), ("page", str(page))])
-                if not isinstance(got, list) or not got:
+                if not isinstance(got, list):
+                    # Not the end of the burst: an empty body reads as {}
+                    # in the client, and stopping here would move the
+                    # cursor past the older pages nobody read. Fail the
+                    # read instead, so the next run starts from the
+                    # same cursor.
+                    raise GitHubError("GitHub did not answer notifications with a list",
+                                      None, "GET", "/notifications")
+                if not got:
                     break
                 notes.extend(n for n in got if isinstance(n, Mapping))
                 if len(got) < PAGE:
