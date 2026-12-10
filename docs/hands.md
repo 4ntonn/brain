@@ -1214,7 +1214,12 @@ then under the `reddit-write` lock the rules again, then `DRY_RUN`
 (`queued`). A task that ends ok marks its rows `done`, with the permalink of
 what Teeny wrote (`own`); any other end marks them `failed`. A row whose task
 ended without a settle (a stale claim, a hand-over to a person) is closed the
-next time the hand looks.
+next time the hand looks. A report's account fields are cleaned before they
+land: a malformed karma or age is left out — non-finite, too big for
+sqlite's INTEGER, or older than Reddit itself — never a crash, and a report
+with nothing usable is a no-op, `checked_at` records the last report that landed,
+and `age_checked_at` records when the stored age was read, which is what the
+age extrapolation counts from.
 
 The rules (`reddit/rules.py`):
 
