@@ -29,6 +29,7 @@ class FakeChart:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self) -> None:
+                outer.requests.append(self.path)
                 if outer.redirect_to is not None and not self.path.startswith("/redirected/"):
                     self.send_response(302)
                     self.send_header("Location", outer.redirect_to)
@@ -50,6 +51,7 @@ class FakeChart:
         self.rows: list = []
         self.status = 200
         self.redirect_to: str | None = None
+        self.requests: list[str] = []
         outer = self
         self.server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
         self.base = f"http://127.0.0.1:{self.server.server_port}"
@@ -315,6 +317,56 @@ class ChartTest(unittest.TestCase):
         out = candles.fetch("tiny", 7)
         self.assertEqual(out["candles"], 3)
         self.assertEqual(len(candles.rows("tiny", 7)), 3)
+
+    def test_fetch_refuses_unsafe_coin_and_invalid_days_before_request(self) -> None:
+        candles.fetch("tiny", 7)
+        self.assertEqual(len(candles.rows("tiny", 7)), 8)
+        self.fake.requests.clear()
+        for bad_coin in ("", "../etc", "a/b", "tiny?foo=1", "tiny#frag", "café", "tiny\x00"):
+            with self.subTest(coin=bad_coin):
+                with self.assertRaises(hand.HandError) as caught:
+                    candles.fetch(bad_coin, 7)
+                self.assertIn("bad coin", str(caught.exception))
+        for bad_days in (0, -7, True, False, "7", 7.0, 2**63):
+            with self.subTest(days=bad_days):
+                with self.assertRaises(hand.HandError) as caught:
+                    candles.fetch("tiny", bad_days)  # type: ignore[arg-type]
+                self.assertIn("bad days", str(caught.exception))
+        self.assertEqual(self.fake.requests, [])
+        self.assertEqual(len(candles.rows("tiny", 7)), 8)
+
+    def test_path_for_refuses_traversal_coin_and_invalid_days_without_creating_dir(self) -> None:
+        chart_dir = self.root / "state" / "media" / "chart"
+        self.assertFalse(chart_dir.exists())
+        for bad_coin in ("", "../../evil", "a/b", "a\\b", "café", "tiny\x00", ".."):
+            with self.subTest(coin=bad_coin):
+                with self.assertRaises(hand.Refused) as caught:
+                    render.path_for(bad_coin, 7)
+                self.assertIn("bad coin", str(caught.exception))
+        for bad_days in (0, -7, True, False, "7", 7.0, 2**63):
+            with self.subTest(days=bad_days):
+                with self.assertRaises(hand.Refused) as caught:
+                    render.path_for("tiny", bad_days)  # type: ignore[arg-type]
+                self.assertIn("bad days", str(caught.exception))
+        self.assertFalse(chart_dir.exists())
+
+    def test_render_refuses_bool_non_numeric_wrong_arity_and_overflowing_int_candles(self) -> None:
+        path = render.path_for("tiny", 7)
+        bad_inputs: list[object] = [
+            [(int(T0 * 1000), True, True, False, True)],
+            [(int(T0 * 1000), "1.0", 2.0, 1.0, 1.5)],
+            [(int(T0 * 1000), None, 2.0, 1.0, 1.5)],
+            [(int(T0 * 1000), 1.0, 2.0)],
+            [42],
+            [(int(T0 * 1000), 10**400, 10**400, 10**400, 10**400)],
+            "not-a-candle-list",
+            42,
+        ]
+        for bad in bad_inputs:
+            with self.subTest(bad=bad):
+                with self.assertRaises(hand.Refused):
+                    render.render(bad, path)  # type: ignore[arg-type]
+                self.assertFalse(path.exists())
 
 
 if __name__ == "__main__":
