@@ -1485,7 +1485,7 @@ def rescore(report_path: Path, confirm: tuple[Path, Path, Path] | None = None,
     try:
         first = json.loads(report_path.read_text(encoding="utf-8"))
         runs = first["runs"]
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
         raise EvalError(f"{report_path}: not a compare report ({exc})") from None
     before = first.get("confirmed_by") or {}
 
