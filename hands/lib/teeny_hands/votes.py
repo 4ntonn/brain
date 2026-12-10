@@ -189,7 +189,7 @@ def open_vote(body: Any) -> Json:
     if not isinstance(text, str) or not text.strip() or len(text) > TEXT_MAX:
         raise hand.HandError(f"the vote needs a text of 1 to {TEXT_MAX} characters")
     if (not isinstance(options, list) or not MIN_OPTIONS <= len(options) <= MAX_OPTIONS
-            or not all(isinstance(o, int) and not isinstance(o, bool) for o in options) or len(set(options)) != len(options)):
+            or not all(isinstance(o, int) and not isinstance(o, bool) and 1 <= o < 10**18 for o in options) or len(set(options)) != len(options)):
         raise hand.HandError(f"options are {MIN_OPTIONS} to {MAX_OPTIONS} distinct request ids")
     if "@" in text:
         raise hand.Refused("a vote post mentions no one", rule="mention")
