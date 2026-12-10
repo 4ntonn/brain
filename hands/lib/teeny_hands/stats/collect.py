@@ -135,10 +135,21 @@ def reddit_metrics() -> dict[str, float] | None:
                            ).fetchone()
     finally:
         conn.close()
-    if row is None or (row["karma_post"] is None and row["karma_comment"] is None):
+    if row is None:
         return None
-    post, comment = float(row["karma_post"] or 0), float(row["karma_comment"] or 0)
-    return {"karma": post + comment, "karma_post": post, "karma_comment": comment}
+    # A read can bring back only one half (the other absent or malformed,
+    # left NULL by reddit/ledger): keep the half that was read, and write
+    # the total only when both were, never a zero for the missing half.
+    out = {}
+    for metric, key in (("karma_post", "karma_post"), ("karma_comment", "karma_comment")):
+        value = _number(row[key])
+        if value is not None:
+            out[metric] = value
+    if not out:
+        return None
+    if len(out) == 2:
+        out = {"karma": out["karma_post"] + out["karma_comment"], **out}
+    return out
 
 
 def github_metrics() -> dict[str, float]:
