@@ -237,21 +237,27 @@ class CountTest(Base):
         # post, which the receipt's quote_of is the only evidence for. A
         # missing, empty or wrong-shaped quote_of (true, a list wrapping my
         # own post's id) says nothing about whose post it was, so reading
+        # Padded ids normalize on both sides, and a skipped quote does
+        # not mark its id seen: a usable receipt with that id still counts.
         # it as someone else's invents an original.
-        rows = [receipt(1, "2026-12-03T08:00:00Z", "x.post", id="201"),
+        rows = [receipt(1, "2026-12-03T08:00:00Z", "x.post", id=" 201 "),
                 receipt(2, "2026-12-03T09:00:00Z", "x.quote", id="205", quote_of=True),
                 receipt(3, "2026-12-03T10:00:00Z", "x.quote", id="206", quote_of=["201"]),
                 receipt(4, "2026-12-03T11:00:00Z", "x.quote", id="207"),
                 receipt(5, "2026-12-03T12:00:00Z", "x.quote", id="208", quote_of=""),
                 receipt(6, "2026-12-03T13:00:00Z", "x.quote", id="209", quote_of="777"),
-                receipt(7, "2026-12-04T08:00:00Z", "github.comment", id=1)]
-        self.diary.write("2026-12-04", rows, head=7)
+                receipt(7, "2026-12-03T14:00:00Z", "x.quote", id="210", quote_of="   "),
+                receipt(8, "2026-12-03T15:00:00Z", "x.quote", id="211", quote_of=" 201 "),
+                receipt(9, "2026-12-03T16:00:00Z", "x.quote", id="212", quote_of="   "),
+                receipt(10, "2026-12-03T17:00:00Z", "x.quote", id="212", quote_of="777"),
+                receipt(11, "2026-12-04T08:00:00Z", "github.comment", id=1)]
+        self.diary.write("2026-12-04", rows, head=11)
         code, out, _ = self.run_tool("days=1", "until=2026-12-03")
         self.assertEqual(code, 0)
-        self.assertEqual(out["skipped"], 4)
-        self.assertEqual(out["days"][0]["originals"], 2)
-        self.assertEqual(out["days"][0]["quotes"], 1)
-        self.assertEqual(out["days"][0]["ids"], ["201", "209"])
+        self.assertEqual(out["skipped"], 6)
+        self.assertEqual(out["days"][0]["originals"], 3)
+        self.assertEqual(out["days"][0]["quotes"], 2)
+        self.assertEqual(out["days"][0]["ids"], ["201", "209", "212"])
 
     def test_row_with_out_of_range_offset_time_is_skipped_not_a_crash(self):
         # The same OverflowError #954 fixed in changed-since: fromisoformat
