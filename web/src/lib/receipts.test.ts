@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { assemble, loadReceipts, parseReceipts, receiptCount, receiptFiles, receiptLabel, receiptUrl } from "./receipts"
 
+afterEach(() => vi.unstubAllGlobals())
+
 // Three lines exactly as bin/lib/receipts.py writes them (canonical JSON,
 // sorted keys), taken from teenydroid/diary receipts/2026/11/2026-11-11.jsonl.
 const DAY_ONE = [
@@ -193,5 +195,35 @@ describe("assemble", () => {
     expect(result.latest).toEqual([])
     expect(result.tally).toEqual([])
     expect(result.window).toBeUndefined()
+  })
+})
+
+describe("loadReceipts", () => {
+  it("says unavailable when the receipts listing cannot be read, instead of a live chain with no receipts", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async (url: string) => {
+        if (url.includes("head.json")) return Response.json({ seq: 5 })
+        return Response.json({ tree: [{ path: "2026/11/2026-11-11.jsonl" }], truncated: true })
+      },
+    )
+    const result = await loadReceipts()
+    expect(result.source).toBe("unavailable")
+    expect(result.latest).toEqual([])
+    expect(result.tally).toEqual([])
+  })
+
+  it("says unavailable when the receipts directory is missing but the head says receipts exist", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async (url: string) => {
+        if (url.includes("head.json")) return Response.json({ seq: 5 })
+        return new Response(null, { status: 404 })
+      },
+    )
+    const result = await loadReceipts()
+    expect(result.source).toBe("unavailable")
+    expect(result.latest).toEqual([])
+    expect(result.tally).toEqual([])
   })
 })
