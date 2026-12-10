@@ -1402,6 +1402,50 @@ class GitOutputThatIsNotUtf8(unittest.TestCase):
         self.assertIn("café", evolve.staged_patch(self.tree, self.base))
 
 
+class AgentTurnsThatAreNotUtf8(unittest.TestCase):
+    """The agent turns (AskProposer._turn, EvolverProposer._propose,
+    AskReviewer.probe/review) read bin/ask with text=True and no encoding
+    named: an answer carrying bytes that are not UTF-8 raised
+    UnicodeDecodeError out of the generation, where a timeout or a turn
+    that cannot start is the deferred failure each caller already handles
+    (ProposerTurnFailed / EvolveError / ReviewTurnFailed)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        ask = Path(self.tmp.name) / "bin" / "ask"
+        ask.parent.mkdir(parents=True)
+        ask.write_text("#!/usr/bin/env python3\nimport sys; sys.stdin.read(); "
+                       "sys.stdout.buffer.write(b'\\xff{\"ok\": true}')\n")
+        ask.chmod(0o755)
+        patcher = unittest.mock.patch.object(evolve, "CODE", Path(self.tmp.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_a_proposer_turn_that_is_not_utf8_never_answered(self):
+        with self.assertRaises(evolve.ProposerTurnFailed):
+            evolve.AskProposer("act", "act")._turn({"gen": 1, "cand": 1}, "hi")
+
+    def test_a_reviewer_probe_and_turn_that_are_not_utf8_never_answered(self):
+        with self.assertRaises(evolve.ReviewTurnFailed):
+            evolve.AskReviewer("judge", None).probe()
+        with unittest.mock.patch.object(evolve, "render_review", return_value="hi"):
+            with self.assertRaises(evolve.ReviewTurnFailed):
+                evolve.AskReviewer("judge", None).review({"gen": 1, "cand": 1, "round": 1})
+
+    def test_an_evolver_turn_that_is_not_utf8_is_no_proposal(self):
+        cfg = {"EVOLVE_LAB_PORT": 0, "EVOLVE_LAB_BOOT_SECS": 1, "EVOLVE_EVOLVER_AGENT": "evolver"}
+        lab = unittest.mock.Mock()
+        lab.env.return_value = {}
+        with unittest.mock.patch.object(evolve.lab_lib, "port", return_value=0), \
+                unittest.mock.patch.object(evolve.lab_lib, "start", return_value=lab), \
+                unittest.mock.patch.object(evolve.lab_lib, "stop") as stop:
+            with self.assertRaises(evolve.EvolveError):
+                evolve.EvolverProposer(cfg)._propose(
+                    {"cand": 1, "gen": 1}, Path(self.tmp.name), Path(self.tmp.name), 0, message="hi")
+        stop.assert_called_once_with(lab)
+
+
 class JsonlLinesThatDoNotParse(unittest.TestCase):
     """evolve.read_jsonl: a line my archive or problems log holds that is
     nested too deeply, or torn by a partial write, is skipped, and the
