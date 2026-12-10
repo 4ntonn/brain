@@ -338,6 +338,17 @@ def count(head_seq: int, lines: list[dict], start: dt.date, end: dt.date) -> dic
             continue
         seen.add(post_id)
         quote_of = ref.get("quote_of")
+        if kind == "x.quote" and (isinstance(quote_of, bool)
+                                   or not isinstance(quote_of, (str, int))
+                                   or not str(quote_of)):
+            # Whether a quote is an original turns on whose post it
+            # quotes, and quote_of is the only evidence: a missing or
+            # wrong-shaped one (true, a list) is a malformed receipt,
+            # skipped like a bool id, not a quote of someone else. The
+            # post itself is still mine above, so a later quote of it
+            # is still a self-quote.
+            skipped += 1
+            continue
         posts.append((when, post_id, kind, None if quote_of is None else str(quote_of)))
 
     days = {}
