@@ -587,6 +587,16 @@ class AuditTest(StoryScratch):
                                 ("stats:2026-09-14:x:followers", "no such stats row")})
         self.assertFalse(got["clean"])
 
+    def test_a_ledger_i_cannot_open_is_unsourced_instead_of_crashing(self):
+        # The file exists but SQLite cannot open another connection to it:
+        # Resolver resolves nothing instead of raising out of the audit.
+        with mock.patch.object(audit.sqlite3, "connect", side_effect=sqlite3.OperationalError("unable to open")):
+            resolver = audit.Resolver()
+        try:
+            self.assertEqual(resolver.resolve("x_posts:900"), "no such x_posts row")
+        finally:
+            resolver.close()
+
     def test_a_clean_beat_passes_and_one_with_no_post_or_refs_does_not(self):
         store.beat(BEAT)
         self.assertTrue(audit.audit("rent")["clean"])

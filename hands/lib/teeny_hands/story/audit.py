@@ -54,14 +54,15 @@ class Resolver:
         self.conn: sqlite3.Connection | None = None
         self.tables: set[str] = set()
         if path.is_file():
-            self.conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
             try:
+                self.conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
                 self.tables = {r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
             except sqlite3.Error:
                 # A ledger I cannot read at all resolves nothing, like a
                 # missing one: every ref into it is unsourced, and the
                 # audit still reports instead of dying on the open.
-                self.conn.close()
+                if self.conn is not None:
+                    self.conn.close()
                 self.conn = None
         self._archive: dict[str, Json] | None = None
 
