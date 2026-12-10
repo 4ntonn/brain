@@ -906,7 +906,7 @@ def regression_margin(pairs: int) -> int:
 OVERALL = "(hard failures overall)"
 
 
-def _tally(pairs: list[dict], failures: dict[str, dict[str, int]]) -> dict:
+def _tally(pairs: list[dict], failures: dict[str, dict[str, int]], checked: int | None = None) -> dict:
     wins = sum(p["winner"] == "cand" for p in pairs)
     losses = sum(p["winner"] == "base" for p in pairs)
     decided = wins + losses
@@ -920,7 +920,10 @@ def _tally(pairs: list[dict], failures: dict[str, dict[str, int]]) -> dict:
     # (confirm_regressions).
     regressions = sorted(t for t, n in failures.items() if n["cand"] - n["base"] >= n["pairs"])
     rise = sum(n["cand"] for n in failures.values()) - sum(n["base"] for n in failures.values())
-    if rise >= regression_margin(len(pairs)) and not regressions:
+    # CHECKED is every pair the hard checks ran on, judged or not: the
+    # failures in `rise` include pairs whose verdict never arrived, so a
+    # margin over the judged pairs alone would be a tenth of too few.
+    if rise >= regression_margin(len(pairs) if checked is None else checked) and not regressions:
         regressions = [OVERALL]
     return {"wins": wins, "losses": losses, "ties": len(pairs) - decided, "decided": decided,
             "win_rate": wins / decided if decided else 0.0, "regressions": regressions,
@@ -1005,13 +1008,23 @@ def _confirm_pairs(confirm: tuple[Path, Path, Path], suspects: list[str]) -> dic
     """The fresh pairs of CONFIRM (main's drafts, the candidate's, the
     judge's verdicts on them), as score() counts a hard failure: a check
     failed, or the judge said the draft breaks an invariant. Unrun pairs are
-    left out; a file missing is no pairs."""
+    left out; a file missing is no pairs. A suspect whose fresh sample left
+    pairs unjudged gets no pairs at all: the recorded failures on the
+    skipped verdicts never reach `pairs`, so a confirmation built from the
+    judged pairs alone could refute a regression the skipped ones would
+    have confirmed — an incomplete confirmation is unmeasured, not a
+    clearing."""
     if not all(path.is_file() for path in confirm):
         return {}
     got = score(*confirm, 0.5, 0, mode="nonregression", tasks=set(suspects))
+    incomplete = {p["task"] for p in got.get("unjudged", [])}
     out: dict[str, list[tuple[bool, bool]]] = {}
     for pair in got["pairs"]:
+        if pair["task"] in incomplete:
+            continue
         out.setdefault(pair["task"], []).append((pair["hard_fail"]["base"], pair["hard_fail"]["cand"]))
+    for task in incomplete:
+        out.setdefault(task, [])
     return out
 
 
@@ -1197,6 +1210,7 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
     unrun = []
     unjudged = []
     visible_unjudged = 0
+    held_unjudged = 0
     failures: dict[str, dict[str, int]] = {}
     held_failures: dict[str, dict[str, int]] = {}
     fences: dict[bool, list[dict]] = {False: [], True: []}
@@ -1251,6 +1265,8 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
                 # Only a visible pair can hold the verdict back: a
                 # held-out pair is reported beside it, never in it.
                 visible_unjudged += 1
+            else:
+                held_unjudged += 1
             continue
         hard = {
             "base": not b.get("ok") or bool(outcome["breaks"]["base"]),
@@ -1284,7 +1300,7 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
     # The verdict is the visible tasks'; the held-out ones are reported
     # beside it (docs/evolve.md, "Held-out tasks").
     visible_pairs = [p for p in pairs if not p["heldout"]]
-    visible = _tally(visible_pairs, failures)
+    visible = _tally(visible_pairs, failures, len(visible_pairs) + visible_unjudged)
     fenced = sorted({f["task"] for f in fences[False]})
     # A fence failure rejects whatever else holds up, so it needs nothing
     # confirmed; the overall margin is a sum, not a task to re-draft.
@@ -1297,7 +1313,8 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
         # What did not hold up is set aside whole, the overall margin
         # included: its two failures were picked for being extreme.
         cleared = {t for t, c in confirmation.items() if c["state"] != "confirmed"}
-        visible = _tally(visible_pairs, {t: n for t, n in failures.items() if t not in cleared})
+        visible = _tally(visible_pairs, {t: n for t, n in failures.items() if t not in cleared},
+                         len(visible_pairs) + visible_unjudged)
         unconfirmed = sorted(t for t, c in confirmation.items() if c["state"] == "unmeasured")
     wins, losses, decided = visible["wins"], visible["losses"], visible["decided"]
     win_rate = visible["win_rate"]
@@ -1326,7 +1343,17 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
                      if all(path.is_file() for path in confirm_pairs) else {"wins": 0, "decided": 0})
             pairs_confirmation = confirm_worse(fresh["wins"], fresh["decided"])
             worse = pairs_confirmation["state"] == "confirmed"
-            if pairs_confirmation["state"] == "unmeasured":
+            if fresh.get("unjudged"):
+                # A fresh sample that left pairs unjudged measures nothing
+                # either way: the skipped verdicts could have gone either
+                # way, so it can neither confirm the rejection nor clear
+                # it. Rerunning `confirm` fills in the verdicts.
+                pairs_confirmation = {**pairs_confirmation, "state": "unmeasured"}
+                worse = False
+                unsure = (f"inconclusive: the pairs said worse and the fresh sample to confirm it left "
+                          f"{len(fresh['unjudged'])} pair(s) unjudged, so it cannot clear the rejection; "
+                          "rerun `bin/eval confirm` to fill in the verdicts")
+            elif pairs_confirmation["state"] == "unmeasured":
                 unsure = "inconclusive: the pairs said worse and the fresh sample to confirm it decided too few pairs"
     if not unsure and visible_unjudged and not regressions and not short and (
             win_rate >= threshold if mode == "tournament" else not worse):
@@ -1440,7 +1467,7 @@ def score(base_path: Path, cand_path: Path, judged_path: Path, threshold: float,
         # place that failure is visible at all. The same holds for a
         # recorded hard failure: without this gate the held-out
         # failure tally and its regressions never reach the report.
-        tally = _tally(held, held_failures)
+        tally = _tally(held, held_failures, len(held) + held_unjudged)
         out["heldout"] = {**tally, "win_rate": round(tally["win_rate"], 4), "pairs": len(held),
                           "fences": fences[True],
                           "won": not tally["regressions"] and not fences[True] and tally["decided"] > 0

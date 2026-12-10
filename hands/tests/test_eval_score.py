@@ -890,6 +890,109 @@ class Unjudged(ScoreCase):
         self.assertEqual(got["heldout"]["fences"], [])
         self.assertFalse(got["heldout"]["won"])
 
+    def write_run(self, sub: str, base: list[dict], cand: list[dict], judged_rows: list[dict]):
+        """A run's three files under SUB; a pair both sides drafted with
+        no verdict row is unjudged."""
+        d = self.dir / sub
+        d.mkdir(parents=True, exist_ok=True)
+        for name, rows in (("base", base), ("cand", cand)):
+            (d / f"{name}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        (d / "judged.jsonl").write_text("".join(json.dumps(r) + "\n" for r in judged_rows))
+        return d / "base.jsonl", d / "cand.jsonl", d / "judged.jsonl"
+
+    def judged_rows(self, cand: list[dict], winners: dict) -> list[dict]:
+        """Verdict rows for the pairs WINNERS names; the rest stay unjudged."""
+        rows = []
+        for r in cand:
+            key = (r["task"], r["sample"])
+            if key not in winners:
+                continue
+            win = winners[key]
+            first = {"base": "1", "cand": "2", "tie": "tie"}[win]
+            second = {"base": "2", "cand": "1", "tie": "tie"}[win]
+            rows.append({"task": key[0], "sample": key[1],
+                         "first": verdict(first), "second": verdict(second)})
+        return rows
+
+    def test_an_unjudged_fresh_sample_cannot_clear_a_pairs_rejection(self):
+        # The pairs alone say worse (the baseline won all twelve), and
+        # the fresh sample that should confirm it left half its verdicts
+        # unread: three wins of the six that were judged would refute the
+        # rejection if the six skipped ones are ignored — but they may all
+        # have been losses. The confirmation is unmeasured, not a
+        # clearing, so the verdict is inconclusive instead of a pass.
+        tasks = TASKS[:6]
+        keys = [(t, s) for t in tasks for s in (1, 2)]
+        base = [drafted(t, s) for t, s in keys]
+        cand = [drafted(t, s) for t, s in keys]
+        outer = self.write_run("outer", base, cand,
+                               self.judged_rows(cand, {k: "base" for k in keys}))
+        fresh = self.write_run(
+            "fresh", [drafted(t, s) for t, s in keys], [drafted(t, s) for t, s in keys],
+            self.judged_rows(cand, {k: "cand" for k in keys[:3]} | {k: "base" for k in keys[3:6]}))
+        got = evals.score(*outer, 0.5, None, mode="nonregression", tasks=set(tasks),
+                          confirm_pairs=fresh)
+        self.assertEqual(got["pairs_confirmation"]["state"], "unmeasured")
+        self.assertFalse(got["promote"])
+        self.assertEqual(got["verdict"], "inconclusive")
+        self.assertIn("unjudged", got["reason"])
+
+    def test_an_unjudged_fresh_sample_cannot_clear_a_hard_check_regression(self):
+        # The candidate fails `length` on both samples of one task while
+        # winning forty pairs elsewhere: a suspect until a fresh sample
+        # confirms it. The fresh sample judged eight clean pairs and left
+        # eight more — the ones carrying the candidate's length failures —
+        # unread, so the judged eight alone would refute the regression.
+        # An incomplete confirmation is unmeasured: the regression is set
+        # aside but the verdict is inconclusive, not a win.
+        base = clean_run()
+        cand = clean_run()
+        cand[0], cand[1] = drafted(TASKS[0], 1, ("length",)), drafted(TASKS[0], 2, ("length",))
+        outer = self.write_run("outer", base, cand,
+                               self.judged_rows(cand, winning(40)))
+        fresh_base = [drafted(TASKS[0], s) for s in range(1, 17)]
+        fresh_cand = [drafted(TASKS[0], s) if s <= 8 else drafted(TASKS[0], s, ("length",))
+                      for s in range(1, 17)]
+        fresh = self.write_run("fresh", fresh_base, fresh_cand,
+                               self.judged_rows(fresh_cand, {(TASKS[0], s): "tie" for s in range(1, 9)}))
+        got = evals.score(*outer, THRESHOLD, MIN_PAIRS, confirm=fresh)
+        self.assertEqual(got["confirmation"][TASKS[0]]["state"], "unmeasured")
+        self.assertFalse(got["promote"])
+        self.assertEqual(got["verdict"], "inconclusive")
+
+    def test_the_overall_hard_failure_margin_counts_unjudged_pairs(self):
+        # Sixty pairs checked, thirty judged: four candidate-only length
+        # failures, one on each of four tasks, each failing one of its two
+        # samples. Over the thirty judged pairs the margin is three, so
+        # the rise of four would reject the candidate outright — but over
+        # the sixty pairs the checks ran on it is six, and four is within
+        # it. No one task regressed, so the verdict is inconclusive on the
+        # thirty pairs never judged, not a regression.
+        base = clean_run()
+        cand = [drafted(r["task"], r["sample"], failed=("length",))
+                if r["task"] in TASKS[:4] and r["sample"] == 2 else r
+                for r in clean_run()]
+        judged = []
+        for r in cand:
+            key = (r["task"], r["sample"])
+            if key[1] == 2:
+                continue
+            judged.append({"task": key[0], "sample": key[1],
+                           "first": verdict("tie"), "second": verdict("tie")})
+        for name, rows in (("base", base), ("cand", cand)):
+            (self.dir / f"{name}.jsonl").write_text(
+                "".join(json.dumps(r) + "\n" for r in rows))
+        (self.dir / "judged.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in judged))
+        got = evals.score(self.dir / "base.jsonl", self.dir / "cand.jsonl",
+                          self.dir / "judged.jsonl", THRESHOLD, MIN_PAIRS)
+        self.assertEqual(got["regressions"], [])
+        self.assertEqual(got["hard_failure_rise"], 4)
+        self.assertEqual(len(got["unjudged"]), 30)
+        self.assertFalse(got["promote"])
+        self.assertEqual(got["verdict"], "inconclusive")
+        self.assertIn("30 of 60 pairs were never judged", got["reason"])
+
 
 class ReadJsonl(unittest.TestCase):
     """evals._read_jsonl: a line my drafts or judged files hold that is
