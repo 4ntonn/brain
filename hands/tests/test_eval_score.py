@@ -1063,6 +1063,16 @@ class ReadJsonl(unittest.TestCase):
                 evals._drafts(path)[("task-00", 0)]["draft"],
                 {"text": "gm \ufffd"},
             )
+class JudgeAnswerRead(unittest.TestCase):
+    def test_an_answer_nested_too_deeply_is_an_unusable_tie_not_a_crash(self):
+        deep = "{\"better\": \"1\", \"x\": " + "[" * 20000 + "]" * 20000 + "}"
+        got = evals.verdict(deep)
+        self.assertEqual(got, {"better": "tie", "breaks": {"1": [], "2": []},
+                               "notes": "the judge's answer was unusable", "usable": False})
+
+    def test_a_good_answer_still_reads(self):
+        got = evals.verdict("{\"better\": \"1\", \"breaks\": {\"1\": [], \"2\": []}, \"notes\": \"ok\"}")
+        self.assertEqual((got["better"], got["usable"]), ("1", True))
 
 
 if __name__ == "__main__":

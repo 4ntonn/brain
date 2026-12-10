@@ -732,7 +732,7 @@ def verdict(answer: str) -> dict:
     start = text.find("{")
     try:
         value, _ = json.JSONDecoder().raw_decode(text[start:]) if start >= 0 else (None, 0)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, RecursionError):
         value = None
     if not isinstance(value, dict) or str(value.get("better")) not in ("1", "2", "tie"):
         return {"better": "tie", "breaks": {"1": [], "2": []}, "notes": "the judge's answer was unusable", "usable": False}
