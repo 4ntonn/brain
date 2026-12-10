@@ -168,6 +168,22 @@ class PromptTest(Scratch):
         self.assertIn("send the notes", text)
         self.assertNotIn("ann", text)
 
+    def test_a_promise_ref_that_is_not_a_plain_number_names_nobody(self):
+        # A superscript ref passes str.isdigit but int() refuses it, and a
+        # ref past Python's conversion limit or SQLite's integer range
+        # raises the same way: each used to take the whole prompt block
+        # down. A ref shaped that way names no promise, and the real one
+        # beside it still brings its person.
+        self.regulars()
+        made = records.promise({"surface": "mail", "who": "cleo@example.org", "what": "send the notes", "due_in_hours": 1})
+        batch = [{"surface": "self", "kind": "follow_up", "ref": "1", "text": "...",
+                  "payload": {"ref": ref}}
+                 for ref in ("promise:\u00b2", "promise:" + "9" * 5000, "promise:99999999999999999999")]
+        batch.append({"surface": "self", "kind": "follow_up", "ref": "2", "text": "...",
+                      "payload": {"ref": f"promise:{made['promise']}"}})
+        text = "\n".join(records.prompt_block(batch))
+        self.assertIn("cleo@example.org on mail", text)
+
     def test_first_timers_do_not_use_up_the_prompt_slots(self):
         # MAX_IN_PROMPT caps the records shown, not the people looked at: eight
         # first-timers ahead of a regular must not push her record out.
