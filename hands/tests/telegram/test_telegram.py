@@ -212,6 +212,18 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(caught.exception.detail["rule"], "unknown_chat")
         self.assertEqual(self.tg.requests("POST", f"{BOT}/sendMessage"), [])
 
+    def test_a_chat_id_that_is_not_a_plain_number_is_refused_not_a_crash(self):
+        # A superscript chat id passes str.isdigit but int() refuses it,
+        # and a second minus, an over-long digit string, and one past
+        # SQLite's integer range raise the same way: each used to crash
+        # the send instead of reading as "must be a number".
+        for chat_id in ("\u00b2", "--5", "9" * 5000, "99999999999999999999", 10**20, -(10**20)):
+            with self.subTest(chat_id=str(chat_id)[:20]):
+                with self.assertRaises(hand.HandError):
+                    actions.send({"chat_id": chat_id, "text": "hi"})
+        with self.assertRaises(hand.HandError):
+            actions.send({"chat_id": 1, "text": "hi", "reply_to": 10**20})
+
     def test_a_group_is_never_flooded(self):
         self.configure(TELEGRAM_GROUPS="1", TELEGRAM_MAX_PER_CHAT_HOUR="2")
         self.seen(msg(1, GROUP, 5, "teeny gm"))
