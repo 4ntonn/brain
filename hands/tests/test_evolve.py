@@ -1364,6 +1364,44 @@ class RunJsonThatDoesNotParse(unittest.TestCase):
 
 
 
+class GitOutputThatIsNotUtf8(unittest.TestCase):
+    """evolve.git: a candidate tree holding a file whose name or text is
+    not UTF-8 (a lab core writing raw bytes) makes git's -z name lists and
+    its diff print those bytes; reading them is an EvolveError the run
+    already knows how to park, not a UnicodeDecodeError crashing it."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.tree = Path(self.tmp.name)
+        git("init", "-q", str(self.tree))
+        (self.tree / "a.txt").write_text("hi\n", encoding="utf-8")
+        evolve.git(evolve.in_tree(self.tree), "add", "-A")
+        evolve.git(evolve.in_tree(self.tree), "commit", "-q", "--no-verify", "-m", "base")
+        self.base = evolve.git(evolve.in_tree(self.tree), "rev-parse", "HEAD").strip()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_a_file_name_that_is_not_utf8_is_an_evolve_error(self):
+        fd = os.open(os.fsencode(self.tree) + b"/bad-\xff.txt", os.O_CREAT | os.O_WRONLY)
+        os.write(fd, b"x\n")
+        os.close(fd)
+        with self.assertRaises(evolve.EvolveError):
+            evolve.numstat(self.tree, self.base)
+        with self.assertRaises(evolve.EvolveError):
+            evolve.name_status(self.tree, self.base)
+
+    def test_file_text_that_is_not_utf8_is_an_evolve_error(self):
+        (self.tree / "latin.txt").write_bytes(b"caf\xe9\n")
+        with self.assertRaises(evolve.EvolveError):
+            evolve.staged_patch(self.tree, self.base)
+
+    def test_a_plain_utf8_change_still_reads(self):
+        (self.tree / "café.txt").write_text("café\n", encoding="utf-8")
+        self.assertEqual(evolve.numstat(self.tree, self.base), [(1, 0, "café.txt")])
+        self.assertIn("café", evolve.staged_patch(self.tree, self.base))
+
+
 class JsonlLinesThatDoNotParse(unittest.TestCase):
     """evolve.read_jsonl: a line my archive or problems log holds that is
     nested too deeply, or torn by a partial write, is skipped, and the
