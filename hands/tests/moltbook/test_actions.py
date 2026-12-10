@@ -12,7 +12,7 @@ from unittest import mock
 from guard.support import FakeCore, result
 from .support import CORRECTED, DAY, HOUR, KEY, MINUTE, T0, UNREADABLE, Scratch, verification
 from teeny_hands import hand
-from teeny_hands.moltbook import actions, reads, rules
+from teeny_hands.moltbook import actions, expiry, reads, rules
 
 
 #: Moltbook ids are UUIDs; the beat's batch carries them whole.
@@ -1045,16 +1045,11 @@ class OperatorTest(Scratch, Refusing):
         self.assertEqual(failures(), 0)
         pending_id = rows("moltbook_pending")[0]["id"]
 
-        def answer_while_the_sweep_expires_it(api, code, answer):
-            other = hand.open_db(rules.SCHEMA)
-            try:
-                with hand.transaction(other):
-                    other.execute("UPDATE moltbook_pending SET status = 'expired',"
-                                  " note = coalesce(note || '; ', '') || 'expired unanswered' WHERE id = ?",
-                                  (pending_id,))
-            finally:
-                other.close()
-            return False, "expired"
+                
+                def answer_while_the_sweep_expires_it(api, code, answer):
+                    self.at(T0 + 6 * MINUTE)
+                expiry.sweep()
+                return False, "expired"
 
         with mock.patch.object(actions, "_answer", side_effect=answer_while_the_sweep_expires_it):
             with self.assertRaises(hand.Refused) as caught:
@@ -1064,7 +1059,28 @@ class OperatorTest(Scratch, Refusing):
         self.assertEqual(failures(), 1)
         self.assertEqual(rows("moltbook_pending")[0]["status"], "expired")
         self.assertIn("operator answered 16.00", rows("moltbook_pending")[0]["note"])
+            def test_a_rate_limited_challenge_that_expires_unanswered_counts_once(self):
+                        self.created(ver=verification())
+                        self.mb.route("POST", "/verify", {"statusCode": 429, "message": "Rate limit exceeded", "retry_after_minutes": 12},
+                                                  status=429, headers={"Retry-After": "720"})
+                        self.refused(actions.post, {"submolt": "general", "title": "t"}, "rate_limit")
+                        self.assertEqual(failures(), 0)
+                        self.at(T0 + 6 * MINUTE)
+                        expiry.sweep()
+                        self.assertEqual(failures(), 1)
+                        self.assertEqual(rows("moltbook_pending")[0]["status"], "expired")
+                        self.assertIn("expired unanswered", rows("moltbook_pending")[0]["note"])
 
+        def test_an_unreadable_challenge_that_expires_unanswered_still_counts_once(self):
+                    self.created(ver=verification(UNREADABLE))
+                    self.refused(actions.post, {"submolt": "general", "title": "t"}, "verification")
+                    self.assertEqual(failures(), 1)
+                    self.at(T0 + 6 * MINUTE)
+                    expiry.sweep()
+                    self.assertEqual(failures(), 1)
+                    self.assertEqual(rows("moltbook_pending")[0]["status"], "expired")
+
+    
     def test_the_operator_answers_a_pending_challenge(self):
         self.created(ver=verification(UNREADABLE))
         error = self.refused(actions.post, {"submolt": "general", "title": "t"}, "verification")
