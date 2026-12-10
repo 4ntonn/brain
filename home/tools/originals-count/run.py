@@ -328,15 +328,15 @@ def count(head_seq: int, lines: list[dict], start: dt.date, end: dt.date) -> dic
             continue
         ref = row.get("ref") if isinstance(row.get("ref"), dict) else {}
         post_id = ref.get("id")
-        if isinstance(post_id, bool) or not isinstance(post_id, (str, int)) or not str(post_id):
+        if isinstance(post_id, bool) or not isinstance(post_id, (str, int)) \
+                or not str(post_id).strip():
             skipped += 1
             continue
-        post_id = str(post_id)
+        # Normalize like quote_of below, so a padded local id and a
+        # padded quote_of still recognize each other as a self-quote.
+        post_id = str(post_id).strip()
         if kind in ("x.post", "x.quote", "x.reply", "x.thread"):
             mine.add(post_id)
-        if post_id in seen:
-            continue
-        seen.add(post_id)
         quote_of = ref.get("quote_of")
         if kind == "x.quote" and (isinstance(quote_of, bool)
                                    or not isinstance(quote_of, (str, int))
@@ -347,8 +347,13 @@ def count(head_seq: int, lines: list[dict], start: dt.date, end: dt.date) -> dic
             # skipped like a bool id, not a quote of someone else. The
             # post itself is still mine above, so a later quote of it
             # is still a self-quote.
+            # Not marked seen either: a usable receipt with this id
+            # later in the log must still count.
             skipped += 1
             continue
+        if post_id in seen:
+            continue
+        seen.add(post_id)
         posts.append((when, post_id, kind, None if quote_of is None else str(quote_of).strip()))
 
     days = {}
