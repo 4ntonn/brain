@@ -1045,8 +1045,7 @@ class OperatorTest(Scratch, Refusing):
         self.assertEqual(failures(), 0)
         pending_id = rows("moltbook_pending")[0]["id"]
 
-                
-                def answer_while_the_sweep_expires_it(api, code, answer):
+                                def answer_while_the_sweep_expires_it(api, code, answer):
                     self.at(T0 + 6 * MINUTE)
                 expiry.sweep()
                 return False, "expired"
