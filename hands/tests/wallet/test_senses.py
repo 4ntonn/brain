@@ -115,6 +115,25 @@ class WatchTest(Scratch):
             self.assertEqual(caught.exception.detail.get("rule"), "dust")
         self.assertEqual(self.inbox(), [])
 
+    def test_an_underscored_or_exponent_dust_floor_is_an_error(self):
+                for key, value in (
+                                ("WALLET_DUST_SOL", "1_0"),
+                                ("WALLET_DUST_SOL", "5e-1"),
+                                ("WALLET_DUST_SOL", ".5"),
+                                ("WALLET_DUST_SOL", "5."),
+                                ("WALLET_DUST_SOL", "+5"),
+                                ("WALLET_DUST_SOL", "\u0665"),
+                                ("WALLET_DUST_USDC", "1_0"),
+                                ("WALLET_DUST_USDC", "5e1"),
+                ):
+                                with self.subTest(key=key, value=value):
+                                                    self.configure(**{key: value})
+                                                    with self.assertRaises(hand.Refused) as caught:
+                                                                            senses.watch()
+                                                                        self.assertEqual(caught.exception.detail.get("rule"), "dust")
+                                            self.configure(WALLET_DUST_SOL="0.0001", WALLET_DUST_USDC="0.01")
+                            self.assertEqual(senses.dust_floors(), {"SOL": 100_000, "USDC": 10_000})
+        
     def test_a_transaction_the_rpc_will_not_return_does_not_stop_the_watch(self):
         # Live, 2026-11-13: a version-1 transaction failed every run from 16:07 UTC.
         self.ledger.add(TOKEN_ACCOUNT, sig(1), T0 - 2 * HOUR, Failure(V1_REFUSED))
