@@ -32,7 +32,7 @@ REQUIRED_SECTIONS = (
 )
 
 
-_LIST_MARKER = re.compile(r"([-+*]|\d{1,9}[.)])([ \t]+|$)")
+_LIST_MARKER = re.compile(r"([-+*]|[0-9]{1,9}[.)])([ \t]+|$)")
 _THEMATIC_BREAK = re.compile(r"^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _SETEXT_UNDERLINE = re.compile(r"^(?:=+|-+)[ \t]*$")
 _ATX_HEADING = re.compile(r"^#{1,6}(?:[ \t]|$)")
@@ -51,26 +51,6 @@ def _indent(line):
     return col, len(line)
 
 
-def _strip_cols(line, cols):
-    """Strip COLS leading columns from LINE using CommonMark 4-column tab stops."""
-    if cols <= 0:
-        return line
-    col = 0
-    for idx, ch in enumerate(line):
-        if col >= cols:
-            return line[idx:]
-        if ch == " ":
-            col += 1
-        elif ch == "\t":
-            nxt = col + (4 - (col % 4))
-            if nxt >= cols:
-                return (" " * (nxt - cols)) + line[idx + 1:]
-            col = nxt
-        else:
-            return line[idx:]
-    return ""
-
-
 def _expanded_width(start_col, text):
     col = start_col
     for ch in text:
@@ -84,6 +64,25 @@ def _opening_fence(text):
         if run >= 3 and not (text[0] == "`" and "`" in text[run:]):
             return text[0], run
     return None
+
+
+def _list_marker_can_start(text, in_paragraph, popped_kind):
+    match = _LIST_MARKER.match(text)
+    if not match:
+        return None
+    marker, sep = match.group(1), match.group(2)
+    marker_kind = marker[-1]
+    rest = text[match.end():]
+    is_sibling = popped_kind is not None and popped_kind == marker_kind
+    can_start = (
+        is_sibling
+        or not in_paragraph
+        or (
+            bool(rest.strip())
+            and (marker_kind not in ".)" or int(marker[:-1]) == 1)
+        )
+    )
+    return (marker, sep, marker_kind, rest) if can_start else None
 
 
 def _visible_lines(page):
@@ -130,9 +129,26 @@ def _visible_lines(page):
                 list_stack.pop()
             lines.append(line)
             continue
-        popped_kind = None
-        while list_stack and lead < list_stack[-1][0]:
-            popped_kind = list_stack.pop()[1]
+        keep = len(list_stack)
+        while keep > 0 and lead < list_stack[keep - 1][0]:
+            keep -= 1
+        popped_kind = list_stack[keep][1] if keep < len(list_stack) else None
+        new_base = list_stack[keep - 1][0] if keep > 0 else 0
+        after = line[first_idx:]
+        if keep < len(list_stack):
+            if in_paragraph:
+                # CommonMark §5.2: an outdented line that cannot interrupt the
+                # open paragraph is a lazy continuation and keeps the list open.
+                interrupts = lead < new_base + 4 and (
+                    _opening_fence(after) is not None
+                    or _THEMATIC_BREAK.match(after) is not None
+                    or _ATX_HEADING.match(after) is not None
+                    or _list_marker_can_start(after, True, popped_kind) is not None
+                )
+                if not interrupts:
+                    lines.append(after)
+                    continue
+            del list_stack[keep:]
         if list_stack:
             list_stack[-1][2] = False
         base = list_stack[-1][0] if list_stack else 0
@@ -140,9 +156,8 @@ def _visible_lines(page):
             if not in_paragraph:
                 # CommonMark §4.4 indented code block.
                 continue
-            lines.append(_strip_cols(line, base))
+            lines.append((" " * (lead - base)) + after)
             continue
-        after = line[first_idx:]
         opened = _opening_fence(after)
         if opened is not None:
             fence_char, fence_len = opened
@@ -153,49 +168,53 @@ def _visible_lines(page):
             in_paragraph and popped_kind is None and _SETEXT_UNDERLINE.match(after)
         ):
             in_paragraph = False
-            lines.append(_strip_cols(line, base))
+            lines.append((" " * (lead - base)) + after)
             continue
         if _ATX_HEADING.match(after):
             in_paragraph = False
-            lines.append(_strip_cols(line, base))
+            lines.append((" " * (lead - base)) + after)
             continue
-        match = _LIST_MARKER.match(after)
-        if match:
-            marker, sep = match.group(1), match.group(2)
-            marker_kind = marker[-1]
-            rest = after[match.end():]
-            is_sibling = popped_kind is not None and popped_kind == marker_kind
-            can_start = (
-                is_sibling
-                or not in_paragraph
-                or (
-                    bool(rest.strip())
-                    and (marker_kind not in ".)" or marker in ("1.", "1)"))
-                )
-            )
-            if can_start:
-                sep_width = _expanded_width(lead + len(marker), sep)
+        first_marker = _list_marker_can_start(after, in_paragraph, popped_kind)
+        if first_marker is not None:
+            cur_col = lead
+            cur_marker = first_marker
+            while True:
+                marker, sep, marker_kind, rest = cur_marker
+                sep_width = _expanded_width(cur_col + len(marker), sep)
                 is_empty = not rest.strip()
-                if is_empty or sep_width > 4:
-                    col = lead + len(marker) + 1
-                else:
-                    col = lead + len(marker) + sep_width
+                col = cur_col + len(marker) + (
+                    1 if (is_empty or sep_width > 4) else sep_width
+                )
                 list_stack.append([col, marker_kind, is_empty])
-                if sep_width > 4 and not is_empty:
+                if is_empty:
                     in_paragraph = False
+                    lines.append("")
+                    break
+                if sep_width > 4:
+                    in_paragraph = False
+                    break
+                cur_col = col
+                opened = _opening_fence(rest)
+                if opened is not None:
+                    fence_char, fence_len = opened
+                    fence_base = col
+                    in_paragraph = False
+                    break
+                if _THEMATIC_BREAK.match(rest) or _ATX_HEADING.match(rest):
+                    in_paragraph = False
+                    lines.append(rest)
+                    break
+                nested = _list_marker_can_start(rest, False, None)
+                if nested is not None:
+                    list_stack[-1][2] = False
+                    cur_marker = nested
                     continue
-                if sep_width <= 4:
-                    opened = _opening_fence(rest)
-                    if opened is not None:
-                        fence_char, fence_len = opened
-                        fence_base = col
-                        in_paragraph = False
-                        continue
-                in_paragraph = not is_empty and not _ATX_HEADING.match(rest)
-                lines.append(_strip_cols(line, base))
-                continue
+                in_paragraph = True
+                lines.append(rest)
+                break
+            continue
         in_paragraph = True
-        lines.append(_strip_cols(line, base))
+        lines.append((" " * (lead - base)) + after)
     return lines
 
 

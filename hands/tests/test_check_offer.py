@@ -287,20 +287,15 @@ class CheckOfferTest(unittest.TestCase):
         # Tab-indented content inside a list-item fence (e.g. Go code) expands to
         # column 4 (>= fence_base) and must not prematurely close the fence.
         with tempfile.TemporaryDirectory() as tmp:
-            page = Path(tmp) / "offer.md"
-            shutil.copy(REPO / "docs" / "offer.md", page)
-            readme = Path(tmp) / "README.md"
-            shutil.copy(REPO / "README.md", readme)
+            page, readme = self._copy_page(tmp, "[order]")
             page.write_text(
-                page.read_text(encoding="utf-8").replace(
-                    "## Delivery",
-                    "1. Example:\n   ```go\n\tfmt.Println()\n   ```\n\n## Delivery",
-                    1,
-                ),
+                page.read_text(encoding="utf-8")
+                + '\n1. Example:\n   ```go\n\tfmt.Println("[order]")\n   ```\n',
                 encoding="utf-8",
             )
             ok, missing = check_offer.check_offer(page, readme)
-            self.assertTrue(ok, missing)
+            self.assertFalse(ok)
+            self.assertTrue(any("[order]" in m for m in missing), missing)
 
         # Markers that cannot interrupt a paragraph (ordered != 1, or setext `-`)
         # must not push a list column that would close a following fence early.
@@ -376,6 +371,91 @@ class CheckOfferTest(unittest.TestCase):
                 ok, missing = check_offer.check_offer(page, readme)
                 self.assertFalse(ok, empty_item)
                 self.assertTrue(any("Price" in m for m in missing), missing)
+
+        # ASCII-only ordered markers: non-ASCII ١. is a paragraph, not a list item,
+        # so 4-space ``` is indented code and a following link stays visible.
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "offer.md"
+            shutil.copy(REPO / "docs" / "offer.md", page)
+            readme = Path(tmp) / "README.md"
+            readme.write_text(
+                "١. Example\n\n    ```\n\n   [Offer](docs/offer.md)\n",
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
+
+        # Ordered list markers compare start number by value: 01. interrupts a paragraph.
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "offer.md"
+            shutil.copy(REPO / "docs" / "offer.md", page)
+            readme = Path(tmp) / "README.md"
+            readme.write_text(
+                "Notes\n01. Example\n    ```\n    docs/offer.md\n    ```\n",
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("README" in m for m in missing), missing)
+
+        # Tab stops are preserved relative to the list content column when checking headings.
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "## Price")
+            page.write_text(
+                page.read_text(encoding="utf-8").replace(
+                    "REMOVED", "- Example\n\n  \t## Price\n"
+                ),
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
+
+        # Consecutive list markers (`- - ``` `) open a fence inside the inner item.
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "offer.md"
+            shutil.copy(REPO / "docs" / "offer.md", page)
+            readme = Path(tmp) / "README.md"
+            readme.write_text(
+                "- - ```\n    x\n    ```\n    [Offer](docs/offer.md)\n",
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
+
+        # A list item starting with a thematic break (`- ***`) does not open a paragraph,
+        # so an indented line at col 6 is an indented code block.
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "[order]")
+            page.write_text(
+                page.read_text(encoding="utf-8") + "\n- ***\n      [order]\n",
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("[order]" in m for m in missing), missing)
+
+        # A list item starting with an ATX heading (`- ## Price`) counts as a heading.
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "## Price")
+            page.write_text(
+                page.read_text(encoding="utf-8").replace("REMOVED", "- ## Price\n"),
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
+
+        # Lazy paragraph continuation keeps the list item open so a following
+        # 2-space fence closes with the item before an unindented link.
+        with tempfile.TemporaryDirectory() as tmp:
+            page = Path(tmp) / "offer.md"
+            shutil.copy(REPO / "docs" / "offer.md", page)
+            readme = Path(tmp) / "README.md"
+            readme.write_text(
+                "- Example\ncontinued\n  ```\n  x\n[Offer](docs/offer.md)\n",
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
 
 
 if __name__ == "__main__":
