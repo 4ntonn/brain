@@ -134,7 +134,7 @@ class WatchTest(Scratch):
         self.configure(WALLET_DUST_SOL="0.0001", WALLET_DUST_USDC="0.01")
         self.assertEqual(senses.dust_floors(), {"SOL": 100_000, "USDC": 10_000})
         
-def test_a_transaction_the_rpc_will_not_return_does_not_stop_the_watch(self):
+    def test_a_transaction_the_rpc_will_not_return_does_not_stop_the_watch(self):
         # Live, 2026-11-13: a version-1 transaction failed every run from 16:07 UTC.
         self.ledger.add(TOKEN_ACCOUNT, sig(1), T0 - 2 * HOUR, Failure(V1_REFUSED))
         self.ledger.add(TOKEN_ACCOUNT, sig(2), T0 - HOUR, usdc_tx(STRANGER, 1_000_000))
