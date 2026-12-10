@@ -101,7 +101,7 @@ def _for_teeny(message: Mapping[str, Any], text: str, me: Mapping[str, Any]) -> 
     # right before the @ counts too (but /ask@teenydroid_bot2 does not).
     if username and re.search(
         rf"(?:(?<![A-Za-z0-9_])|(?<![A-Za-z0-9_])/\w+)@{re.escape(username)}(?![A-Za-z0-9_])",
-        text, re.IGNORECASE,
+        text, re.IGNORECASE | re.ASCII,
     ):
         return True
     replied = message.get("reply_to_message")

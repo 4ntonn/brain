@@ -128,6 +128,18 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(kinds, {f"telegram:mention:{GROUP}:5": "mention",
                                  f"telegram:chatter:{GROUP}:6": "chatter"})
 
+    def test_a_unicode_lookalike_username_is_chatter_not_a_mention(self):
+        # U+0131 (dotless i) is not the ASCII i in teenydroid_bot: Unicode
+        # case folding must not turn @teenydroıd_bot into a mention, while
+        # an uppercase ASCII mention still counts.
+        self.configure(TELEGRAM_GROUPS="1")
+        self.updates(msg(1, GROUP, 5, "@teenydro\u0131d_bot hi"),
+                     msg(2, GROUP, 6, "@TEENYDROID_BOT hi"))
+        inbox.ingest()
+        kinds = {k: s["kind"] for k, s in self.pending().items()}
+        self.assertEqual(kinds, {f"telegram:chatter:{GROUP}:5": "chatter",
+                                 f"telegram:mention:{GROUP}:6": "mention"})
+
     def test_a_groups_other_talk_is_one_stimulus_per_chat(self):
         self.configure(TELEGRAM_GROUPS="1")
         self.updates(msg(1, GROUP, 5, "anyone tried rust?"), msg(2, GROUP, 6, "yes, love it", username="bo"))
