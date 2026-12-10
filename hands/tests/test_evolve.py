@@ -728,6 +728,123 @@ class Restarts(EvolveCase):
         self.assertTrue(json.loads((old / "result.json").read_text())["interrupted"])
 
 
+class UnresumableGenerations(unittest.TestCase):
+    """evolve.resumable: a generation.json I cannot read as a generation to
+    resume (torn by a partial write, nested too deeply, not an object, or
+    naming learnings but no base) is marked interrupted, not a crash out of
+    the run: the same defect class as #1103's read_jsonl, in the resume gate
+    none of those touched."""
+
+    def setUp(self):
+        self.saved = {k: os.environ.get(k) for k in ("TEENY_ROOT", "TEENY_STATE", "TEENY_SECRETS", "EVOLVE_NOW")}
+        self.tmps: list[tempfile.TemporaryDirectory] = []
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        for tmp in self.tmps:
+            tmp.cleanup()
+
+    def _root_with(self, content: bytes) -> Path:
+        """A fresh data root holding one unfinished generation whose meta is
+        CONTENT: a fresh root per case, so one case's leftovers cannot
+        pollute the next."""
+        tmp = tempfile.TemporaryDirectory()
+        self.tmps.append(tmp)
+        root = Path(tmp.name)
+        (root / "state").mkdir()
+        (root / "secrets").mkdir()
+        os.environ.update(TEENY_ROOT=str(root), TEENY_STATE=str(root / "state"),
+                          TEENY_SECRETS=str(root / "secrets"), EVOLVE_NOW=str(T0))
+        gen = evolve.gen_dir(8)
+        gen.mkdir(parents=True)
+        (gen / "generation.json").write_bytes(content)
+        return gen
+
+    def test_a_generation_whose_meta_i_cannot_read_is_marked_interrupted_not_a_crash(self):
+        cases = {
+            "torn": b'{"gen": 8, "learnings": [',
+            "nested": ('{"learnings": ' + "[" * 1_000_000 + "]" * 1_000_000 + "}").encode(),
+            "not-an-object": b'[1, 2, 3]',
+            "no-base": json.dumps({"gen": 8, "started_at": evolve.iso(T0), "learnings": []}).encode(),
+        }
+        for name, content in cases.items():
+            with self.subTest(case=name):
+                gen = self._root_with(content)
+                self.assertIsNone(evolve.resumable())
+                self.assertTrue(json.loads((gen / "result.json").read_text())["interrupted"])
+
+    def test_a_readable_generation_still_resumes(self):
+        gen = self._root_with(json.dumps({"gen": 8, "started_at": evolve.iso(T0), "base": "abc",
+                                          "learnings": []}).encode())
+        self.assertEqual(evolve.resumable(), 8)
+        self.assertFalse((gen / "result.json").exists())
+
+    def test_a_generation_with_non_mapping_learnings_is_marked_interrupted_not_a_crash(self):
+        # {"base": "abc", "learnings": [123]} reads as resumable (a list is a
+        # list), but run() then does learning["id"] on each pick: 123 is not
+        # subscriptable, so the run crashes instead of marking it interrupted.
+        gen = self._root_with(json.dumps({"gen": 8, "started_at": evolve.iso(T0), "base": "abc",
+                                          "learnings": [123]}).encode())
+        self.assertIsNone(evolve.resumable())
+        self.assertTrue(json.loads((gen / "result.json").read_text())["interrupted"])
+
+    def test_a_generation_with_a_learning_missing_its_id_is_marked_interrupted_not_a_crash(self):
+        # A mapping learning still crashes the resumed run when it lacks the
+        # fields the resume path reads: {"id"} is indexed for every pick
+        # (learning_text also reads "section" and "text"), so [{}] dies with
+        # KeyError and [{"id": "l1"}] dies one step later. Both must read as
+        # interrupted, not resumable.
+        cases = {
+            "no-id": [{}],
+            "id-only": [{"id": "l1"}],
+        }
+        for name, learnings in cases.items():
+            with self.subTest(case=name):
+                gen = self._root_with(json.dumps({"gen": 8, "started_at": evolve.iso(T0), "base": "abc",
+                                                  "learnings": learnings}).encode())
+                self.assertIsNone(evolve.resumable())
+                self.assertTrue(json.loads((gen / "result.json").read_text())["interrupted"])
+
+    def test_a_generation_with_a_valid_learning_still_resumes(self):
+        # A nonempty learning in the shape Learning.ref() writes (id, hash,
+        # section, text) still counts as resumable.
+        gen = self._root_with(json.dumps({"gen": 8, "started_at": evolve.iso(T0), "base": "abc",
+                                          "learnings": [{"id": "l1", "hash": "h", "section": "s",
+                                                         "text": "t"}]}).encode())
+        self.assertEqual(evolve.resumable(), 8)
+        self.assertFalse((gen / "result.json").exists())
+
+    def test_a_generation_with_an_empty_base_is_marked_interrupted_not_resumed(self):
+        # A base that is a string but empty still counts as resumable in
+        # the gate (isinstance str), but run() resumes from meta["base"]
+        # as the commit to propose and evaluate from: an empty string is
+        # no commit, so it reads as interrupted, not resumable.
+        gen = self._root_with(json.dumps({"gen": 8, "started_at": evolve.iso(T0), "base": "",
+                                          "learnings": []}).encode())
+        self.assertIsNone(evolve.resumable())
+        self.assertTrue(json.loads((gen / "result.json").read_text())["interrupted"])
+
+    def test_the_daily_counter_survives_the_nested_generation_it_cannot_read(self):
+        # resumable() marks the nested generation interrupted, but the run
+        # then reaches preconditions -> generations_today(), which scans the
+        # same file again (and every later run scans it too): the counter
+        # must skip it, not raise RecursionError.
+        gen = self._root_with(('{"learnings": ' + "[" * 1_000_000 + "]" * 1_000_000 + "}").encode())
+        self.assertIsNone(evolve.resumable())
+        self.assertTrue(json.loads((gen / "result.json").read_text())["interrupted"])
+        self.assertEqual(evolve.generations_today(), 0)
+        # ...and a valid generation today is still counted beside it.
+        gen9 = evolve.gen_dir(9)
+        gen9.mkdir(parents=True)
+        (gen9 / "generation.json").write_text(json.dumps({"gen": 9, "started_at": evolve.iso(T0),
+                                                          "base": "abc", "learnings": []}))
+        self.assertEqual(evolve.generations_today(), 1)
+
+
 class NearDuplicates(EvolveCase):
     def test_changed_lines_ignore_context_order_and_whitespace(self):
         a = "--- a/x\n+++ b/x\n@@ -1,3 +1,4 @@\n ctx\n+new  line\n-old line\n"

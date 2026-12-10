@@ -7596,9 +7596,30 @@ def resumable() -> int | None:
     for gen in reversed(cut):
         try:
             meta = json.loads((gen_dir(gen) / "generation.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             meta = {}
-        if resume_gen is None and isinstance(meta.get("learnings"), list):
+        if not isinstance(meta, dict):
+            meta = {}
+        # Only a generation I can actually resume counts: one whose meta is
+        # an object naming its learnings and its base. Anything else (torn
+        # by a partial write, nested too deeply, not an object, or from
+        # before a base was recorded) is interrupted, not a crash, and the
+        # run below would fail on meta["base"] for a base-less one — an
+        # empty base is no commit to resume from either. Every
+        # learning must be a mapping naming the fields the resume path
+        # reads — run() indexes learning["id"] for each pick, and
+        # learning_text() then reads learning["section"] and
+        # learning["text"] — so a learning missing any of them (a bare
+        # number, {}, or {"id": ...} alone) would crash the resumed run
+        # the same way.
+        learnings = meta.get("learnings")
+        if (resume_gen is None and isinstance(learnings, list)
+                and all(isinstance(learning, dict)
+                        and isinstance(learning.get("id"), str)
+                        and isinstance(learning.get("section"), str)
+                        and isinstance(learning.get("text"), str)
+                        for learning in learnings)
+                and isinstance(meta.get("base"), str) and meta["base"]):
             resume_gen = gen
             continue
         write_json(gen_dir(gen) / "result.json", {"gen": gen, "interrupted": True, "at": iso(now()),
