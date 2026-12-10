@@ -1184,32 +1184,28 @@ class DeepLookupTest(Scratch):
         self.stimulus("moltbook:comment:pid1", "[" * 20000 + '"pid1"' + "]" * 20000)
         self.assertFalse(actions._known_post(conn, "pid1"))
 
-    def test_a_cached_tree_nested_too_deeply_to_walk_reads_as_unknown_not_a_crash(self):
-        # 3000 deep: the JSON scanner still parses it, but walking the
-        # replies tree hits Python's recursion limit first. The string is
-        # built by concatenation: json.dumps of the deep tree hits the
-        # encoder's own recursion limit in its setup (CI Python 3.11).
-        cid = "cid-deep-tree"
-        node = json.dumps({"id": cid, "post_id": "post-1", "text": cid})
+    def deep_answer(self, cid: str) -> dict:
+        # A replies tree 3000 deep, built in memory: as JSON text it may
+        # already fail json.loads on some Pythons (3.11's scanner), so the
+        # cached answers are handed over parsed, in order, to be sure the
+        # walk itself is what the lookup survives.
+        node: dict = {"id": cid, "post_id": "post-1", "text": cid}
         for i in reversed(range(3000)):
-            text = f"see {cid}" if i == 0 else "n"
-            node = '{"id": "c%d", "text": %s, "replies": [%s]}' % (i, json.dumps(text), node)
-        conn = self.cache('{"comments": [%s]}' % node)
-        self.assertEqual(actions._known_comment(conn, cid), (False, None))
+            node = {"id": f"c{i}", "text": "n", "replies": [node]}
+        return {"comments": [node]}
+
+    def test_a_cached_tree_nested_too_deeply_to_walk_reads_as_unknown_not_a_crash(self):
+        cid = "cid-deep-tree"
+        conn = hand.open_db(rules.SCHEMA)
+        with mock.patch.object(actions, "_cached", return_value=[self.deep_answer(cid)]):
+            self.assertEqual(actions._known_comment(conn, cid), (False, None))
 
     def test_a_cached_tree_too_deep_to_walk_does_not_hide_a_later_answer(self):
         # The deep answer mentions cid (its innermost node) but cannot be
         # walked; the later, walkable answer still names cid's post.
         cid = "cid-deep-tree"
-        node = json.dumps({"id": cid, "post_id": "post-1", "text": cid})
-        for i in reversed(range(3000)):
-            node = '{"id": "c%d", "text": "n", "replies": [%s]}' % (i, node)
-        conn = self.cache('{"comments": [%s]}' % node)
-        conn.execute(
-            "INSERT INTO moltbook_cache (key, kind, value, expires_at) VALUES (?,?,?,?)",
-            ("comments:y", "comments",
-             json.dumps({"comments": [{"id": cid, "post_id": "post-2", "text": cid}]}),
-             9999999999.0),
-        )
-        conn.commit()
-        self.assertEqual(actions._known_comment(conn, cid), (True, "post-2"))
+        later = {"comments": [{"id": cid, "post_id": "post-2", "text": cid}]}
+        conn = hand.open_db(rules.SCHEMA)
+        with mock.patch.object(actions, "_cached", return_value=[self.deep_answer(cid), later]):
+            self.assertEqual(actions._known_comment(conn, cid), (True, "post-2"))
+

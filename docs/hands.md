@@ -878,6 +878,9 @@ transport (`teeny_hands/rest.py`, shared with `mail`) never follows a
 redirect. Every word published goes through `check_fields` (surface
 `moltbook`: title 300, body 10000) and what goes out is the guard's rewrite.
 A link post's `url` must be on the link allowlist.
+A cached answer or stimulus payload nested past Python's recursion limit
+is unreadable, not a crash: the lookup skips it and keeps checking the
+remaining answers, so one too-deep tree does not hide a later one.
 
 | Verb | | Does |
 |---|---|---|
