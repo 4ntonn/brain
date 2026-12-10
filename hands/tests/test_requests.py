@@ -151,6 +151,18 @@ class PickTest(Scratch):
         requests.pick({"id": str(rid), "reason": "ok"})
         self.assertEqual(self.status(rid), "picked")
 
+    def test_an_id_that_is_not_a_plain_number_is_refused_not_a_crash(self):
+        # A superscript id passes str.isdigit but int() refuses it, and
+        # an over-long digit string or a JSON number past SQLite's range
+        # raises the same way further in: each used to crash instead of
+        # reading as "must be a build request id".
+        for bad in ("\u00b2", "9" * 5000, "99999999999999999999", 10**20):
+            with self.subTest(id=str(bad)[:20]):
+                with self.assertRaises(hand.HandError):
+                    requests.pick({"id": bad, "reason": "ok"})
+                with self.assertRaises(hand.HandError):
+                    requests.outcome(1, "in_pr", "opened", pr=bad)
+
 
 class SkipAndResetTest(Scratch):
     def test_skip_records_why(self):
