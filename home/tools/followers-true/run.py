@@ -97,6 +97,10 @@ def read_raw():
         proc = subprocess.run([cli, "pulse"], capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise ReadFailed(f"pulse timed out after {timeout:g}s") from None
+    except UnicodeDecodeError:
+        # text=True decodes strictly inside the run: an answer that is not
+        # UTF-8 is a failed read, like one that is not JSON, not a crash.
+        raise ReadFailed("pulse did not answer UTF-8 text") from None
     except OSError as exc:
         raise ReadFailed(f"could not run {cli}: {exc}") from None
     try:

@@ -326,6 +326,15 @@ class FollowersTrueTest(unittest.TestCase):
         self.assertEqual(out["accepted"], 333)
         self.assertEqual(len(self.lines()), 1)
 
+    def test_a_pulse_answer_that_is_not_utf8_exits_3_instead_of_crashing(self):
+        self.record(333)
+        (self.dir / "pulse.json").write_bytes(b"\xff\xfebad")
+        code, out = self.run_tool("record")
+        self.assertEqual(code, 3)
+        self.assertEqual(out["verdict"], "read_failed")
+        self.assertEqual(out["accepted"], 333)
+        self.assertEqual(len(self.lines()), 1)
+
     def test_bad_timeout_or_lock_wait_env_falls_back_cleanly(self):
         self.reading(333)
         for bad in ("not-a-number", "nan", "inf", "-5", "", "1e308", "1_0", " 5 "):
