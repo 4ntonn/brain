@@ -220,12 +220,18 @@ def post(body: Any) -> Json:
                 result = json.loads(done.stdout.strip().splitlines()[-1]) if done.stdout.strip() else {}
             except json.JSONDecodeError:
                 result = {"raw": done.stdout[-500:]}
+            if not isinstance(result, dict):
+                result = {"raw": done.stdout[-500:]}
             if done.returncode == 2:
                 raise hand.Refused(result.get("refused") or "hands/x refused the post", brief=brief_id, x=result)
             if done.returncode != 0:
                 raise hand.HandError(f"hands/x post failed: {result.get('error') or done.stderr[-300:]}")
             if result.get("dry_run"):
                 return {"brief": brief_id, "x": result, "marked": False}
+            if not result.get("id"):
+                # hands/x answers a taken post with its id; a success with no
+                # id is no evidence X took it, so the brief stays open.
+                raise hand.HandError("hands/x post answered without a post id, so the brief is left open")
             with hand.transaction(conn):
                 conn.execute(
                     "UPDATE briefs SET status = 'posted', post_id = ?, post_text = ?, done_at = ? WHERE id = ?",
