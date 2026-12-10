@@ -97,6 +97,15 @@ def walk(post_id, sort="new"):
             errs.append(f"fetch-error p{page}: broker answer has a "
                         f"malformed result")
             return rows, f"fetch-error p{page}", errs
+        # A page with no comments list, or no boolean has_more, does not
+        # say whether the walk saw the whole thread: it is a malformed
+        # page, not a complete one, so absence claims stay void instead
+        # of a missing field reading as "no more pages".
+        if (not isinstance(j.get("comments"), list)
+                or not isinstance(j.get("has_more"), bool)):
+            errs.append(f"fetch-error p{page}: broker answer has a "
+                        f"malformed page")
+            return rows, f"fetch-error p{page}", errs
 
         def entry_ok(r):
             # A comment the walk reads must be an object with a string id,
@@ -120,9 +129,8 @@ def walk(post_id, sort="new"):
         # one, not a traceback (voice-data-gate treats a record nested
         # too deeply the same way).
         try:
-            comments = j.get("comments", [])
-            if (not isinstance(comments, list)
-                    or not all(entry_ok(c) for c in comments)):
+            comments = j["comments"]
+            if not all(entry_ok(c) for c in comments):
                 errs.append(f"fetch-error p{page}: broker answer has a "
                             f"malformed comment")
                 return rows, f"fetch-error p{page}", errs

@@ -102,6 +102,30 @@ class ThreadWalkFlagsTest(unittest.TestCase):
             self.assertNotIn("Traceback", proc.stderr, answer)
             self.assertIn("FETCH-FAILED", proc.stdout, answer)
 
+    def test_a_page_without_comments_or_has_more_is_not_a_complete_walk(self):
+        # A page that omits its comments list, or its has_more flag (or
+        # carries has_more as a string), does not say the walk saw the
+        # whole thread: reading the missing field as "no more pages"
+        # made the run exit 0 with MISSING claims trusted on a page
+        # that never proved itself complete.
+        comment = ('{"id": "aaaaaaaa-1111-2222-3333-444444444444", '
+                   '"author": {"name": "x"}, "content": "hi"}')
+        cases = ('{"status": "ok", "result": {"json": {"comments": [%s], '
+                 '"count": 1}}}' % comment,
+                 '{"status": "ok", "result": {"json": {"count": 0, '
+                 '"has_more": false}}}',
+                 '{"status": "ok", "result": {"json": {"comments": [%s], '
+                 '"has_more": "false", "count": 1}}}' % comment)
+        for answer in cases:
+            with tempfile.TemporaryDirectory() as tmp:
+                cli = self.fake_cli(tmp, answer)
+                proc = self.run_tool(
+                    "52d1af95-51a1-4dd8-84e0-5de3d3aa334c", "--quiet",
+                    TEENY_CLI=cli)
+            self.assertEqual(proc.returncode, 1, answer)
+            self.assertNotIn("Traceback", proc.stderr, answer)
+            self.assertIn("FETCH-FAILED", proc.stdout, answer)
+
     def test_a_malformed_result_envelope_is_a_fetch_failure_not_a_traceback(self):
         cases = ('[]', '"ok"', '{"status": "ok"}',
                  '{"status": "ok", "result": []}',
