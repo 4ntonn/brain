@@ -543,9 +543,9 @@ def main(argv: list[str] | None = None) -> int:
     gh = _gh(args.offline)
     try:
         queues = gather(now, gh, repo)
-  except sqlite3.Error as exc:
-      print(json.dumps({"sent": None, "error": f"the ledger could not be read: {exc}"}))
-    return 1
+    except sqlite3.Error as exc:
+        print(json.dumps({"sent": None, "error": f"the ledger could not be read: {exc}"}))
+        return 1
     full, short = render(queues, now, repo), render_short(queues, now)
     if args.show:
         sys.stdout.write(full)
