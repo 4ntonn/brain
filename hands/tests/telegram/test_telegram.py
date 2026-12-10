@@ -149,33 +149,33 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(out["new"], {"skipped": 2})
         self.assertEqual(self.pending(), {})
 
-def test_a_superscript_digit_in_telegram_owners_is_skipped_not_a_crash(self):
-            # "²".isdigit() is True but int() refuses it, so a superscript in
-            # TELEGRAM_OWNERS crashed owners() with a ValueError instead of
-            # skipping the bad entry like every other non-number.
-            self.configure(TELEGRAM_OWNERS="42,²")
+    def test_a_superscript_digit_in_telegram_owners_is_skipped_not_a_crash(self):
+        # "²".isdigit() is True but int() refuses it, so a superscript in
+        # TELEGRAM_OWNERS crashed owners() with a ValueError instead of
+        # skipping the bad entry like every other non-number.
+        self.configure(TELEGRAM_OWNERS="42,²")
+        self.assertEqual(client.owners(), {42})
+        self.updates(msg(1, OWNER, 10, "hey teeny", sender_id=OWNER))
+        inbox.ingest()
+        self.assertEqual(list(self.pending()), ["telegram:dm:42:10"])
+
+    def test_a_superscript_digit_in_telegram_chats_is_skipped_not_a_crash(self):
+        self.configure(TELEGRAM_GROUPS="1", TELEGRAM_CHATS="-100123,²")
+        self.assertEqual(client.allowed_chats(), {-100123})
+        self.updates(msg(1, GROUP, 5, "@teenydroid_bot what do you think?"))
+        inbox.ingest()
+        self.assertIn("telegram:mention:-100123:5", self.pending())
+
+    def test_an_over_long_digit_string_in_telegram_owners_is_skipped_not_a_crash(self):
+        # int() refuses digit strings past Python's 4300-digit limit, so an
+        # over-long entry crashed owners() the same way a superscript did.
+        previous_limit = sys.get_int_max_str_digits()
+        try:
+            sys.set_int_max_str_digits(4300)
+            self.configure(TELEGRAM_OWNERS="42," + "9" * 5000)
             self.assertEqual(client.owners(), {42})
-            self.updates(msg(1, OWNER, 10, "hey teeny", sender_id=OWNER))
-            inbox.ingest()
-            self.assertEqual(list(self.pending()), ["telegram:dm:42:10"])
-
-def test_a_superscript_digit_in_telegram_chats_is_skipped_not_a_crash(self):
-            self.configure(TELEGRAM_GROUPS="1", TELEGRAM_CHATS="-100123,²")
-            self.assertEqual(client.allowed_chats(), {-100123})
-            self.updates(msg(1, GROUP, 5, "@teenydroid_bot what do you think?"))
-            inbox.ingest()
-            self.assertIn("telegram:mention:-100123:5", self.pending())
-
-def test_an_over_long_digit_string_in_telegram_owners_is_skipped_not_a_crash(self):
-            # int() refuses digit strings past Python's 4300-digit limit, so an
-            # over-long entry crashed owners() the same way a superscript did.
-            previous_limit = sys.get_int_max_str_digits()
-            try:
-                        sys.set_int_max_str_digits(4300)
-                                self.configure(TELEGRAM_OWNERS="42," + "9" * 5000)
-                            self.assertEqual(client.owners(), {42})
-            finally:
-                            sys.set_int_max_str_digits(previous_limit)
+        finally:
+            sys.set_int_max_str_digits(previous_limit)
     
     def test_a_sender_that_is_not_an_object_is_no_sender_not_a_crash(self):
         self.configure(TELEGRAM_GROUPS="1")
