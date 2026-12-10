@@ -447,6 +447,10 @@ class SuggestTest(SuggestBase):
                 peers.suggest(body)
         self.assertEqual(self.table("x_peer_candidates"), [])
 
+    def test_a_long_zero_padded_relevance_is_still_its_number(self):
+        peers.suggest({"candidates": [self.candidate("202", "0" * 5000 + "3")]})
+        self.assertEqual(self.statuses(), [("202", 3, "skipped", "relevance")])
+
     def test_an_image_on_a_candidate_is_accepted_and_left_to_bin_act(self):
         out = peers.suggest({"candidates": [self.candidate("202", 5, image="teeny waving at a lighthouse")]})
         self.assertEqual(out["posted"]["id"], "300")

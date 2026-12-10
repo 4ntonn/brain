@@ -465,7 +465,7 @@ def _relevance(value: Any) -> int:
     if isinstance(value, str):
         text = value.strip()
         if text.isascii() and text.isdigit() and len(text.lstrip("0")) <= 1:
-            value = int(text)
+            value = int(text.lstrip("0") or "0")
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 5:
         raise hand.HandError('"relevance" is a whole number from 1 to 5')
     return value
