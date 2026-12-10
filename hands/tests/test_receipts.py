@@ -1128,6 +1128,24 @@ class SelfFilesTest(ReceiptsCase):
         (folder / f".{diary_self._key('self/models/b/README.md', 'x')}.txt.tmp").write_text("half")
         self.assertIsNone(diary_self._cached(folder, "self/models/b/README.md", "x"))
 
+    def test_a_line_nested_too_deeply_reads_as_no_line_not_a_crash(self):
+        import diary_self  # noqa: PLC0415
+
+        # _line() reads state/diary-self/line.json catching only
+        # (OSError, ValueError): nested deeper than the interpreter can
+        # parse it raises RecursionError, not ValueError, and the receipts
+        # run dies on a raw traceback instead of reading no line — the
+        # same gap #1028 closed for diary-days' withheld file. The line
+        # only orders pieces waiting for the guard, so no line is the
+        # safe fallback, like a missing file.
+        deep = "[" * 20000 + "]" * 20000
+        line_path = self.root / "state" / "diary-self" / "line.json"
+        line_path.parent.mkdir(parents=True, exist_ok=True)
+        line_path.write_text(deep)
+        self.assertEqual(diary_self._line(), {})
+        line_path.write_text('{"abc": 3}')
+        self.assertEqual(diary_self._line(), {"abc": 3})
+
     def test_the_hourly_run_pushes_only_self(self):
         bare = self.remote()
         self.seed()
