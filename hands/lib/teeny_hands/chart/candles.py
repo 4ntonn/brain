@@ -152,6 +152,7 @@ def fetch(coin: str, days: int) -> dict[str, Any]:
 
 def rows(coin: str, days: int) -> list[tuple]:
     """The stored candles for `coin` over `days`, oldest first."""
+    coin, days = _validate_coin_days(coin, days)
     with hand.db() as conn:
         conn.executescript(SCHEMA)
         return [

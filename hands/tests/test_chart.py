@@ -349,6 +349,20 @@ class ChartTest(unittest.TestCase):
         self.assertEqual(self.fake.requests, [])
         self.assertEqual(len(candles.rows("tiny", 7)), 8)
 
+    def test_rows_refuses_unsafe_coin_and_invalid_days_instead_of_crashing(self) -> None:
+        candles.fetch("tiny", 7)
+        for bad_coin in ("", "../etc", "a/b", "café", "tiny\x00"):
+            with self.subTest(coin=bad_coin):
+                with self.assertRaises(hand.HandError) as caught:
+                    candles.rows(bad_coin, 7)
+                self.assertIn("bad coin", str(caught.exception))
+        for bad_days in (0, -7, True, False, "7", 7.0, 2**63):
+            with self.subTest(days=bad_days):
+                with self.assertRaises(hand.HandError) as caught:
+                    candles.rows("tiny", bad_days)  # type: ignore[arg-type]
+                self.assertIn("bad days", str(caught.exception))
+        self.assertEqual(len(candles.rows("tiny", 7)), 8)
+
     def test_path_for_refuses_traversal_coin_and_invalid_days_without_creating_dir(self) -> None:
         chart_dir = self.root / "state" / "media" / "chart"
         self.assertFalse(chart_dir.exists())
