@@ -54,8 +54,16 @@ class Resolver:
         self.conn: sqlite3.Connection | None = None
         self.tables: set[str] = set()
         if path.is_file():
-            self.conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
-            self.tables = {r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            try:
+                self.conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+                self.tables = {r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            except sqlite3.Error:
+                # A ledger I cannot read at all resolves nothing, like a
+                # missing one: every ref into it is unsourced, and the
+                # audit still reports instead of dying on the open.
+                if self.conn is not None:
+                    self.conn.close()
+                self.conn = None
         self._archive: dict[str, Json] | None = None
 
     def close(self) -> None:
@@ -65,7 +73,13 @@ class Resolver:
     def _row(self, table: str, where: str, params: tuple[Any, ...]) -> bool:
         if self.conn is None or table not in self.tables:
             return False
-        return self.conn.execute(f"SELECT 1 FROM {table} WHERE {where} LIMIT 1", params).fetchone() is not None
+        try:
+            return self.conn.execute(f"SELECT 1 FROM {table} WHERE {where} LIMIT 1", params).fetchone() is not None
+        except sqlite3.Error:
+            # The table is there but not in the shape the ref names (an
+            # older schema, a half-finished migration): it proves
+            # nothing, so the ref is unsourced, never a crashed audit.
+            return False
 
     def resolve(self, ref: str) -> str | None:
         """None when REF resolves, "unchecked" when it cannot be checked
