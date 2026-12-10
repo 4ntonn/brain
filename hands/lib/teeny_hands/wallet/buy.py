@@ -62,7 +62,6 @@ import base64
 import binascii
 import math
 import re
-
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Any, Mapping
@@ -110,8 +109,8 @@ def _usd(env: Mapping[str, str], key: str, ceiling: int, default: str | None = N
     if not raw:
         raise caps.CapsError(f"{key} is not set")
     if not _PLAIN.fullmatch(raw):
-              raise caps.CapsError(f"{key} must be a plain amount like 10 or 0.05")
-      micro = caps.dollars_to_micro(raw, key)
+        raise caps.CapsError(f"{key} must be a plain amount like 10 or 0.05")
+    micro = caps.dollars_to_micro(raw, key)
     if micro <= 0:
         raise caps.CapsError(f"{key} must be above zero")
     if micro > ceiling * caps.MICRO:
@@ -136,9 +135,9 @@ def load_config(env: Mapping[str, str], wallet: caps.Caps) -> BuyConfig:
     the first key that is wrong."""
     raw_share = (env.get("TINY_BUY_SHARE") or "0").strip()
     if not _PLAIN.fullmatch(raw_share):
-              raise caps.CapsError("TINY_BUY_SHARE must be a plain amount like 0.5")
-      try:
-      share = Decimal(raw_share)
+        raise caps.CapsError("TINY_BUY_SHARE must be a plain amount like 0.5")
+  try:
+  share = Decimal(raw_share)
     except InvalidOperation:
         raise caps.CapsError("TINY_BUY_SHARE is not a number") from None
     if not share.is_finite() or not Decimal(0) <= share <= SHARE_MAX:
