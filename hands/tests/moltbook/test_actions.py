@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 from unittest import mock
 
 from guard.support import FakeCore, result
@@ -1139,3 +1140,46 @@ class PostSlotTest(Scratch):
         rules.set_failures(conn, rules.LOCKOUT_AFTER)
         conn.commit()
         self.assertIn("verification_lockout", rules.post_slot()["why"])
+
+
+class DeepLookupTest(Scratch):
+    """A cached answer or a stimulus payload nested too deeply is unknown, not a crash."""
+
+    DEEP = "[" * 20000 + "]" * 20000
+
+    def cache(self, value: str) -> sqlite3.Connection:
+        conn = hand.open_db(rules.SCHEMA)
+        conn.execute(reads.CACHE.schema)
+        conn.execute(
+            "INSERT INTO moltbook_cache (key, kind, value, expires_at) VALUES (?,?,?,?)",
+            ("comments:x", "comments", value, 9999999999.0),
+        )
+        conn.commit()
+        return conn
+
+    def stimulus(self, row_id: str, payload: str) -> None:
+        from teeny_hands import stimuli
+
+        inbox = stimuli.db()
+        inbox.executescript(stimuli.SCHEMA)
+        inbox.execute(
+            "INSERT INTO stimuli (id, surface, kind, ref, who, text, payload, at, status, updated_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (row_id, "moltbook", "comment", row_id.split(":")[-1], None, "t",
+             payload, 1.0, "pending", 1.0),
+        )
+        inbox.commit()
+
+    def test_a_cached_answer_nested_too_deeply_is_skipped_not_a_crash(self):
+        conn = self.cache(self.DEEP)
+        self.assertEqual(actions._cached(conn, "comments", "["), [])
+
+    def test_a_stimulus_payload_nested_too_deeply_reads_as_unknown_not_a_crash(self):
+        conn = hand.open_db(rules.SCHEMA)
+        self.stimulus("moltbook:comment:cid1", self.DEEP)
+        self.assertEqual(actions._known_comment(conn, "cid1"), (True, None))
+
+    def test_a_stimulus_payload_nested_too_deeply_is_not_its_post_not_a_crash(self):
+        conn = hand.open_db(rules.SCHEMA)
+        self.stimulus("moltbook:comment:pid1", "[" * 20000 + '"pid1"' + "]" * 20000)
+        self.assertFalse(actions._known_post(conn, "pid1"))

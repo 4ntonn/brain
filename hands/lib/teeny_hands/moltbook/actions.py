@@ -179,7 +179,7 @@ def _cached(conn: sqlite3.Connection, kind: str, needle: str) -> list[Any]:
                           (kind, needle)):
         try:
             out.append(json.loads(value))
-        except ValueError:
+        except (ValueError, RecursionError):
             continue
     return out
 
@@ -199,7 +199,7 @@ def _known_comment(conn: sqlite3.Connection, cid: str) -> tuple[bool, str | None
         known = True
         try:
             post_id = json.loads(payload or "{}").get("post_id")
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, RecursionError):
             post_id = None
         if isinstance(post_id, str) and post_id:
             return True, post_id
@@ -227,7 +227,7 @@ def _known_post(conn: sqlite3.Connection, pid: str) -> bool:
         try:
             if json.loads(payload or "{}").get("post_id") == pid:
                 return True
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, RecursionError):
             continue
     for got in _cached(conn, "comments", pid):
         if isinstance(got, Mapping) and got.get("post_id") == pid:
