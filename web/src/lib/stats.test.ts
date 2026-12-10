@@ -39,7 +39,7 @@ describe("parseStats", () => {
 
   it("is nothing at all without a valid date, or with no allowed metric", () => {
     expect(parseStats('{"date":"yesterday","x":{"followers":1}}')).toBeUndefined()
-    expect(parseStats('{"date":"2026-13-45","x":{"followers":1}}')).toBeUndefined()
+    expect(parseStats('{"date":"2026-13-45","x":{"followers":1}}')).toBeUndefined(); const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10); expect(parseStats(JSON.stringify({ date: tomorrow, x: { followers: 1 } }))).toBeUndefined()
     expect(parseStats('{"date":"2026-11-12","evil":{"followers":1}}')).toBeUndefined()
     expect(parseStats("not json")).toBeUndefined()
     expect(parseStats("[1,2]")).toBeUndefined()
