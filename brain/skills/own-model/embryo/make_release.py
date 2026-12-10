@@ -185,12 +185,37 @@ def _read_json(path: str, run: str, what: str) -> object:
             return json.load(fh)
     except json.JSONDecodeError as err:
         sys.exit(f"{run} has a torn {what}: {err} (the run hasn't finished cleanly; run train.py again until it says done)")
+    except UnicodeDecodeError as err:
+        sys.exit(f"{run} has a torn {what}: {err} (the run hasn't finished cleanly; run train.py again until it says done)")
+    except OSError as err:
+        sys.exit(f"{run} has an unreadable {what}: {err} (the run hasn't finished cleanly; run train.py again until it says done)")
+
+
+def _encodable(text: str) -> bool:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _read_text(path: str, run: str, what: str) -> str:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+    except UnicodeDecodeError as err:
+        sys.exit(f"{run} has a torn {what}: {err} (the run hasn't finished cleanly; run train.py again until it says done)")
     except OSError as err:
         sys.exit(f"{run} has an unreadable {what}: {err} (the run hasn't finished cleanly; run train.py again until it says done)")
 
 
 def _is_number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _refuse(run: str, what: str, why: str) -> None:
@@ -222,9 +247,11 @@ def _validate_run(run: str) -> None:
     for prompt, d in gen.items():
         if not isinstance(d, dict):
             _refuse(run, "gen.json", f"prompt {prompt!r} is not an object")
+        if not _encodable(prompt):
+            _refuse(run, "gen.json", f"prompt {prompt!r} is not valid UTF-8")
         for who in ("embryo", "base"):
             samples = d.get(who)
-            if not isinstance(samples, list) or not all(isinstance(t, str) for t in samples):
+            if not isinstance(samples, list) or not all(isinstance(t, str) and _encodable(t) for t in samples):
                 _refuse(run, "gen.json", f"prompt {prompt!r} has no list of text under {who}")
     release = os.path.join(run, "release")
     gpath = os.path.join(release, "generation_config.json")
@@ -254,6 +281,10 @@ def _validate_run(run: str) -> None:
             tc = _read_json(tcpath, run, "release/tokenizer_config.json")
             if not isinstance(tc, dict):
                 _refuse(run, "release/tokenizer_config.json", "it is not an object")
+    _read_text(os.path.join(run, "loss.csv"), run, "loss.csv")
+    jinja = os.path.join(release, "chat_template.jinja")
+    if os.path.exists(jinja):
+        _read_text(jinja, run, "release/chat_template.jinja")
 
 
 def main(run: str, bundle: str) -> None:
