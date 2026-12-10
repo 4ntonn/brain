@@ -1911,8 +1911,14 @@ class AskProposer:
                 f"evolve:{request['gen']}:{request['cand']}:{uuid.uuid4().hex[:8]}"]
         for attempt in range(2 if retry else 1):
             try:
-                done = subprocess.run(argv, input=message, capture_output=True, text=True, env=code_env(),
-                                      timeout=900)
+                done = subprocess.run(argv, input=message, capture_output=True, text=True, encoding="utf-8",
+                                      env=code_env(), timeout=900)
+            except UnicodeDecodeError:
+                # The agent answers UTF-8 text (named above, so the locale
+                # never decides); bytes that are not UTF-8 are a turn that
+                # never answered, deferred like a timeout, never repaired
+                # into an answer and never a crash out of the generation.
+                raise ProposerTurnFailed("the proposer's turn answered bytes that are not UTF-8 text") from None
             except subprocess.TimeoutExpired:
                 raise ProposerTurnFailed("the proposer's turn took over 900 s") from None
             except OSError as exc:
@@ -2037,8 +2043,10 @@ class EvolverProposer:
         argv = [str(CODE / "bin" / "ask"), "--agent", self.cfg["EVOLVE_EVOLVER_AGENT"], "--cwd", str(tree),
                 "--thread", f"evolve:{request['gen']}:{request['cand']}:{uuid.uuid4().hex[:8]}"]
         try:
-            done = subprocess.run(argv, input=message, capture_output=True,
-                                  text=True, env=code_env(**lab.env()), timeout=1800)
+            done = subprocess.run(argv, input=message, capture_output=True, text=True, encoding="utf-8",
+                                  env=code_env(**lab.env()), timeout=1800)
+        except UnicodeDecodeError:
+            raise EvolveError("the evolver's turn answered bytes that are not UTF-8 text") from None
         except subprocess.TimeoutExpired:
             raise EvolveError("the evolver's turn took over 1800 s") from None
         finally:
@@ -3331,7 +3339,9 @@ class AskReviewer:
             argv += ["--model", self.model]
         try:
             done = subprocess.run(argv, input='Answer with JSON only: {"verdict": "approve", "findings": []}',
-                                  capture_output=True, text=True, env=code_env(), timeout=300)
+                                  capture_output=True, text=True, encoding="utf-8", env=code_env(), timeout=300)
+        except UnicodeDecodeError:
+            raise ReviewTurnFailed("the reviewer's probe answered bytes that are not UTF-8 text") from None
         except (subprocess.TimeoutExpired, OSError) as exc:
             raise ReviewTurnFailed(f"the reviewer's probe did not finish: {exc}"[:300]) from None
         if done.returncode != 0:
@@ -3344,7 +3354,9 @@ class AskReviewer:
             argv += ["--model", self.model]
         try:
             done = subprocess.run(argv, input=render_review(request), capture_output=True, text=True,
-                                  env=code_env(), timeout=900)
+                                  encoding="utf-8", env=code_env(), timeout=900)
+        except UnicodeDecodeError:
+            raise ReviewTurnFailed("the reviewer's turn answered bytes that are not UTF-8 text") from None
         except (subprocess.TimeoutExpired, OSError) as exc:
             raise ReviewTurnFailed(f"the reviewer's turn did not finish: {exc}"[:300]) from None
         if done.returncode != 0:
