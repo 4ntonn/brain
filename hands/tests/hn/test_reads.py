@@ -160,7 +160,7 @@ class UserAndSearchTest(Scratch):
             reads.user("../item/1")
 
     def test_a_user_submitted_ids_that_are_not_ids_are_left_out(self):
-        self.user("pg", [100, "x", None, True, 99])
+        self.user("pg", [100, "x", None, True, 99, 100, 0, -5, 10**10])
         got = reads.user("pg")["user"]
         self.assertEqual((got["submitted"], got["recent"]), (2, [100, 99]))
 

@@ -218,12 +218,29 @@ def raw_user(name: str, api: RestApi | None = None) -> Any:
     return CACHE.cached("user", (who,), lambda: _get(api, f"/user/{who}.json"))
 
 
+def submitted_ids(got: Any) -> list[int]:
+    """A user's submitted item ids, once each: only exact integers in HN's
+    id range count, so a string, a bool, a repeat, or a number no item can
+    have is left out wherever the list is read (`user`, the inbox sweep)."""
+    submitted = got.get("submitted") if isinstance(got, Mapping) and isinstance(got.get("submitted"), list) else []
+    ids: list[int] = []
+    seen: set[int] = set()
+    for entry in submitted:
+        if type(entry) is not int or entry in seen:
+            continue
+        seen.add(entry)
+        try:
+            ids.append(client.item_id(entry))
+        except hand.HandError:
+            continue
+    return ids
+
+
 def user(name: str, api: RestApi | None = None) -> Json:
     got = raw_user(name, api)
     if not isinstance(got, Mapping):
         raise hand.HandError(f"no Hacker News user {name}")
-    submitted = got.get("submitted") if isinstance(got.get("submitted"), list) else []
-    ids = [i for i in submitted if type(i) is int]
+    ids = submitted_ids(got)
     out: Json = {k: got[k] for k in ("id", "created", "karma") if k in got}
     out["submitted"] = len(ids)
     out["recent"] = sorted(ids, reverse=True)[:USER_RECENT]

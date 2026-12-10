@@ -118,6 +118,19 @@ class SaidToTeenyTest(Inbox):
         self.assertEqual(out["own"], 1)
         self.assertEqual(sorted(self.batch()), ["31"])  # the newest, 30, only
 
+    def test_submitted_entries_that_are_not_ids_do_not_spend_the_sweep(self):
+        # A bool, an id past HN's range and a repeat of 30 are not items to
+        # look at: none is fetched, and 30 is read once, not twice.
+        self.user(ME, [10**10, 30, 30, True])
+        self.hn.route("GET", "/v0/item/10000000000.json", None)
+        self.hn.route("GET", "/v0/item/True.json", None)
+        out = inbox.scan(days=7, max_items=4)
+        self.assertEqual((out["own"], out["seen"], out["added"]), (1, 2, 1))  # 31 filed, 33 held
+        self.assertEqual(sorted(self.batch()), ["31"])
+        paths = [s.path for s in self.hn.requests("GET")]
+        self.assertNotIn("/v0/item/10000000000.json", paths)
+        self.assertNotIn("/v0/item/True.json", paths)
+
     def test_one_run_reads_a_bounded_number_of_items(self):
         self.user(ME, [20])
         self.items(story(20, "Show HN: Teeny", by=ME, kids=list(range(1000, 1300))))

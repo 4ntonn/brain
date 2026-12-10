@@ -144,10 +144,9 @@ def _own(run: _Run, days: int, max_items: int) -> int:
     """Teeny's own recent items, and the direct replies to each; how many
     were looked at."""
     got = reads.raw_user(run.me, run.api) if run.me else None
-    submitted = got.get("submitted") if isinstance(got, Mapping) and isinstance(got.get("submitted"), list) else []
     since = hand.now() - days * 86400
     looked = 0
-    for item_id in sorted((i for i in submitted if isinstance(i, int)), reverse=True)[:max_items]:
+    for item_id in sorted(reads.submitted_ids(got), reverse=True)[:max_items]:
         item = run.fetch(item_id)
         if item is None and run.truncated:
             break
