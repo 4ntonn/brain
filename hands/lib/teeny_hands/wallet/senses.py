@@ -73,6 +73,7 @@ def _short(address: str | None) -> str:
 
 _PLAIN = re.compile(r"[0-9]+(\.[0-9]+)?")
 
+
 def dust_floors() -> dict[str, int]:
     """The dust floor per asset, in atomic units. A setting that is not an
     amount of the asset is refused, never replaced by the default."""
@@ -86,9 +87,9 @@ def dust_floors() -> dict[str, int]:
             raise hand.Refused(msg, rule="dust")
         text = str(raw).strip()
               if not _PLAIN.fullmatch(text):
-                            raise hand.Refused(f"{key} must be a plain amount like {default}", rule="dust")
-                try:
-            amount = Decimal(text)
+            raise hand.Refused(f"{key} must be a plain amount like {default}", rule="dust")
+            try:
+        amount = Decimal(text)
         except (DecimalException, ValueError):
             raise hand.Refused(msg, rule="dust") from None
         if not amount.is_finite() or amount < 0:
