@@ -133,6 +133,19 @@ class DryRunTest(Scratch):
         self.assertFalse(hand.flag("VOICE_CHECK", True))
         self.assertTrue(hand.flag("LIKES", False))
 
+    def test_a_permissive_switch_falls_to_its_safe_side_on_a_typo(self):
+        # Where the default is the open side, keep-the-default would let a
+        # mistyped off value keep it open (BOX_NETWORK=closed left a tool
+        # its host network). safe= names the restrictive side instead.
+        self.secrets("BOX_NETWORK=closed\nBABYSIT_DEPLOY_ALL=never\nBABYSIT_SITTER=disabled\n")
+        self.assertFalse(hand.flag("BOX_NETWORK", True, safe=False))
+        self.assertFalse(hand.flag("BABYSIT_DEPLOY_ALL", True, safe=False))
+        self.assertFalse(hand.flag("BABYSIT_SITTER", True, safe=False))
+        self.secrets("BOX_NETWORK=1\n")
+        self.assertTrue(hand.flag("BOX_NETWORK", True, safe=False))
+        self.secrets("")
+        self.assertTrue(hand.flag("BOX_NETWORK", True, safe=False))
+
     def test_environment_can_force_it_on_but_never_off(self):
         self.secrets("DRY_RUN=0\n")
         os.environ["DRY_RUN"] = "1"
