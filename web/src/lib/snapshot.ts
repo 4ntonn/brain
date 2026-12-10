@@ -40,12 +40,18 @@ function isSafeHttpsUrl(value: unknown): value is string {
 
 function isReceiptEntry(value: unknown): boolean {
   if (!isObject(value)) return false
+  // The same shape parseReceipts accepts: seq counts from 1, kind is the
+  // dotted word the counter prints, and at is a time. Anything looser
+  // lets a snapshot put its own words where the latest receipt reads:
+  // an unknown kind and an unparseable time are both printed as-is.
   return (
     typeof value.seq === 'number' &&
     Number.isSafeInteger(value.seq) &&
-    value.seq >= 0 &&
+    value.seq >= 1 &&
     typeof value.kind === 'string' &&
+    /^[a-z.-]{1,40}$/.test(value.kind) &&
     typeof value.at === 'string' &&
+    !Number.isNaN(Date.parse(value.at)) &&
     (value.url === undefined || isSafeHttpsUrl(value.url))
   )
 }

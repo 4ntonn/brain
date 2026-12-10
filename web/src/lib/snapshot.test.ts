@@ -84,6 +84,14 @@ describe("checkSnapshot", () => {
     expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, url: "javascript:alert(1)" } })).toBeUndefined()
     expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, url: "http://github.com/tiny-terminal/diary" } })).toBeUndefined()
     expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, latest: [null] } })).toBeUndefined()
+    for (const latest of [
+      [{ seq: 0, kind: "x.post", at: "2026-11-28T00:00:00Z" }],
+      [{ seq: 1, kind: "x." + "a".repeat(200), at: "2026-11-28T00:00:00Z" }],
+      [{ seq: 1, kind: "not a kind!", at: "2026-11-28T00:00:00Z" }],
+      [{ seq: 1, kind: "x.post", at: "whenever I say" }],
+    ]) {
+      expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, latest } })).toBeUndefined()
+    }
     expect(
       checkSnapshot({
         ...HOME,
