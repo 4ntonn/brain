@@ -308,7 +308,7 @@ class Release(unittest.TestCase):
         self.assertEqual(series["voice"], [(45.0, 4.0)])
 
         for bad_series in (
-            {"books": [(0.0, float("nan")), (10.0, float("inf"))], "voice": [(20.0, float("-inf"))]}, 
+            {"books": [(0.0, float("nan")), (10.0, float("inf"))], "voice": [(20.0, float("-inf"))]},
             {"books": [(-5.0, 2.0), (-1.0, 1.5)]},
             {"books": [(0.0, -1e308), (1.0, 1e308)]},
         ):
