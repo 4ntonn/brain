@@ -3725,30 +3725,30 @@ def _judge_notes(entry: Mapping[str, Any], heldout_ids: set[str]) -> list[Json]:
 
 
 def lost_pairs(report: Mapping[str, Any], heldout_ids: set[str]) -> list[Json]:
-        """The pairs of a compare report the candidate lost, with the judge's
-        notes, visible tasks only."""
+    """The pairs of a compare report the candidate lost, with the judge's
+    notes, visible tasks only."""
     out = []
-# A pairs field that is not a list (a number, a string) has no pairs:
-# it reads as no notes, the same fallback as a report that is not an
-# object. The same holds for a pair's notes: only a list of strings
-# reads as notes, so a lone string is not read letter by letter.
-pairs = report.get("pairs")
-if not isinstance(pairs, list):
+    # A pairs field that is not a list (a number, a string) has no pairs:
+    # it reads as no notes, the same fallback as a report that is not an
+    # object. The same holds for a pair's notes: only a list of strings
+    # reads as notes, so a lone string is not read letter by letter.
+    pairs = report.get("pairs")
+    if not isinstance(pairs, list):
         return []
-for pair in pairs:
-    if not isinstance(pair, Mapping) or pair.get("heldout") or pair.get("task") in heldout_ids:
-        continue
-    if pair.get("winner") != "base":
+    for pair in pairs:
+        if not isinstance(pair, Mapping) or pair.get("heldout") or pair.get("task") in heldout_ids:
             continue
-    raw_notes = pair.get("notes")
-    notes = [n.strip()[:300] for n in raw_notes if isinstance(n, str) and n.strip()][:2] \
-        if isinstance(raw_notes, list) else []
-out.append({"task": pair.get("task"), "notes": notes})
-return out
+        if pair.get("winner") != "base":
+            continue
+        raw_notes = pair.get("notes")
+        notes = [n.strip()[:300] for n in raw_notes if isinstance(n, str) and n.strip()][:2] \
+            if isinstance(raw_notes, list) else []
+        out.append({"task": pair.get("task"), "notes": notes})
+    return out
 
 
     def world_brief(report: Mapping[str, Any] | None) -> Json:
-                """The world report as the proposer reads it: J, its reading lines, and
+    """The world report as the proposer reads it: J, its reading lines, and
     each component's value and last value, with the ones that have never been
     read named in `unread`. The formula, the weights and the parts stay in
     hands/world: a proposer handed the score's machinery aims at the machinery."""
