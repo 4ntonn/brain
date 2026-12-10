@@ -39,6 +39,23 @@ describe("checkSnapshot", () => {
     expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, source: "bogus" } })).toBeUndefined()
     expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, latest: "bad" } })).toBeUndefined()
     expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, tally: null } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, tally: [null] } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, tally: [{ kind: "x.post", count: 0 }] } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, tally: [{ kind: "x.post", count: 1.5 }] } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, tally: [{ kind: 7, count: "3" }] } })).toBeUndefined()
+    expect(
+      checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, window: { from: 123, count: "x", complete: "yes" } } }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        receipts: {
+          ...HOME.receipts,
+          tally: [{ kind: "x.post", count: 3 }],
+          window: { from: "2026-11-28T00:00:00Z", count: 3, complete: false },
+        },
+      }),
+    ).toBeTruthy()
     expect(checkSnapshot({ ...HOME, receipts: { source: "live", latest: [], tally: [] } })).toBeUndefined()
     expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, head: -1 } })).toBeUndefined()
     expect(checkSnapshot({ ...HOME, stats: {} })).toBeUndefined()
