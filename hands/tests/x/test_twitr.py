@@ -171,6 +171,12 @@ class ReadsTest(Twitr):
         page = twitr.client().search_page("teeny", SearchOptions(since_id="10"))
         self.assertEqual([p["id"] for p in page["posts"]], ["12"])
         self.assertEqual(page["newestId"], "12")
+        # Without the since_id filter the unreadable id stays in the page;
+        # it is only left out of newestId.
+        self.core.answer(200, {"items": [{"id": "²", "text": "odd"}, {"id": "12", "text": "new"}]})
+        page = twitr.client().search_page("teeny", SearchOptions())
+        self.assertEqual([p["id"] for p in page["posts"]], ["²", "12"])
+        self.assertEqual(page["newestId"], "12")
 
     def test_the_post_a_reply_answers_is_kept(self):
         post = twitr.to_post({"id_str": "5", "full_text": "t", "in_reply_to_status_id_str": "3"})
