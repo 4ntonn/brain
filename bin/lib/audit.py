@@ -466,6 +466,9 @@ def main(argv: list[str]) -> int:
     except hand.HandError as exc:
         print(json.dumps({"ok": False, "error": str(exc)}))
         return 1
+    except sqlite3.Error as exc:
+        print(json.dumps({"ok": False, "error": f"the ledger could not be read: {exc}"}))
+        return 1
 
 
 if __name__ == "__main__":

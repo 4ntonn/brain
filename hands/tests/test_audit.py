@@ -305,6 +305,17 @@ class AuditTest(unittest.TestCase):
         rows = [json.loads(line) for line in (self.root / "state" / "boots.jsonl").read_text().splitlines()]
         self.assertEqual(len(rows), 1)
 
+    def test_a_ledger_that_is_not_a_database_is_a_clean_error_not_a_traceback(self):
+        self.db.close()
+        (self.root / "state" / "hands.db").write_bytes(b"not a database, just text padding padding")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = audit.main(["--json"])
+        self.assertEqual(code, 1)
+        out = json.loads(buf.getvalue())
+        self.assertFalse(out["ok"])
+        self.assertIn("the ledger could not be read", out["error"])
+
     def test_the_page_goes_beside_the_receipts_through_the_secret_gate(self):
         remote = self.root / "remote.git"
         subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(remote)], check=True)
