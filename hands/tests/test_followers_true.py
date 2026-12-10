@@ -2,6 +2,7 @@
 
 Each test runs the tool as the box would, with a fake `$TEENY_CLI` whose
 `pulse` answers what the test puts in a file."""
+import datetime as dt
 import fcntl
 import json
 import os
@@ -141,6 +142,38 @@ class FollowersTrueTest(unittest.TestCase):
             json.dumps({"at": "2020-01-01T00:00:00Z", "raw": 1, "accepted": 1, "verdict": "accepted"}) + "\n")
         self.record(333)
         self.assertEqual(self.run_tool("stats", "--days", "7")[1]["first"], 333)
+
+    def test_stats_leaves_out_a_line_stamped_in_the_future(self):
+        # A clock that jumped ahead and came back leaves a line dated after
+        # the line that follows it. Rows are taken in file order, so on
+        # main that line is the window's first value (999, delta -666) and
+        # its rejected verdict is counted, for as long as its date has not
+        # arrived. Judged by order it is out of order and left out.
+        self.state.parent.mkdir(parents=True)
+        self.state.write_text(
+            json.dumps({"at": "2999-01-01T00:00:00Z", "raw": 999, "accepted": 999,
+                        "verdict": "rejected"}) + "\n")
+        self.record(333)
+        code, out = self.run_tool("stats", "--days", "7")
+        self.assertEqual(code, 0)
+        self.assertEqual(out, {"first": 333, "last": 333, "delta": 0, "readings": 1,
+                               "rejected": 0, "max_step": 0})
+
+    def test_stats_keeps_a_newest_line_stamped_slightly_ahead(self):
+        # The host clock runs an hour ahead when record appends today's
+        # snapshot, then NTP steps it back. The newest line is a real
+        # reading stamped after now, with no line after it to show the
+        # clock came back, so stats keeps it instead of answering with
+        # the previous value.
+        self.record(335)
+        ahead = dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=1)
+        with self.state.open("a") as fh:
+            fh.write(json.dumps({"at": ahead.strftime("%Y-%m-%dT%H:%M:%SZ"), "raw": 340,
+                                 "accepted": 340, "verdict": "accepted"}) + "\n")
+        code, out = self.run_tool("stats", "--days", "7")
+        self.assertEqual(code, 0)
+        self.assertEqual(out, {"first": 335, "last": 340, "delta": 5, "readings": 2,
+                               "rejected": 0, "max_step": 5})
 
     def test_bad_arguments_exit_2(self):
         for argv in ([], ["nope"], ["stats", "--days"], ["stats", "--days", "x"], ["stats", "0"], ["stats", "--days", "999999999"], ["stats", "1000000000000000000"], ["record", "x"]):
