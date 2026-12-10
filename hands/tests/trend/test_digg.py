@@ -110,6 +110,12 @@ class UnwrapTest(Scratch):
         raw = f"event: message\ndata: {text[:20]}\ndata: {text[20:]}\n\n".encode()
         self.assertEqual(digg.unwrap("t", raw), {"a": [1, 2]})
 
+    def test_a_deeply_nested_answer_is_bad_json(self):
+        deep = ("[" * 10000 + "]" * 10000).encode()
+        with self.assertRaises(digg.DiggError) as caught:
+            digg.unwrap("t", deep)
+        self.assertEqual(caught.exception.reason, "bad_json")
+
     def test_plain_json(self):
         self.assertEqual(digg.unwrap("t", json.dumps(tool_result({"a": 1})).encode()), {"a": 1})
 
