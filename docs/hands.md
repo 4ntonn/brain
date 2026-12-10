@@ -3486,6 +3486,8 @@ its three limits, or a floor not below the target:
 | `X402_TEXT_CHARS` | 4000 | 10000 (at least 200) | Text kept per result. |
 | `X402_CACHE` | on | | `0` turns the hour-long cache off. |
 
+A dollar or SOL amount above (`*_USD`, `X402_FUND_KEEP_SOL`) is plain digits, optionally with a decimal point and digits after it (`5`, `0.02`): no sign, no leading or trailing dot, no underscores, no exponents, no Unicode digits.
+
 ### The mind's web search
 
 Two intents (`bin/lib/tick.py`), off until `MIND_SEARCHES_PER_DAY` is set
@@ -3555,6 +3557,8 @@ pay_to=, pay_ref=)`, "Paying a vendor through a bridge" under `swap` and
 `bridge`): no body field names a recipient, so neither the mind nor a
 playbook reaches it. It is a payment as much as a conversion: it has its
 own `wallet_payments` row, so every payment cap and ledger counts it.
+
+A `SURPLUS_*` amount is plain digits, optionally with a decimal point and digits after it (`10`, `0.05`): no sign, no leading or trailing dot, no underscores, no exponents, no Unicode digits.
 
 `SURPLUS_KEEP_BASE_USD` must be at least `X402_FUND_TARGET_USD` while
 `X402_FUND=1`. Otherwise the x402 top-up would bridge dollars in and the
