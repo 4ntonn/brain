@@ -435,6 +435,8 @@ class SuggestTest(SuggestBase):
             {"candidates": [self.candidate()] * 4},
             {"candidates": [self.candidate(relevance=6)]},
             {"candidates": [self.candidate(relevance="high")]},
+            {"candidates": [self.candidate(relevance="²")]},
+            {"candidates": [self.candidate(relevance="9" * 5000)]},
             {"candidates": [self.candidate(format="raid")]},
             {"candidates": [self.candidate(quote_of="https://x.com/a/status/1")]},
             {"candidates": [{**self.candidate(), "text": ""}]},
@@ -444,6 +446,10 @@ class SuggestTest(SuggestBase):
             with self.subTest(body=body), self.assertRaises(hand.HandError):
                 peers.suggest(body)
         self.assertEqual(self.table("x_peer_candidates"), [])
+
+    def test_a_long_zero_padded_relevance_is_still_its_number(self):
+        peers.suggest({"candidates": [self.candidate("202", "0" * 5000 + "3")]})
+        self.assertEqual(self.statuses(), [("202", 3, "skipped", "relevance")])
 
     def test_an_image_on_a_candidate_is_accepted_and_left_to_bin_act(self):
         out = peers.suggest({"candidates": [self.candidate("202", 5, image="teeny waving at a lighthouse")]})
