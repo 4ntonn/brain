@@ -522,7 +522,7 @@ def main(argv: list[str]) -> int:
         return 2
     except sqlite3.Error as exc:
         print(json.dumps({"ok": False, "status": "fail",
-                          "detail": f"the ledger could not be read: {exc}")))
+                          "detail": f"the ledger could not be read: {exc}"))
         return 2
 
 
