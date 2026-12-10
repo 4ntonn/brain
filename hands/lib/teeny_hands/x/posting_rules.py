@@ -569,7 +569,7 @@ def answered_author(conn: sqlite3.Connection, target: Mapping[str, Any]) -> bool
     for row in rows:
         try:
             post = json.loads(row["post"] or "{}")
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, RecursionError):
             continue
         parent = str(post.get("inReplyToId") or "") if isinstance(post, Mapping) else ""
         if parent:

@@ -122,6 +122,16 @@ class BriefTest(unittest.TestCase):
             briefs.post({"id": brief_id, "text": "hello"})
         self.assertEqual(self.status(brief_id), "open")
 
+    def test_a_success_without_a_post_id_leaves_the_brief_open(self):
+        # hands/x answers a taken post with its id: exit 0 with no id (or a
+        # non-object answer) is no evidence X took it, so nothing is marked.
+        brief_id = briefs.add("post this properly")["brief"]["id"]
+        for answer in ({}, {"ok": True}, []):
+            self.x_answers(answer)
+            with self.assertRaises(hand.HandError):
+                briefs.post({"id": brief_id, "text": "hello"})
+            self.assertEqual(self.status(brief_id), "open")
+
     def test_a_cancelled_brief_is_never_offered(self):
         brief_id = briefs.add("never mind")["brief"]["id"]
         briefs.cancel(brief_id)
