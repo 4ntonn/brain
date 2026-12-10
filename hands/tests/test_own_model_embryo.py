@@ -251,6 +251,7 @@ class Release(unittest.TestCase):
             "a list generation_config": ("release/generation_config.json", "[1, 2]"),
             "bad_words_ids holding a bare id": ("release/generation_config.json", '{"bad_words_ids": [5]}'),
             "evals with a huge integer loss": ("evals.json", json.dumps({"base_books": 10**400, "final_books": 2.8, "base_chat": {"voice": 4.6}, "final_chat": {"voice": 3.4}})),
+            "evals with a 5001-digit integer": ("evals.json", '{"base_books": ' + "9" * 5001 + ', "final_books": 2.8, "base_chat": {"voice": 4.6}, "final_chat": {"voice": 3.4}}'),
             "gen with a lone surrogate sample": ("gen.json", json.dumps({"say:": {"embryo": [chr(0xD800)], "base": ["ok"]}})),
             "gen with a lone surrogate prompt": ("gen.json", json.dumps({chr(0xD800): {"embryo": ["ok"], "base": ["ok"]}})),
         }
