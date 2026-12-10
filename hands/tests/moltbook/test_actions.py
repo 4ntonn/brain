@@ -1059,7 +1059,8 @@ class OperatorTest(Scratch, Refusing):
         self.assertEqual(failures(), 1)
         self.assertEqual(rows("moltbook_pending")[0]["status"], "expired")
         self.assertIn("operator answered 16.00", rows("moltbook_pending")[0]["note"])
-            def test_a_rate_limited_challenge_that_expires_unanswered_counts_once(self):
+            
+        def test_a_rate_limited_challenge_that_expires_unanswered_counts_once(self):
                         self.created(ver=verification())
                         self.mb.route("POST", "/verify", {"statusCode": 429, "message": "Rate limit exceeded", "retry_after_minutes": 12},
                                                   status=429, headers={"Retry-After": "720"})
@@ -1080,7 +1081,6 @@ class OperatorTest(Scratch, Refusing):
                     self.assertEqual(failures(), 1)
                     self.assertEqual(rows("moltbook_pending")[0]["status"], "expired")
 
-    
     def test_the_operator_answers_a_pending_challenge(self):
         self.created(ver=verification(UNREADABLE))
         error = self.refused(actions.post, {"submolt": "general", "title": "t"}, "verification")
