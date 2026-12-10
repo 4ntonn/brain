@@ -2713,7 +2713,7 @@ class TickTest(unittest.TestCase):
         stimuli.follow_up(T0 + 3600, "answer maeongi", ref="moltbook:c9")
         self.answer({"thought": "", "intents": [
             {"do": "drop_follow_up", "id": "#\u00b2", "ref": "c9"}]})
-        self.assertEqual(self.tick()["results"][0]["result"]["dropped"], [1]
+        self.assertEqual(self.tick()["results"][0]["result"]["dropped"], [1])
                         
      def test_a_follow_up_id_past_sqlites_range_is_no_id(self):
             stimuli.follow_up(T0 + 3600, "answer maeongi", ref="moltbook:c9")
