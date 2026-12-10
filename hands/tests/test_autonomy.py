@@ -283,6 +283,16 @@ class ReportTest(Scratch):
         self.assertFalse(out["ok"])
         self.assertIn("the ledger could not be read", out["error"])
 
+                        def test_autonomy_report_reads_a_ledger_that_is_not_a_database_as_a_clean_error(self):
+                          (self.state / "hands.db").write_bytes(b"not a database, just text padding padding")
+                          buf = io.StringIO()
+                          with redirect_stdout(buf):
+                          code = autonomy.main(["report", "--root", str(self.root), "--state", str(self.state)])
+                      self.assertEqual(code, 2)
+                      out = json.loads(buf.getvalue())
+                      self.assertFalse(out["ok"])
+                      self.assertIn("the ledger could not be read", out["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()
