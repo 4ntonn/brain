@@ -299,7 +299,7 @@ class ReceiptsTest(ReceiptsCase):
         for bit in PRIVATE + ("never made it",):
             self.assertNotIn(bit, text)
 
-     def test_receipts_reads_a_ledger_that_is_not_a_database_as_a_clean_error(self):
+    def test_receipts_reads_a_ledger_that_is_not_a_database_as_a_clean_error(self):
          (self.root / "state" / "hands.db").write_bytes(b"not a database, just text padding padding")
          out = self.scratch / "out"
          code, result = self.run_receipts("--preview", str(out))
