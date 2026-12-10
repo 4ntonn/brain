@@ -761,11 +761,11 @@ def _read_jsonl(path: Path) -> list[dict]:
             except (ValueError, RecursionError):
                 continue
             # A dict that names no (task, sample) pair is no draft or verdict:
-                # every reader keys its rows by those two, so it is skipped like
-                # any other broken line, not a crash out of the whole comparison.
+            # every reader keys its rows by those two, so it is skipped like
+            # any other broken line, not a crash out of the whole comparison.
                 if (isinstance(value, dict) and isinstance(value.get("task"), str)
-                            and isinstance(value.get("sample"), int)
-                            and not isinstance(value.get("sample"), bool)):
+                    and isinstance(value.get("sample"), int)
+                    and not isinstance(value.get("sample"), bool)):
                 out.append(value)
     return out
 
