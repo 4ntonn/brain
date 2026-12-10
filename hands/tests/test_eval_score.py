@@ -1100,6 +1100,7 @@ class ReadJsonl(unittest.TestCase):
                                     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
                                     self.assertEqual(
                                                         sorted(evals._drafts(path)), [("task-00", 0), ("task-02", 0)]
+                                    )
                                         
 
     def test_a_line_with_a_real_replacement_character_still_reads(self):
