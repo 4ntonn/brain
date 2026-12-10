@@ -112,6 +112,13 @@ class ScreenTest(support.Scratch):
                            "brings in '$TINY'")
         self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A $TINY_TOO banner hangs behind it."), STORY),
                            "brings in '$TINY_TOO'")
+        # A dollar inside a word with one letter after it is part of the
+        # word, not a ticker: the film's MONEY now builds on the skit's
+        # TICKER (#1217), so it agrees with the skit here.
+        self.assertEqual(film.screen(with_beat(2, action=TEENY_ACTION + " A sign reads Ma$e on the wall."), STORY),
+                         [])
+        self.assertRefused(film.screen(with_beat(2, action=TEENY_ACTION + " A buy$TINY banner hangs behind it."), STORY),
+                           "brings in '$TINY'")
         self.assertEqual(film.screen(with_beat(2, action=TEENY_ACTION + " A $5 note lies on the floor."), STORY),
                          [])
         self.assertEqual(film.screen(with_beat(2, action=TEENY_ACTION + " A tiny shelf stands in the corner."), STORY),
