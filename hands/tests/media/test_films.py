@@ -311,7 +311,7 @@ class FilmTest(unittest.TestCase):
     def test_each_clip_is_bought_at_the_shortest_length_that_covers_its_beat(self):
         out = self.make()
         manifest = films.load(out["id"])
-                     for video, window in zip(self.api.videos(), manifest["clock"]["beats"]):
+for video, window in zip(self.api.videos(), manifest["clock"]["beats"]):
             self.assertGreaterEqual(video["duration_seconds"], window["t1"] - window["t0"])
             self.assertEqual(video["duration_seconds"], 5)
 
