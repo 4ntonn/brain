@@ -1186,11 +1186,30 @@ class DeepLookupTest(Scratch):
 
     def test_a_cached_tree_nested_too_deeply_to_walk_reads_as_unknown_not_a_crash(self):
         # 3000 deep: the JSON scanner still parses it, but walking the
-        # replies tree hits Python's recursion limit first.
+        # replies tree hits Python's recursion limit first. The string is
+        # built by concatenation: json.dumps of the deep tree hits the
+        # encoder's own recursion limit in its setup (CI Python 3.11).
         cid = "cid-deep-tree"
-        node = {"id": cid, "post_id": "post-1", "text": cid}
-        for i in range(3000):
-            node = {"id": f"c{i}", "text": f"see {cid}" if i == 0 else "n",
-                    "replies": [node]}
-        conn = self.cache(json.dumps({"comments": [node]}))
+        node = json.dumps({"id": cid, "post_id": "post-1", "text": cid})
+        for i in reversed(range(3000)):
+            text = f"see {cid}" if i == 0 else "n"
+            node = '{"id": "c%d", "text": %s, "replies": [%s]}' % (i, json.dumps(text), node)
+        conn = self.cache('{"comments": [%s]}' % node)
         self.assertEqual(actions._known_comment(conn, cid), (False, None))
+
+    def test_a_cached_tree_too_deep_to_walk_does_not_hide_a_later_answer(self):
+        # The deep answer mentions cid (its innermost node) but cannot be
+        # walked; the later, walkable answer still names cid's post.
+        cid = "cid-deep-tree"
+        node = json.dumps({"id": cid, "post_id": "post-1", "text": cid})
+        for i in reversed(range(3000)):
+            node = '{"id": "c%d", "text": "n", "replies": [%s]}' % (i, node)
+        conn = self.cache('{"comments": [%s]}' % node)
+        conn.execute(
+            "INSERT INTO moltbook_cache (key, kind, value, expires_at) VALUES (?,?,?,?)",
+            ("comments:y", "comments",
+             json.dumps({"comments": [{"id": cid, "post_id": "post-2", "text": cid}]}),
+             9999999999.0),
+        )
+        conn.commit()
+        self.assertEqual(actions._known_comment(conn, cid), (True, "post-2"))

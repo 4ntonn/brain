@@ -216,8 +216,9 @@ def _known_comment(conn: sqlite3.Connection, cid: str) -> tuple[bool, str | None
         except RecursionError:
             # A cached answer nested past the recursion limit parses (the
             # JSON scanner recurses deeper than Python) but its tree cannot
-            # be walked: read it as unknown, like any other unreadable one.
-            break
+            # be walked: skip it and keep checking the remaining answers,
+            # like any other unreadable one.
+            continue
     return known, None
 
 
