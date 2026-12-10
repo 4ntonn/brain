@@ -109,6 +109,22 @@ class StatsTest(unittest.TestCase):
         self.assertEqual(out["written"]["reddit"], {"karma": 65.0, "karma_post": 4.0, "karma_comment": 61.0})
         self.assertNotIn("reddit", out.get("skipped", {}))
 
+    def test_a_partial_reddit_karma_read_is_not_a_zero_for_the_missing_half(self):
+        # A profile read can bring back only one half (the other malformed
+        # or absent, reddit/ledger leaves it NULL): the snapshot keeps the
+        # half it read and writes no total and no zero for the half it did
+        # not, so the board never shows a karma that was never measured.
+        from teeny_hands.reddit import rules
+
+        conn = rules.db()
+        conn.execute("INSERT INTO reddit_account (handle, karma_post, karma_comment, age_days, checked_at)"
+                     " VALUES ('teenydroid', NULL, 61, 9, ?)", (T0,))
+        conn.close()
+        out = collect.snapshot()
+        self.assertEqual(out["written"]["reddit"], {"karma_comment": 61.0})
+        self.assertNotIn(("2026-09-14", "reddit", "karma", 61.0), self.rows())
+        self.assertNotIn(("2026-09-14", "reddit", "karma_post", 0.0), self.rows())
+
     def test_a_failing_source_does_not_stop_the_others(self):
         self.fake.route("GET", "/agents/me", {"success": False, "error": "down"}, status=500)
         out = collect.snapshot()
