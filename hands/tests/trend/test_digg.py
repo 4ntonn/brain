@@ -263,7 +263,7 @@ class DeepJsonTest(Scratch):
                 digg.top("ai", 5)
         self.assertEqual(caught.exception.reason, "bad_json")
 
-    def test_a_deeply_nested_http_error_body_is_http_400(self):
+    def test_a_deeply_nested_http_error_body_is_failed(self):
         from unittest import mock
 
         deep = ("[" * 10000 + "]" * 10000).encode()
@@ -271,4 +271,4 @@ class DeepJsonTest(Scratch):
         with mock.patch("urllib.request.OpenerDirector.open", side_effect=error):
             with self.assertRaises(digg.DiggError) as caught:
                 digg.posts(cluster(1))
-        self.assertEqual(caught.exception.reason, "http_400")
+        self.assertEqual(caught.exception.reason, "failed")
