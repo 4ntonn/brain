@@ -400,10 +400,16 @@ def prompt_block(batch: Iterable[Mapping[str, Any]], exclude: Iterable[tuple[str
     lines: list[str] = []
     conn = db()
     try:
-        for surface, who in [p for p in people_in(batch) if p not in skip][:MAX_IN_PROMPT]:
+        shown = 0
+        for surface, who in people_in(batch):
+            if shown >= MAX_IN_PROMPT:
+                break
+            if (surface, who) in skip:
+                continue
             rec = record(surface, who, conn)
             if not rec or not (rec["regular"] or rec.get("promises")):
                 continue
+            shown += 1
             lines.append(f"- {who} on {surface}: wrote {rec['messages']} time(s) on {rec['days']} day(s), "
                          f"first {rec.get('first_wrote', '?')}, last {rec.get('last_wrote', '?')}.")
             lines += [f"  {line}" for line in _ledger(rec)]
