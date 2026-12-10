@@ -295,24 +295,24 @@ class BuyTest(Scratch):
 
     def test_an_underscored_or_exponent_amount_is_an_error(self):
                 for key, value in (
-                                ("TINY_BUY_SHARE", "5e-1"),
-                                ("TINY_BUY_SHARE", ".5"),
-                                ("TINY_BUY_SHARE", "0_5"),
-                                ("TINY_BUY_SHARE", "\u0660.\u0665"),
-                                ("TINY_BUY_MAX_USDC_PER_DAY", "5_0"),
-                                ("TINY_BUY_MAX_USDC_PER_BUY", "5e1"),
-                                ("TINY_BUY_MIN_USDC", "1_0"),
-                                ("TINY_BUY_MIN_USDC", ".5"),
-                                ("TINY_BUY_MIN_USDC", "5."),
-                                ("TINY_BUY_MIN_USDC", "+5"),
-                                ("TINY_BUY_MIN_USDC", "\u0665"),
-                ):
-                                with self.subTest(key=key, value=value):
-                                                    self.configure(**{key: value})
-                                                    self.refused("caps")
-                                            self.configure(TINY_BUY_SHARE="0.5", TINY_BUY_MAX_USDC_PER_DAY="20.50")
-                            config = buy.load_config(dict(hand.secrets()), caps.load(dict(hand.secrets())))
-                self.assertEqual((config.share, config.per_day_micro), (Decimal("0.5"), 20_500_000))
+                            ("TINY_BUY_SHARE", "5e-1"),
+                            ("TINY_BUY_SHARE", ".5"),
+                            ("TINY_BUY_SHARE", "0_5"),
+                            ("TINY_BUY_SHARE", "\u0660.\u0665"),
+                            ("TINY_BUY_MAX_USDC_PER_DAY", "5_0"),
+                            ("TINY_BUY_MAX_USDC_PER_BUY", "5e1"),
+                            ("TINY_BUY_MIN_USDC", "1_0"),
+                            ("TINY_BUY_MIN_USDC", ".5"),
+                            ("TINY_BUY_MIN_USDC", "5."),
+                            ("TINY_BUY_MIN_USDC", "+5"),
+                            ("TINY_BUY_MIN_USDC", "\u0665"),
+            ):
+                            with self.subTest(key=key, value=value):
+                                                self.configure(**{key: value})
+                                                self.refused("caps")
+                                        self.configure(TINY_BUY_SHARE="0.5", TINY_BUY_MAX_USDC_PER_DAY="20.50")
+                        config = buy.load_config(dict(hand.secrets()), caps.load(dict(hand.secrets())))
+            self.assertEqual((config.share, config.per_day_micro), (Decimal("0.5"), 20_500_000))
         
     def test_the_buy_caps_are_clamped_by_the_wallets_caps(self):
         wallet = caps.load({**dict(hand.secrets()), "WALLET_MAX_PER_TX_USD": "5", "WALLET_MAX_PER_DAY_USD": "8",
