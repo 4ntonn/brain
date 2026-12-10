@@ -435,21 +435,21 @@ class ReelTest(unittest.TestCase):
             reels.music({"style": "lo-fi"}, api=api, sleep=lambda _: None)
         self.assertEqual(no.exception.detail["rule"], "per_week")
 
-def test_an_over_long_music_quote_is_an_odd_quote_not_a_crash(self):
+    def test_an_over_long_music_quote_is_an_odd_quote_not_a_crash(self):
         self.env(REEL_MUSIC="1")
-    api = FakeSurplus()
-api.quote = "9" * 5000
-out = reels.music({"style": "lo-fi", "lyrics": "beep boop", "seconds": 30}, api=api, sleep=lambda _: None)["asset"]
-method, path, body = api.calls[0]
-self.assertEqual((method, path, body["model"], body["duration_seconds"]), ("POST", "/v1/music/generations", "elevenlabs-music-v2-5", 30))
-self.assertEqual(out["kind"], "music")
-self.assertEqual(out["cost_usd"], 0.414)
-self.assertEqual((self.root / out["path"]).read_bytes(), MP3)
-self.assertTrue(out["path"].endswith(".mp3"))
-self.assertEqual(reels.listing(10)["spent_today_usd"], 0.414)
-with self.assertRaises(hand.Refused) as no:
-        reels.music({"style": "lo-fi"}, api=api, sleep=lambda _: None)
-self.assertEqual(no.exception.detail["rule"], "per_week")
+        api = FakeSurplus()
+        api.quote = "9" * 5000
+        out = reels.music({"style": "lo-fi", "lyrics": "beep boop", "seconds": 30}, api=api, sleep=lambda _: None)["asset"]
+        method, path, body = api.calls[0]
+        self.assertEqual((method, path, body["model"], body["duration_seconds"]), ("POST", "/v1/music/generations", "elevenlabs-music-v2-5", 30))
+        self.assertEqual(out["kind"], "music")
+        self.assertEqual(out["cost_usd"], 0.414)
+        self.assertEqual((self.root / out["path"]).read_bytes(), MP3)
+        self.assertTrue(out["path"].endswith(".mp3"))
+        self.assertEqual(reels.listing(10)["spent_today_usd"], 0.414)
+        with self.assertRaises(hand.Refused) as no:
+            reels.music({"style": "lo-fi"}, api=api, sleep=lambda _: None)
+        self.assertEqual(no.exception.detail["rule"], "per_week")
 
     def test_a_track_quoted_over_the_cap_is_cancelled(self):
         self.env(REEL_MUSIC="1", REEL_MUSIC_MAX_USD_PER_JOB="0.30")
