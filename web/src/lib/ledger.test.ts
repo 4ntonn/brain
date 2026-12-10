@@ -56,6 +56,47 @@ describe("malformed upstream API payloads and blank env fallback", () => {
     expect(apiUrl("/ledger?limit=1")).toBe("https://bot.example/ledger?limit=1")
   })
 
+  it("apiUrl rejects non-http(s), malformed, credentialed, or query/fragment bases and strips repeated trailing slashes", () => {
+    const badUrls = [
+      "file:///etc/passwd",
+      "ftp://bot.example",
+      "javascript:alert(1)",
+      "not a url",
+      "https://user:pass@bot.example",
+      "https://bot.example/api?token=secret",
+      "https://bot.example/api#frag",
+    ]
+    process.env.MIND_FEED_URL = "https://fallback.example/mind"
+    for (const bad of badUrls) {
+      process.env.MIND_API_URL = bad
+      expect(apiUrl("/ledger?limit=1"), bad).toBeUndefined()
+    }
+
+    delete process.env.MIND_API_URL
+    for (const bad of [
+      ...badUrls,
+      "https://user:pass@bot.example/mind",
+      "https://bot.example/mind?token=x",
+      "https://bot.example/mind#frag",
+    ]) {
+      process.env.MIND_FEED_URL = bad
+      expect(apiUrl("/ledger?limit=1"), bad).toBeUndefined()
+    }
+
+    process.env.MIND_API_URL = "https://bot.example///"
+    expect(apiUrl("/ledger?limit=1")).toBe("https://bot.example/ledger?limit=1")
+
+    delete process.env.MIND_API_URL
+    process.env.MIND_FEED_URL = "https://bot.example/v1/mind///"
+    expect(apiUrl("/ledger?limit=1")).toBe("https://bot.example/v1/ledger?limit=1")
+
+    process.env.MIND_FEED_URL = "https://bot.example//mind"
+    expect(apiUrl("/ledger?limit=1")).toBe("https://bot.example/ledger?limit=1")
+
+    process.env.MIND_FEED_URL = "https://bot.example/v1//mind///"
+    expect(apiUrl("/ledger?limit=1")).toBe("https://bot.example/v1/ledger?limit=1")
+  })
+
   it("loadTotals and loadLedger treat malformed totals shapes as unavailable instead of crashing grandTotal", async () => {
     process.env.MIND_API_URL = "https://bot.example"
     for (const payload of [
