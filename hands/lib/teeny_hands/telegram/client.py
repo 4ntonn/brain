@@ -51,13 +51,13 @@ def bot() -> Bot:
 def _id_or_none(part: str) -> int | None:
     """One chat/user id from a comma-separated entry, or None when the entry
     is not a whole number. isdigit() is True for superscripts ("²") while
-        int() refuses them, and int() also refuses over-long digit strings, so
-            a bad entry is skipped instead of crashing the read."""
+    int() refuses them, and int() also refuses over-long digit strings, so
+    a bad entry is skipped instead of crashing the read."""
     text = part.strip().lstrip("-")
     if not text.isdecimal():
-                return None
-        try:
-                    return int(part.strip())
+        return None
+    try:
+        return int(part.strip())
     except ValueError:
         return None
 
