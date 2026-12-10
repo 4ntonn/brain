@@ -206,12 +206,18 @@ def _known_comment(conn: sqlite3.Connection, cid: str) -> tuple[bool, str | None
     for got in _cached(conn, "comments", cid):
         if not isinstance(got, Mapping):
             continue
-        for node, _ in _walk(got.get("comments")):
-            if str(node.get("id")) == cid:
-                known = True
-                post_id = node.get("post_id") or got.get("post_id")
-                if isinstance(post_id, str) and post_id:
-                    return True, post_id
+        try:
+            for node, _ in _walk(got.get("comments")):
+                if str(node.get("id")) == cid:
+                    known = True
+                    post_id = node.get("post_id") or got.get("post_id")
+                    if isinstance(post_id, str) and post_id:
+                        return True, post_id
+        except RecursionError:
+            # A cached answer nested past the recursion limit parses (the
+            # JSON scanner recurses deeper than Python) but its tree cannot
+            # be walked: read it as unknown, like any other unreadable one.
+            break
     return known, None
 
 

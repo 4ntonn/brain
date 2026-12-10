@@ -1183,3 +1183,14 @@ class DeepLookupTest(Scratch):
         conn = hand.open_db(rules.SCHEMA)
         self.stimulus("moltbook:comment:pid1", "[" * 20000 + '"pid1"' + "]" * 20000)
         self.assertFalse(actions._known_post(conn, "pid1"))
+
+    def test_a_cached_tree_nested_too_deeply_to_walk_reads_as_unknown_not_a_crash(self):
+        # 3000 deep: the JSON scanner still parses it, but walking the
+        # replies tree hits Python's recursion limit first.
+        cid = "cid-deep-tree"
+        node = {"id": cid, "post_id": "post-1", "text": cid}
+        for i in range(3000):
+            node = {"id": f"c{i}", "text": f"see {cid}" if i == 0 else "n",
+                    "replies": [node]}
+        conn = self.cache(json.dumps({"comments": [node]}))
+        self.assertEqual(actions._known_comment(conn, cid), (False, None))
