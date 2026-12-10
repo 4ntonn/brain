@@ -86,10 +86,10 @@ def dust_floors() -> dict[str, int]:
         if isinstance(raw, bool):
             raise hand.Refused(msg, rule="dust")
         text = str(raw).strip()
-              if not _PLAIN.fullmatch(text):
+        if not _PLAIN.fullmatch(text):
             raise hand.Refused(f"{key} must be a plain amount like {default}", rule="dust")
-            try:
-        amount = Decimal(text)
+        try:
+            amount = Decimal(text)
         except (DecimalException, ValueError):
             raise hand.Refused(msg, rule="dust") from None
         if not amount.is_finite() or amount < 0:
