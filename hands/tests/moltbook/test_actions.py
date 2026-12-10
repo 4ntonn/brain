@@ -239,7 +239,7 @@ class PostTest(Scratch, Refusing):
         self.verified(ok=False, status=400)
         for i in range(3):
             self.at(T0 + i * HOUR)
-        self.created(ver=verification())
+            self.created(ver=verification())
             error = self.refused(actions.post, self.body(), "verification_failed")
             self.assertEqual(error.detail["consecutive_failures"], i + 1)
         self.at(T0 + 5 * HOUR)
@@ -867,8 +867,7 @@ class OperatorTest(Scratch, Refusing):
                 actions.verify(pending_id, "16")
         self.assertEqual(caught.exception.detail.get("rule"), "verification_failed")
         self.assertEqual(caught.exception.detail.get("consecutive_failures"), 1)
-        self.assertEqual(failures(), 1)
-        self.assertEqual(rows("moltbook_pending")[0]["status"], "failed")
+        self.assertEqual(failures(), 1self.assertEqual(rows("moltbook_pending")[0]["status"], "failed")
         self.assertEqual(rows("moltbook_posts")[0]["status"], "verification_failed")
 
     def test_a_second_verify_after_the_row_left_pending_is_refused(self):
@@ -1053,8 +1052,7 @@ class OperatorTest(Scratch, Refusing):
             with mock.patch.object(actions, "_answer", side_effect=answer_while_the_sweep_expires_it):
             with self.assertRaises(hand.Refused) as caught:
                 actions.verify(pending_id, "16")
-        self.assertIn("already sent", caught.exception.reason)
-        self.assertEqual(caught.exception.detail.get("consecutive_failures"), 1)
+        self.assertIn("already sent", caught.exception.reasonself.assertEqual(caught.exception.detail.get("consecutive_failures"), 1)
         self.assertEqual(failures(), 1)
         self.assertEqual(rows("moltbook_pending")[0]["status"], "expired")
         self.assertIn("operator answered 16.00", rows("moltbook_pending")[0]["note"])
