@@ -1107,3 +1107,28 @@ class PeerRotationTest(Posting):
         self.at(T0 + HOUR)
         publish.post({"text": "and this one did not", "quote_of": "558"})
         self.assertEqual(len(self.posted()), 2)
+
+
+class AnsweredAuthorDeepTest(Posting):
+    """A stored mention post nested too deeply is skipped, not a crash."""
+
+    def mention_with_post(self, post: str) -> sqlite3.Connection:
+        conn = hand.db()
+        conn.executescript(mentions.SCHEMA)
+        conn.execute("INSERT INTO x_mentions (id, author_id, author_username, text, post, status, seen_at, updated_at)"
+                     " VALUES (?, ?, ?, 'gm teeny', ?, 'answered', 0, 0)", ("m42", "42", "builder", post))
+        conn.commit()
+        return conn
+
+    def test_a_mention_post_nested_too_deeply_is_skipped_not_a_crash(self):
+        conn = self.mention_with_post("[" * 20000 + "]" * 20000)
+        self.assertFalse(posting_rules.answered_author(
+            conn, {"id": "999", "authorId": "42", "authorUsername": "builder"}))
+
+    def test_a_readable_mention_post_still_counts(self):
+        conn = self.mention_with_post('{"inReplyToId": "100"}')
+        posting_rules.ensure_schema(conn)
+        conn.execute("INSERT INTO x_posts (id, kind, text, created_at) VALUES ('100', 'post', 'hello', 0)")
+        conn.commit()
+        self.assertTrue(posting_rules.answered_author(
+            conn, {"id": "999", "authorId": "42", "authorUsername": "builder"}))
