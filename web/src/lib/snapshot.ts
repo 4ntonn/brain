@@ -9,7 +9,7 @@
  */
 
 import type { Receipts } from './receipts'
-import type { Stats } from './stats'
+import { realDate, STAT_METRICS, type StatSource, type Stats } from './stats'
 
 export type HomeSnapshot = {
   generatedAt: string
@@ -24,6 +24,61 @@ function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
+const RECEIPT_SOURCES = new Set(['live', 'unavailable'])
+const STATS_SOURCES = new Set(['live', 'missing', 'unavailable'])
+const STAT_SOURCES = new Set<string>(Object.keys(STAT_METRICS))
+
+function isSafeHttpsUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  try {
+    const parsed = new URL(value)
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password
+  } catch {
+    return false
+  }
+}
+
+function isReceiptEntry(value: unknown): boolean {
+  if (!isObject(value)) return false
+  return (
+    typeof value.seq === 'number' &&
+    Number.isSafeInteger(value.seq) &&
+    value.seq >= 0 &&
+    typeof value.kind === 'string' &&
+    typeof value.at === 'string' &&
+    (value.url === undefined || isSafeHttpsUrl(value.url))
+  )
+}
+
+function isGitHubUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  try {
+    const parsed = new URL(value)
+    return (
+      parsed.origin === 'https://github.com' &&
+      !parsed.username &&
+      !parsed.password &&
+      parsed.pathname.length > 1
+    )
+  } catch {
+    return false
+  }
+}
+
+function isStatEntry(value: unknown): boolean {
+  if (!isObject(value) || typeof value.source !== 'string' || !STAT_SOURCES.has(value.source)) {
+    return false
+  }
+  const allowedMetrics: readonly string[] = STAT_METRICS[value.source as StatSource]
+  return (
+    typeof value.metric === 'string' &&
+    allowedMetrics.includes(value.metric) &&
+    typeof value.value === 'number' &&
+    Number.isSafeInteger(value.value) &&
+    value.value >= 0
+  )
+}
+
 /** The snapshot if it has the expected shape, otherwise undefined. */
 export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
   if (!isObject(body) || typeof body.generatedAt !== 'string' || Number.isNaN(Date.parse(body.generatedAt))) {
@@ -31,6 +86,33 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
   }
   for (const key of KEYS) {
     if (!isObject(body[key])) return undefined
+  }
+  const receipts = body.receipts as Record<string, unknown>
+  if (
+    typeof receipts.source !== 'string' ||
+    !RECEIPT_SOURCES.has(receipts.source) ||
+    !isGitHubUrl(receipts.url) ||
+    !Array.isArray(receipts.latest) ||
+    !receipts.latest.every(isReceiptEntry) ||
+    !Array.isArray(receipts.tally)
+  ) {
+    return undefined
+  }
+  if (
+    receipts.source === 'live' &&
+    (typeof receipts.head !== 'number' || !Number.isSafeInteger(receipts.head) || receipts.head < 0)
+  ) {
+    return undefined
+  }
+  const stats = body.stats as Record<string, unknown>
+  if (typeof stats.source !== 'string' || !STATS_SOURCES.has(stats.source) || !isGitHubUrl(stats.url)) {
+    return undefined
+  }
+  if (
+    stats.source === 'live' &&
+    (!realDate(stats.date) || !Array.isArray(stats.stats) || !stats.stats.every(isStatEntry))
+  ) {
+    return undefined
   }
   return body as HomeSnapshot
 }

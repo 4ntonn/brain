@@ -20,4 +20,15 @@ describe("listTree", () => {
     )
     expect(await listTree("tiny-terminal/diary", "receipts", 600)).toEqual({ status: "unavailable" })
   })
+
+  it("calls a malformed tree entry or non-boolean truncated flag unavailable instead of leaking non-string paths", async () => {
+    for (const payload of [
+      { tree: [{ path: 123 }], truncated: false },
+      { tree: [{}], truncated: false },
+      { tree: [{ path: "2026/01/2026-01-01.jsonl" }], truncated: 0 },
+    ]) {
+      vi.stubGlobal("fetch", async () => Response.json(payload))
+      expect(await listTree("tiny-terminal/diary", "receipts", 600)).toEqual({ status: "unavailable" })
+    }
+  })
 })

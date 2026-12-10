@@ -4,8 +4,19 @@ import { checkSnapshot } from "./snapshot"
 
 const HOME = {
   generatedAt: "2026-11-28T12:00:00.000Z",
-  receipts: { source: "live", latest: [], tally: [] },
-  stats: { source: "live" },
+  receipts: {
+    source: "live",
+    url: "https://github.com/tiny-terminal/diary/tree/main/receipts",
+    head: 0,
+    latest: [],
+    tally: [],
+  },
+  stats: {
+    source: "live",
+    url: "https://github.com/tiny-terminal/diary/blob/main/stats/latest.json",
+    date: "2026-11-28",
+    stats: [],
+  },
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -21,6 +32,69 @@ describe("checkSnapshot", () => {
     expect(checkSnapshot({ ...HOME, receipts: [] })).toBeUndefined()
     expect(checkSnapshot({ ...HOME, generatedAt: "yesterday" })).toBeUndefined()
     expect(checkSnapshot(null)).toBeUndefined()
+  })
+
+  it("refuses snapshots whose receipts or stats sections lack required source, url, or live fields", () => {
+    expect(checkSnapshot({ ...HOME, receipts: {} })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, source: "bogus" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, latest: "bad" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, tally: null } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { source: "live", latest: [], tally: [] } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, head: -1 } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, stats: {} })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, stats: { ...HOME.stats, source: "bogus" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, stats: { source: "live" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, stats: { ...HOME.stats, stats: "not-an-array" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, stats: { ...HOME.stats, date: "yesterday" } })).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        stats: { ...HOME.stats, stats: [{ source: "bogus", metric: "followers", value: 1 }] },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        stats: { ...HOME.stats, stats: [{ source: "constructor", metric: "followers", value: 1 }] },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        stats: { ...HOME.stats, stats: [{ source: "x", metric: "karma", value: 1 }] },
+      }),
+    ).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, url: "javascript:alert(1)" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, url: "http://github.com/tiny-terminal/diary" } })).toBeUndefined()
+    expect(checkSnapshot({ ...HOME, receipts: { ...HOME.receipts, latest: [null] } })).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        receipts: {
+          ...HOME.receipts,
+          latest: [{ seq: 1, kind: "x.post", at: "2026-11-28T00:00:00Z", url: "javascript:alert(1)" }],
+        },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        receipts: {
+          ...HOME.receipts,
+          latest: [
+            { seq: 1, kind: "x.post", at: "2026-11-28T00:00:00Z", url: "https://x.com/tinyterminal_/status/1" },
+            { seq: 2, kind: "x.post", at: "2026-11-28T00:00:00Z" },
+          ],
+        },
+      }),
+    ).toBeTruthy()
+    expect(checkSnapshot({ ...HOME, stats: { ...HOME.stats, url: "https://github.com.evil.example/x" } })).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...HOME,
+        stats: { ...HOME.stats, stats: [{ source: "x", metric: "followers", value: 120 }] },
+      }),
+    ).toBeTruthy()
   })
 })
 
