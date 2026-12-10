@@ -299,14 +299,14 @@ class ReceiptsTest(ReceiptsCase):
         for bit in PRIVATE + ("never made it",):
             self.assertNotIn(bit, text)
 
-      def test_receipts_reads_a_ledger_that_is_not_a_database_as_a_clean_error(self):
-        (self.root / "state" / "hands.db").write_bytes(b"not a database, just text padding padding")
-        out = self.scratch / "out"
-        code, result = self.run_receipts("--preview", str(out))
-        self.assertEqual(code, 1, result)
-        self.assertFalse(result["ok"])
-        self.assertIn("the ledger could not be read", result["error"])
-
+     def test_receipts_reads_a_ledger_that_is_not_a_database_as_a_clean_error(self):
+         (self.root / "state" / "hands.db").write_bytes(b"not a database, just text padding padding")
+         out = self.scratch / "out"
+         code, result = self.run_receipts("--preview", str(out))
+         self.assertEqual(code, 1, result)
+         self.assertFalse(result["ok"])
+         self.assertIn("the ledger could not be read", result["error"])
+    
     def test_a_tiny_buy_that_went_out_becomes_a_receipt_of_references_only(self):
         from teeny_hands.wallet import store as wallet_store
 
