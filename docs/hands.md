@@ -174,7 +174,12 @@ Reads cost $0.0012 a record with a $0.0024 floor. A search or conversation
 read is an `upto` payment on Base: the signed amount is `resultsLimit` ×
 $0.0012, and only what comes back is charged (nothing for an empty answer).
 A write costs at most $0.036. A read that fails on twitr is read again from X.
-A write never is. A failed twitr write may still be out, so the publish path
+A write never is. A counter twitr returns in a shape that cannot be read as
+a number (a superscript digit, a digit string past Python's conversion
+limit) is left out of the post's metrics rather than failing the read, and
+a search result whose id cannot be read that way is dropped from the page
+instead of crashing the search; `newestId` and the `since_id` filter read
+ids the same way. A failed twitr write may still be out, so the publish path
 treats it exactly as a failed X write (`_in_doubt`). Each write carries an
 `Idempotency-Key` made from what it says, so a retry within ten minutes
 replays the first result rather than posting twice.
