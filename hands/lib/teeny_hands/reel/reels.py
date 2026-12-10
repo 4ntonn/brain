@@ -533,7 +533,7 @@ def _micros(value: Any) -> int | None:
     if isinstance(value, str):
         text = value.strip()
     if text.isascii() and text.isdigit() and len(text) <= 18:
-      value = int(text)
+        value = int(text)
     return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 10**18 else None
 
 
