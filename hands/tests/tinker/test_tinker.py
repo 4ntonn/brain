@@ -471,10 +471,19 @@ class DraftTest(Scratch):
         code, out, fake = self.draft(["x"])
         self.assertEqual((code, out["rule"]), (2, "job"))
         self.assertEqual(fake.requests, [])
-        self.configure(TINKER_DRAFTER="9" * 5000)
-        code, out, fake = self.draft(["x"])
-        self.assertEqual((code, out["rule"]), (2, "job"))
-        self.assertEqual(fake.requests, [])
+        # An over-long digit string refuses the same way whether int()
+        # refuses it (default 4300-digit limit) or SQLite refuses the
+        # oversized id (limit disabled, PYTHONINTMAXSTRDIGITS=0).
+        for limit in (4300, 0):
+            previous_limit = sys.get_int_max_str_digits()
+            try:
+                sys.set_int_max_str_digits(limit)
+                self.configure(TINKER_DRAFTER="9" * 5000)
+                code, out, fake = self.draft(["x"])
+                self.assertEqual((code, out["rule"]), (2, "job"))
+                self.assertEqual(fake.requests, [])
+            finally:
+                sys.set_int_max_str_digits(previous_limit)
 
     def test_the_daily_draft_cap_and_bad_bodies(self):
         self.finished()
