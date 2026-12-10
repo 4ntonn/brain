@@ -250,6 +250,9 @@ class Release(unittest.TestCase):
             "torn generation_config": ("release/generation_config.json", '{"eos_token_id": 0'),
             "a list generation_config": ("release/generation_config.json", "[1, 2]"),
             "bad_words_ids holding a bare id": ("release/generation_config.json", '{"bad_words_ids": [5]}'),
+            "evals with a huge integer loss": ("evals.json", json.dumps({"base_books": 10**400, "final_books": 2.8, "base_chat": {"voice": 4.6}, "final_chat": {"voice": 3.4}})),
+            "gen with a lone surrogate sample": ("gen.json", json.dumps({"say:": {"embryo": [chr(0xD800)], "base": ["ok"]}})),
+            "gen with a lone surrogate prompt": ("gen.json", json.dumps({chr(0xD800): {"embryo": ["ok"], "base": ["ok"]}})),
         }
         for name, (fname, text) in cases.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
@@ -264,6 +267,34 @@ class Release(unittest.TestCase):
                                                             "base_chat": {"voice": 4.6}, "final_chat": {"voice": 3.4}}))
                 (run / "run.json").write_text('{"fingerprint": "x"}')
                 (run / fname).write_text(text)
+                bundle.mkdir()
+                (bundle / "special_tokens_map.json").write_text("{}")  # from an older run: must survive a refusal
+                with self.assertRaises(SystemExit):
+                    release.main(str(run), str(bundle))
+                self.assertTrue((bundle / "special_tokens_map.json").exists())
+                self.assertFalse((bundle / "model.safetensors").exists())
+                self.assertFalse((bundle / "samples.txt").exists())
+
+        def test_a_torn_run_with_bad_bytes_is_refused_before_the_bundle_moves(self):
+        release = load("make_release")
+        cases = {
+            "evals with invalid UTF-8": ("evals.json", b'{"base_books": 2.9, ' + bytes([255]) + b'}'),
+            "loss with invalid UTF-8": ("loss.csv", b"stage,step,train_loss,eval_loss" + bytes([10]) + b"base,0,2.9" + bytes([255])),
+            "template with invalid UTF-8": ("release/chat_template.jinja", b"{{ bos " + bytes([255]) + b" }}"),
+        }
+        for name, (fname, data) in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as tmp:
+                run, bundle = Path(tmp) / "run", Path(tmp) / "bundle"
+                (run / "release").mkdir(parents=True)
+                (run / "release" / "model.safetensors").write_bytes(b"new")
+                (run / "release" / "generation_config.json").write_text('{"eos_token_id": 0}')
+                (run / "release" / "tokenizer.json").write_text(json.dumps({"model": {"vocab": {"hi": 0, "@": 7}}}))
+                (run / "loss.csv").write_text("stage,step,train_loss,eval_loss" + chr(10) + "base,0,,2.9" + chr(10) + "chat,20,5.4,5.3" + chr(10))
+                (run / "gen.json").write_text(json.dumps({"say:": {"embryo": ["ok"], "base": ["ok"]}}))
+                (run / "evals.json").write_text(json.dumps({"base_books": 2.9, "final_books": 2.8,
+                                                            "base_chat": {"voice": 4.6}, "final_chat": {"voice": 3.4}}))
+                (run / "run.json").write_text('{"fingerprint": "x"}')
+                (run / fname).write_bytes(data)
                 bundle.mkdir()
                 (bundle / "special_tokens_map.json").write_text("{}")  # from an older run: must survive a refusal
                 with self.assertRaises(SystemExit):
