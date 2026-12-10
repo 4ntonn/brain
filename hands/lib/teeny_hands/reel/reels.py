@@ -529,7 +529,7 @@ def _micros(value: Any) -> int | None:
     """A USDC amount in micros as Surplus writes it ("414000" or 414000);
     None for anything else (a fraction, a negative, text, a bool)."""
     if isinstance(value, bool):
-      return None
+        return None
     if isinstance(value, str):
         text = value.strip()
     if text.isascii() and text.isdigit() and len(text) <= 18:
