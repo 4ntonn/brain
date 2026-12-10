@@ -136,8 +136,8 @@ def load_config(env: Mapping[str, str], wallet: caps.Caps) -> BuyConfig:
     raw_share = (env.get("TINY_BUY_SHARE") or "0").strip()
     if not _PLAIN.fullmatch(raw_share):
         raise caps.CapsError("TINY_BUY_SHARE must be a plain amount like 0.5")
-  try:
-  share = Decimal(raw_share)
+    try:
+        share = Decimal(raw_share)
     except InvalidOperation:
         raise caps.CapsError("TINY_BUY_SHARE is not a number") from None
     if not share.is_finite() or not Decimal(0) <= share <= SHARE_MAX:
