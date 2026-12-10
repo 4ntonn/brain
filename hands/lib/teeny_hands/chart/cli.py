@@ -29,7 +29,13 @@ DAYS = (1, 7, 14, 30, 90, 180, 365)
 def _days(value: str) -> int:
     if not (value.isascii() and value.isdigit()):
         raise argparse.ArgumentTypeError(f"--days is one of {', '.join(map(str, DAYS))}")
-    number = int(value)
+    # An over-long digit string must be refused here, not by int(): past
+    # Python's digit limit int() raises ValueError, which argparse does not
+    # turn into a usage error, so the hand would crash with no JSON answer.
+    digits = value.lstrip("0") or "0"
+    if len(digits) > len(str(max(DAYS))):
+        raise argparse.ArgumentTypeError(f"--days is one of {', '.join(map(str, DAYS))}")
+    number = int(digits)
     if number not in DAYS:
         raise argparse.ArgumentTypeError(f"--days is one of {', '.join(map(str, DAYS))}")
     return number

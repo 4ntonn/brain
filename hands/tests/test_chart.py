@@ -243,7 +243,7 @@ class ChartTest(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 1)
         self.assertIn("bad arguments", done.stdout)
-        for bad_args in (["read", "--coin", "²"], ["read", "--coin", "café"], ["read", "--days", "١"]):
+        for bad_args in (["read", "--coin", "²"], ["read", "--coin", "café"], ["read", "--days", "١"], ["read", "--days", "9" * 5000]):
             done = subprocess.run(
                 [sys.executable, "-I", "-B", str(CHART), *bad_args],
                 capture_output=True,
