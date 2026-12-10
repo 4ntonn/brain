@@ -106,7 +106,7 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
     !Array.isArray(receipts.latest) ||
     !receipts.latest.every(isReceiptEntry) ||
     !Array.isArray(receipts.tally) ||
-            !receipts.tally.every(isTallyEntry)
+    !receipts.tally.every(isTallyEntry)
   ) {
     return undefined
   }
