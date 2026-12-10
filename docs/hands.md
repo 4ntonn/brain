@@ -3771,6 +3771,8 @@ reaches a verb that spends (`bin/lib/playbook.py`).
 | `RENT_AUTO_ACCEPT_HOURS` | 6 | Ceiling 168; `0` never auto-accepts. |
 | `RENT_POSTS_PER_DAY` | 1 | The mind's posts a day (tick's cap); ceiling 10. |
 
+The three `RENT_MAX_*` amounts are plain digits like `20` or `20.50` (no sign, no leading or trailing dot, no underscores, no exponents), and the `RENT_OPEN_MAX` and `RENT_AUTO_ACCEPT_HOURS` counts are plain digits; anything else is an error, never a default. `RENT_POSTS_PER_DAY` is the tick's cap, not read here, and works differently.
+
 Set RentAHuman's own wallet controls (`spendingCapPer24h`) to the same day
 cap, as a second fence the hand cannot lift.
 
