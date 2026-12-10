@@ -273,6 +273,16 @@ class ReportTest(Scratch):
         self.assertIn("merge", buf.getvalue())
         self.assertIn("for L5: L5.human_merged 0/5", buf.getvalue())
 
+    def test_proofs_ladder_reads_a_ledger_that_is_not_a_database_as_a_clean_error(self):
+        (self.state / "hands.db").write_bytes(b"not a database, just text padding padding")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = proofs.main(["--ladder"])
+        self.assertEqual(code, 1)
+        out = json.loads(buf.getvalue())
+        self.assertFalse(out["ok"])
+        self.assertIn("the ledger could not be read", out["error"])
+
 
 if __name__ == "__main__":
     unittest.main()
