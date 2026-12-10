@@ -312,11 +312,11 @@ class BuyTest(Scratch):
                                                     self.refused("caps")
                                             self.configure(TINY_BUY_SHARE="0.5", TINY_BUY_MAX_USDC_PER_DAY="20.50")
                             config = buy.load_config(dict(hand.secrets()), caps.load(dict(hand.secrets())))
-                self.assertEqual((config.share, config.per_day_micro), (Decimal("0.5"), 20_500,000))
+                self.assertEqual((config.share, config.per_day_micro), (Decimal("0.5", 20_500,000))
         
     def test_the_buy_caps_are_clamped_by_the_wallets_caps(self):
         wallet = caps.load({**dict(hand.secrets()), "WALLET_MAX_PER_TX_USD": "5", "WALLET_MAX_PER_DAY_USD": "8",
-                            "WALLET_MAX_PER_RECIPIENT_WEEK_USD": "8"})
+                            "WALLET_MAX_PER_RECIPIENT_WEEK_USD":_"8"})
         config = buy.load_config({**dict(hand.secrets()), "TINY_BUY_MIN_USDC": "1"}, wallet)
         self.assertEqual((config.per_day_micro, config.per_buy_micro), (8 * 10**6, 5 * 10**6))
         self.assertEqual((config.slippage_bps, config.impact_bps, config.min_micro), (50, 50, 10**6))
