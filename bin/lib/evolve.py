@@ -3748,8 +3748,7 @@ return out
 
 
     def world_brief(report: Mapping[str, Any] | None) -> Json:
-            
-    """The world report as the proposer reads it: J, its reading lines, and
+                """The world report as the proposer reads it: J, its reading lines, and
     each component's value and last value, with the ones that have never been
     read named in `unread`. The formula, the weights and the parts stay in
     hands/world: a proposer handed the score's machinery aims at the machinery."""
