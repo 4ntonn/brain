@@ -187,6 +187,8 @@ def _read_json(path: str, run: str, what: str) -> object:
         sys.exit(f"{run} has a torn {what}: {err} (the run hasn't finished cleanly; run train.py again until it says done)")
     except UnicodeDecodeError as err:
         sys.exit(f"{run} has a torn {what}: {err} (the run hasn't finished cleanly; run train.py again until it says done)")
+    except ValueError as err:
+        sys.exit(f"{run} has a torn {what}: {err} (the run hasn't finished cleanly; run train.py again until it says done)")
     except OSError as err:
         sys.exit(f"{run} has an unreadable {what}: {err} (the run hasn't finished cleanly; run train.py again until it says done)")
 
