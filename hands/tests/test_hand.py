@@ -115,6 +115,24 @@ class DryRunTest(Scratch):
         self.secrets("DRY_RUN=0\n")
         self.assertFalse(hand.dry_run())
 
+    def test_a_value_that_is_not_a_switch_does_not_turn_it_off(self):
+        # "on unless 0" (docs/governance.md): a typo in the file must not
+        # send every hand live, any more than a typo lifts a number cap.
+        for value in ("ture", "2", "enabled", "banana"):
+            self.secrets(f"DRY_RUN={value}\n")
+            self.assertTrue(hand.dry_run(), value)
+        for value in ("0", "false", "no", "off"):
+            self.secrets(f"DRY_RUN={value}\n")
+            self.assertFalse(hand.dry_run(), value)
+
+    def test_a_flag_keeps_its_default_when_its_value_is_not_a_switch(self):
+        self.secrets("VOICE_CHECK=ture\nLIKES=banana\n")
+        self.assertTrue(hand.flag("VOICE_CHECK", True))
+        self.assertFalse(hand.flag("LIKES", False))
+        self.secrets("VOICE_CHECK=off\nLIKES=yes\n")
+        self.assertFalse(hand.flag("VOICE_CHECK", True))
+        self.assertTrue(hand.flag("LIKES", False))
+
     def test_environment_can_force_it_on_but_never_off(self):
         self.secrets("DRY_RUN=0\n")
         os.environ["DRY_RUN"] = "1"

@@ -330,10 +330,19 @@ def require(name: str) -> str:
 
 
 def flag(name: str, default: bool) -> bool:
+    """A switch setting: 1/true/yes/on is on, 0/false/no/off is off, and
+    anything else keeps the default, as `number` does, so a typo cannot
+    turn a default-on guard (DRY_RUN, a voice check) off or a default-off
+    switch on."""
     value = setting(name)
     if value is None:
         return default
-    return value.strip().lower() in ("1", "true", "yes", "on")
+    text = value.strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off"):
+        return False
+    return default
 
 
 def dry_run() -> bool:
