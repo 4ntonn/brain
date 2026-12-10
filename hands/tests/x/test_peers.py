@@ -435,6 +435,8 @@ class SuggestTest(SuggestBase):
             {"candidates": [self.candidate()] * 4},
             {"candidates": [self.candidate(relevance=6)]},
             {"candidates": [self.candidate(relevance="high")]},
+            {"candidates": [self.candidate(relevance="²")]},
+            {"candidates": [self.candidate(relevance="9" * 5000)]},
             {"candidates": [self.candidate(format="raid")]},
             {"candidates": [self.candidate(quote_of="https://x.com/a/status/1")]},
             {"candidates": [{**self.candidate(), "text": ""}]},

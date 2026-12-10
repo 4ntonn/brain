@@ -462,8 +462,10 @@ def trending(max_age_hours: float = TREND_MAX_AGE_HOURS, stories: int = TREND_ST
 
 
 def _relevance(value: Any) -> int:
-    if isinstance(value, str) and value.strip().isdigit():
-        value = int(value.strip())
+    if isinstance(value, str):
+        text = value.strip()
+        if text.isascii() and text.isdigit() and len(text.lstrip("0")) <= 1:
+            value = int(text)
     if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 5:
         raise hand.HandError('"relevance" is a whole number from 1 to 5')
     return value
