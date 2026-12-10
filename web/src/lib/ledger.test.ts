@@ -137,6 +137,10 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       { reflections: [], status: null },
       { reflections: [], status: { mode: "langgraph", dryRun: false, model: "m" } },
       { reflections: [], status: { mode: "langgraph", dryRun: false, model: "m", queue: { pending: 0, done: 0, failed: 0 } }, totals: "bad" },
+      { generatedAt: "2026-12-09T00:00:00Z", reflections: [], status: { mode: "langgraph", dryRun: false, model: "m", queue: { pending: 0.5, done: 0, failed: 0 } } },
+      { generatedAt: "2026-12-09T00:00:00Z", reflections: [], status: { mode: "langgraph", dryRun: false, model: "m", queue: { pending: 0, done: 1.5, failed: 0 } } },
+      { generatedAt: "2026-12-09T00:00:00Z", reflections: [], status: { mode: "langgraph", dryRun: false, model: "m", queue: { pending: 0, done: 0, failed: 2 ** 53 } } },
+      { generatedAt: "not-a-date", reflections: [], status: { mode: "langgraph", dryRun: false, model: "m", queue: { pending: 0, done: 0, failed: 0 } } },
     ]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json(payload)))
       const feed = await loadMind()
@@ -233,6 +237,7 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       [{ ...goodReflection, recalled: "not-an-array" }],
       [{ ...goodReflection, tools: [{ name: "t" }] }],
       [{ ...goodReflection, outcome: "maybe" }],
+      [{ ...goodReflection, at: "not-a-date" }],
     ]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", status, reflections })))
 
@@ -248,3 +253,4 @@ describe("malformed upstream API payloads and blank env fallback", () => {
     expect(ok.reflections).toEqual([goodReflection])
   })
 })
+

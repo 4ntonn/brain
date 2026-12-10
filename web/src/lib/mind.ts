@@ -56,8 +56,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
-function isNonNegativeNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function isTimestamp(value: unknown): value is string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value))
 }
 
 function isValidStatus(value: unknown): value is MindFeed['status'] {
@@ -66,9 +70,9 @@ function isValidStatus(value: unknown): value is MindFeed['status'] {
     (value.mode === 'langgraph' || value.mode === 'simple') &&
     typeof value.dryRun === 'boolean' &&
     typeof value.model === 'string' &&
-    isNonNegativeNumber(value.queue.pending) &&
-    isNonNegativeNumber(value.queue.done) &&
-    isNonNegativeNumber(value.queue.failed)
+    isCount(value.queue.pending) &&
+    isCount(value.queue.done) &&
+    isCount(value.queue.failed)
   )
 }
 const TRIGGERS: Trigger[] = ['mention', 'chart', 'morning', 'moon', 'calendar', 'task', 'narrative', 'article', 'quote', 'lore']
@@ -89,7 +93,7 @@ function isValidReflection(value: unknown): value is Reflection {
   if (!isRecord(value)) return false
   return (
     typeof value.id === 'string' &&
-    typeof value.at === 'string' &&
+    isTimestamp(value.at) &&
     typeof value.trigger === 'string' && (TRIGGERS as string[]).includes(value.trigger) &&
     typeof value.incoming === 'string' &&
     typeof value.tone === 'string' && (TONES as string[]).includes(value.tone) &&
@@ -108,7 +112,7 @@ export async function loadMind(): Promise<MindFeed> {
   const feed = await readApi<MindFeed>('/mind', {
     check: (body) =>
       isRecord(body) &&
-      typeof body.generatedAt === 'string' &&
+      isTimestamp(body.generatedAt) &&
       Array.isArray(body.reflections) &&
       body.reflections.every(isValidReflection) &&
       isValidStatus(body.status) &&
@@ -124,3 +128,4 @@ export async function loadMind(): Promise<MindFeed> {
   }
   return { ...feed, source: 'live' }
 }
+
