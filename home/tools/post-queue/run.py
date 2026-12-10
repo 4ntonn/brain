@@ -529,6 +529,13 @@ def main(argv=None):
         print("usage: post-queue <add|next|refused|sent|stats> ...", file=sys.stderr)
         return 1
     command = pos[0]
+    # A word past the command's own arguments is a mistyped command,
+    # not a word to discard: `sent <id> later` used to close the entry
+    # and `add <ref> 0 <expiry> urgent` queued it, both looking like
+    # they had done what was asked.
+    most = {"add": 3, "next": 1, "refused": 2, "sent": 1, "stats": 1}[command]
+    if len(pos) - 1 > most:
+        return fail(f"{command} takes at most {most} argument(s), got {pos[most + 1]!r} extra")
     at = parse_time(flags["now"]) if "now" in flags else None
     if "now" in flags and at is None:
         return fail(f"bad --now time {flags['now']!r}")

@@ -57,6 +57,24 @@ class PostQueueTest(unittest.TestCase):
         self.assertEqual(code, 0, data)
         return data["entry"]
 
+    def test_an_extra_positional_argument_is_refused_not_discarded(self):
+        # A word past the command's own arguments used to be silently
+        # dropped: `sent <id> later` closed the entry and `add <ref> 0
+        # <expiry> urgent` queued it, so a mistyped command looked like
+        # it had done what was asked.
+        entry = self.add("notes/draft.md")
+        for argv in (["add", "notes/other.md", "0", T3, "urgent", "--now", T0],
+                     ["next", T0, "later"],
+                     ["refused", entry["id"], "gap", "later", "--now", T0],
+                     ["sent", entry["id"], "later", "--now", T0],
+                     ["stats", T0, "later"]):
+            with self.subTest(argv=argv):
+                code, _ = self.run_tool(*argv)
+                self.assertEqual(code, 1)
+        entries = post_queue.load_queue(self.queue)
+        self.assertEqual([(e["ref"], e["status"]) for e in entries],
+                         [("notes/draft.md", "queued")])
+
     def test_add_twice_leaves_one_entry(self):
         first = self.add("notes/draft-embryo.md", "5")
         code, data = self.run_tool("add", "notes/draft-embryo.md", "5", "--now", T0)
