@@ -95,7 +95,11 @@ def _me(bot: client.Bot) -> Mapping[str, Any]:
 
 def _for_teeny(message: Mapping[str, Any], text: str, me: Mapping[str, Any]) -> bool:
     username = str(me.get("username") or "")
-    if username and f"@{username.lower()}" in text.lower():
+    # A whole @username only: @teenydroid_bot2 is someone else, and the
+    # @teenydroid_bot inside ana@teenydroid_bot.example is an address.
+    if username and re.search(
+        rf"(?<![A-Za-z0-9_])@{re.escape(username)}(?![A-Za-z0-9_])", text, re.IGNORECASE
+    ):
         return True
     replied = message.get("reply_to_message")
     if isinstance(replied, Mapping) and isinstance(replied.get("from"), Mapping) and replied["from"].get("id") == me["id"]:

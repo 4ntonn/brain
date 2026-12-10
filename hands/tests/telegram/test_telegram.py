@@ -108,6 +108,14 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(kinds, {"telegram:mention:-100123:5": "mention", "telegram:mention:-100123:6": "mention",
                                  "telegram:mention:-100123:7": "mention"})
 
+    def test_a_lookalike_username_is_chatter_not_a_mention(self):
+        self.configure(TELEGRAM_GROUPS="1")
+        self.updates(msg(1, GROUP, 5, "@teenydroid_bot2 what do you think?"),
+                     msg(2, GROUP, 6, "write to ana@teenydroid_bot.example instead"))
+        inbox.ingest()
+        kinds = {k: s["kind"] for k, s in self.pending().items()}
+        self.assertEqual(kinds, {f"telegram:chatter:{GROUP}:6": "chatter"})
+
     def test_a_groups_other_talk_is_one_stimulus_per_chat(self):
         self.configure(TELEGRAM_GROUPS="1")
         self.updates(msg(1, GROUP, 5, "anyone tried rust?"), msg(2, GROUP, 6, "yes, love it", username="bo"))
