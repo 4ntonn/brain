@@ -1578,7 +1578,7 @@ two. The mind answers with `say_telegram`.
 
 The token is in every Bot API URL, so it never leaves `telegram/client.py`.
 Errors carry Telegram's description, never a URL.
-Owner and chat ids (`TELEGRAM_OWNERS`, `TELEGRAM_CHATS`) are comma-separated whole numbers; an entry that is not a whole number — a superscript digit, other non-decimal text, or an over-long digit string — is skipped, never a crash.
+Owner and chat ids (`TELEGRAM_OWNERS`, `TELEGRAM_CHATS`) are comma-separated whole numbers; an entry that is not a whole number — a superscript digit, other non-decimal text, or an over-long digit string — is skipped, never a crash. `TELEGRAM_CHATS=*` (the whole value, or unset) means every group; group ids are negative, so a leading `-` is kept.
 ## `stats`: real numbers only
 
 A post may quote a number only if it came from a `stats` row. The hand holds
