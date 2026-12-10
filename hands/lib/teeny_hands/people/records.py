@@ -406,7 +406,10 @@ def prompt_block(batch: Iterable[Mapping[str, Any]], exclude: Iterable[tuple[str
                 break
             if (surface, who) in skip:
                 continue
-            rec = record(surface, who, conn)
+            try:
+                rec = record(surface, who, conn)
+            except hand.HandError:
+                continue  # one malformed identity must not empty the whole block
             if not rec or not (rec["regular"] or rec.get("promises")):
                 continue
             shown += 1
