@@ -188,6 +188,17 @@ class ScreenTest(unittest.TestCase):
         self.assertIsNone(screen_text("a!!" * 20000, INBOUND))
         self.assertLess(time.perf_counter() - started, 10)
 
+    def test_a_long_run_of_country_context_stays_fast(self):
+        # "in niger " repeated is ~63k characters with 7,000 exempt
+        # one-g matches per reading. Checking each match's country
+        # context against the whole text before it -- copying it and
+        # rescanning it with a $-anchored pattern -- is quadratic and
+        # stalls the screen for seconds on a PR-body-sized text; the
+        # context patterns only need the last few words.
+        started = time.perf_counter()
+        self.assertIsNone(screen_text("in niger " * 7000, INBOUND))
+        self.assertLess(time.perf_counter() - started, 10)
+
     def test_a_slur_outside_an_idiom_is_not_built_into_another(self):
         # One idiom's removal must not assemble another idiom out of words
         # that were never adjacent: "chink spic of and span light" keeps

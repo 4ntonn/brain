@@ -149,7 +149,12 @@ def _is_country_niger(plain: str, start: int, end: int) -> bool:
     fails — and a stretched "nigeeer" is not exactly "niger"."""
     if plain[start:end].lower() != "niger":
         return False
-    before = plain[:start]
+    # Only the last few words can be the context (" government of " is
+    # the longest the patterns ask for), so look at a short tail:
+    # copying and rescanning everything before each match is quadratic
+    # on a text of exempt matches ("in niger " repeated), and the
+    # patterns are $-anchored with no literal prefix to jump to.
+    before = plain[max(0, start - 40):start]
     if _COUNTRY_BEFORE.search(before):
         return True
     # A possessive on its own is no context ("that niger's bike"); after
