@@ -2071,7 +2071,7 @@ def _drop_follow_up(intent: Mapping[str, Any], parked: list[str] = ()) -> Json:
         text = fid.strip().lstrip("#")
         # As _task_id: a superscript id is no id, and the ref beside it
         # still names the follow-up to drop.
-        if text.isascii() and text.isdigit() and len(text) <= 19:
+        if text.isascii() and text.isdigit() and len(text) <= 18:
             fid = int(text)
     ref = intent.get("ref") if isinstance(intent.get("ref"), str) and intent["ref"].strip() else None
     if isinstance(fid, bool) or not isinstance(fid, int):
