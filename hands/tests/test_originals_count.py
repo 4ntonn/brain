@@ -306,6 +306,20 @@ class FailureTest(Base):
         code, out, _ = self.run_tool("days=1", read=lambda rel: oc.read_cli(str(cli), rel))
         self.assert_source_failed(code, out)
 
+    def test_a_broker_answer_that_is_not_utf8_is_a_source_error(self):
+        # read_cli decodes the broker's stdout as text inside subprocess.run,
+        # so an answer that is not UTF-8 used to escape as a
+        # UnicodeDecodeError traceback (exit 1) instead of the documented
+        # exit 3 with {"source_ok": false} and no counts.
+        cli = Path(self.tmp.name) / "teeny"
+        cli.write_bytes(b"#!/bin/sh\nprintf '\\377\\376'\n")
+        cli.chmod(cli.stat().st_mode | stat.S_IXUSR)
+        with self.assertRaises(oc.SourceError) as caught:
+            oc.read_cli(str(cli), "head.json")
+        self.assertIn("UTF-8", str(caught.exception))
+        code, out, _ = self.run_tool("days=1", read=lambda rel: oc.read_cli(str(cli), rel))
+        self.assert_source_failed(code, out)
+
     def test_broker_fetch_answers(self):
         cli = Path(self.tmp.name) / "teeny"
 

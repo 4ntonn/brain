@@ -151,9 +151,14 @@ def read_local(base: str, rel: str) -> str | None:
 def read_cli(cli: str, rel: str) -> str | None:
     try:
         p = subprocess.run([cli, "fetch", json.dumps({"url": RAW + rel})],
-                           capture_output=True, text=True, timeout=TIMEOUT)
+                           capture_output=True, text=True, encoding="utf-8",
+                           timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         raise SourceError(f"{rel}: timed out after {TIMEOUT} s") from None
+    except UnicodeDecodeError:
+        # The broker answers UTF-8 JSON; an answer that is not UTF-8 is a
+        # failed read (exit 3), never repaired into a count.
+        raise SourceError(f"{rel}: the broker's answer is not UTF-8 text") from None
     except OSError as exc:
         raise SourceError(f"{rel}: {exc}") from None
     try:
