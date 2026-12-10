@@ -570,6 +570,23 @@ class AuditTest(StoryScratch):
         self.assertEqual(flagged, {bad_ref: "no such file"})
         self.assertFalse(got["clean"])
 
+    def test_a_ledger_table_i_cannot_read_is_unsourced_instead_of_crashing(self):
+        # A table left in an older shape (no id column, no source/metric)
+        # resolves nothing: the audit flags the refs it cannot check and
+        # still reports the ones it can, instead of dying on the query.
+        conn = sqlite3.connect(self.root / "state" / "hands.db")
+        conn.execute("DROP TABLE x_posts")
+        conn.execute("CREATE TABLE x_posts (name TEXT)")
+        conn.execute("CREATE TABLE stats (date TEXT)")
+        conn.commit()
+        conn.close()
+        store.beat({**BEAT, "refs": ["wallet_payments:1", "stats:2026-09-14:x:followers"]})
+        got = audit.audit("rent")
+        whys = {(u["ref"], u["why"]) for u in got["storylines"][0]["unsourced"]}
+        self.assertEqual(whys, {("x_posts:900", "the post is not in the X ledger"),
+                                ("stats:2026-09-14:x:followers", "no such stats row")})
+        self.assertFalse(got["clean"])
+
     def test_a_clean_beat_passes_and_one_with_no_post_or_refs_does_not(self):
         store.beat(BEAT)
         self.assertTrue(audit.audit("rent")["clean"])
