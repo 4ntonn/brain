@@ -1475,8 +1475,15 @@ def git_env() -> dict[str, str]:
 
 def git(where: list[str], *args: str, check: bool = True, input: str | None = None,
         env: Mapping[str, str] | None = None) -> str:
-    done = subprocess.run(["git", *where, "-c", "core.hooksPath=/dev/null", *args], capture_output=True,
-                          text=True, env={**git_env(), **(env or {})}, input=input)
+    try:
+        done = subprocess.run(["git", *where, "-c", "core.hooksPath=/dev/null", *args], capture_output=True,
+                              text=True, encoding="utf-8", env={**git_env(), **(env or {})}, input=input)
+    except UnicodeError:
+        # A candidate tree can hold a name or a file's text that is not
+        # UTF-8 (a lab core writing raw bytes); git's -z name lists and its
+        # diff print those bytes as they are. That candidate is refused
+        # like any other git failure, not a decode crash of the run.
+        raise EvolveError(f"git {' '.join(args[:3])}: what git printed is not UTF-8") from None
     if check and done.returncode != 0:
         raise EvolveError(f"git {' '.join(args[:3])}: {done.stderr.strip()[-400:]}")
     return done.stdout
