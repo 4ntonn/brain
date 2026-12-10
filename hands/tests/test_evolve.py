@@ -3021,29 +3021,29 @@ class EvalStateWrongShape(unittest.TestCase):
                 "report": "1/eval/cand-1/report.json"}
         self.assertTrue(evolve.send_back(cfg, cand, set()))
 
-def test_judge_notes_with_a_pairs_field_that_is_not_a_list(self):
-            self._write("gen-1/eval/cand-1/report.json", json.dumps({"pairs": 5}))
-            self.assertEqual(
-                        evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()), []
-            )
+    def test_judge_notes_with_a_pairs_field_that_is_not_a_list(self):
+        self._write("gen-1/eval/cand-1/report.json", json.dumps({"pairs": 5}))
+        self.assertEqual(
+            evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()), []
+        )
 
-def test_judge_notes_with_a_notes_field_that_is_not_a_list(self):
-            self._write("gen-1/eval/cand-1/report.json", json.dumps({"pairs": [{"task": "t1", "winner": "base", "notes": 5}]}))
-            self.assertEqual(
-                        evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()),
-                        [{"task": "t1", "notes": []}])
+    def test_judge_notes_with_a_notes_field_that_is_not_a_list(self):
+        self._write("gen-1/eval/cand-1/report.json", json.dumps({"pairs": [{"task": "t1", "winner": "base", "notes": 5}]}))
+        self.assertEqual(
+            evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()),
+            [{"task": "t1", "notes": []}])
 
-def test_judge_notes_with_a_notes_field_that_is_a_string(self):
-            self._write("gen-1/eval/cand-1/report.json", json.dumps({"pairs": [{"task": "t1", "winner": "base", "notes": "abc"}]}))
-            self.assertEqual(
-                        evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()),
-                        [{"task": "t1", "notes": []}])
+    def test_judge_notes_with_a_notes_field_that_is_a_string(self):
+        self._write("gen-1/eval/cand-1/report.json", json.dumps({"pairs": [{"task": "t1", "winner": "base", "notes": "abc"}]}))
+        self.assertEqual(
+            evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()),
+            [{"task": "t1", "notes": []}])
 
-def test_judge_notes_with_a_good_report_still_reads_notes(self):
-            self._write("gen-1/eval/cand-1/report.json", json.dumps({"pairs": [{"task": "t1", "winner": "base", "notes": ["n1", "n2", "n3"]}]}))
-            self.assertEqual(
-                        evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()),
-                        [{"task": "t1", "notes": ["n1", "n2"]}])
+    def test_judge_notes_with_a_good_report_still_reads_notes(self):
+        self._write("gen-1/eval/cand-1/report.json", json.dumps({"pairs": [{"task": "t1", "winner": "base", "notes": ["n1", "n2", "n3"]}]}))
+        self.assertEqual(
+            evolve._judge_notes({"report": "gen-1/eval/cand-1/report.json"}, set()),
+            [{"task": "t1", "notes": ["n1", "n2"]}])
 
 if __name__ == "__main__":
     unittest.main()
