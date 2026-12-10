@@ -68,7 +68,10 @@ def _int(body: Mapping[str, Any], key: str, required: bool = True) -> int | None
         # A value shaped that way is not a number, like any other.
         if text.isascii() and text.isdigit() and len(text) <= 18:
             value = int(value)
-    if not isinstance(value, int) or isinstance(value, bool):
+    # The range guard applies to the number itself, however it arrived:
+    # a JSON number past SQLite's integer range binds just as badly as
+    # the same value written as a string.
+    if not isinstance(value, int) or isinstance(value, bool) or abs(value) >= 10**18:
         raise hand.HandError(f'"{key}" must be a number')
     return value
 

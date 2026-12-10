@@ -217,10 +217,12 @@ class TelegramTest(unittest.TestCase):
         # and a second minus, an over-long digit string, and one past
         # SQLite's integer range raise the same way: each used to crash
         # the send instead of reading as "must be a number".
-        for chat_id in ("\u00b2", "--5", "9" * 5000, "99999999999999999999"):
-            with self.subTest(chat_id=chat_id[:20]):
+        for chat_id in ("\u00b2", "--5", "9" * 5000, "99999999999999999999", 10**20, -(10**20)):
+            with self.subTest(chat_id=str(chat_id)[:20]):
                 with self.assertRaises(hand.HandError):
                     actions.send({"chat_id": chat_id, "text": "hi"})
+        with self.assertRaises(hand.HandError):
+            actions.send({"chat_id": 1, "text": "hi", "reply_to": 10**20})
 
     def test_a_group_is_never_flooded(self):
         self.configure(TELEGRAM_GROUPS="1", TELEGRAM_MAX_PER_CHAT_HOUR="2")
