@@ -457,6 +457,36 @@ class CheckOfferTest(unittest.TestCase):
             ok, missing = check_offer.check_offer(page, readme)
             self.assertTrue(ok, missing)
 
+        # Outdented different-kind list markers close the prior list item and open
+        # a new list item, even when the ordered start number is not 1.
+        for snippet in (
+            "- a\n2. b\n\n    ```\n   ## Price\n    ```\n",
+            "1. a\n2) b\n\n    ```\n   ## Price\n    ```\n",
+        ):
+            with tempfile.TemporaryDirectory() as tmp:
+                page, readme = self._copy_page(tmp, "## Price")
+                page.write_text(
+                    page.read_text(encoding="utf-8").replace("REMOVED", snippet),
+                    encoding="utf-8",
+                )
+                ok, missing = check_offer.check_offer(page, readme)
+                self.assertFalse(ok, snippet)
+                self.assertTrue(any("Price" in m for m in missing), missing)
+
+        # Lazy continuation preserves relative indentation so `      ## Price`
+        # (4 cols past outer list col 2, inside nested item at col 8) is not a heading.
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "## Price")
+            page.write_text(
+                page.read_text(encoding="utf-8").replace(
+                    "REMOVED", "- a\n   -    b\n      ## Price\n"
+                ),
+                encoding="utf-8",
+            )
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertFalse(ok)
+            self.assertTrue(any("Price" in m for m in missing), missing)
+
 
 if __name__ == "__main__":
     unittest.main()

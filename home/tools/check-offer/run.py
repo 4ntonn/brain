@@ -66,23 +66,22 @@ def _opening_fence(text):
     return None
 
 
-def _list_marker_can_start(text, in_paragraph, popped_kind):
+def _list_marker_can_start(text, in_paragraph, popped):
     match = _LIST_MARKER.match(text)
     if not match:
         return None
     marker, sep = match.group(1), match.group(2)
     marker_kind = marker[-1]
     rest = text[match.end():]
-    is_sibling = popped_kind is not None and popped_kind == marker_kind
     can_start = (
-        is_sibling
+        popped
         or not in_paragraph
         or (
             bool(rest.strip())
             and (marker_kind not in ".)" or int(marker[:-1]) == 1)
         )
     )
-    return (marker, sep, marker_kind, rest) if can_start else None
+    return (marker, sep, rest) if can_start else None
 
 
 def _visible_lines(page):
@@ -100,7 +99,7 @@ def _visible_lines(page):
     trailing spaces or tabs), or when an enclosing list item ends.
     """
     lines = []
-    list_stack = []  # [content_col, marker_kind, is_empty]
+    list_stack = []  # [content_col, is_empty]
     fence_char = None
     fence_len = 0
     fence_base = 0
@@ -125,17 +124,17 @@ def _visible_lines(page):
         if blank:
             in_paragraph = False
             # CommonMark §5.2: an empty list item ends at a following blank line.
-            while list_stack and list_stack[-1][2]:
+            while list_stack and list_stack[-1][1]:
                 list_stack.pop()
             lines.append(line)
             continue
         keep = len(list_stack)
         while keep > 0 and lead < list_stack[keep - 1][0]:
             keep -= 1
-        popped_kind = list_stack[keep][1] if keep < len(list_stack) else None
+        popped = keep < len(list_stack)
         new_base = list_stack[keep - 1][0] if keep > 0 else 0
         after = line[first_idx:]
-        if keep < len(list_stack):
+        if popped:
             if in_paragraph:
                 # CommonMark §5.2: an outdented line that cannot interrupt the
                 # open paragraph is a lazy continuation and keeps the list open.
@@ -143,14 +142,14 @@ def _visible_lines(page):
                     _opening_fence(after) is not None
                     or _THEMATIC_BREAK.match(after) is not None
                     or _ATX_HEADING.match(after) is not None
-                    or _list_marker_can_start(after, True, popped_kind) is not None
+                    or _list_marker_can_start(after, True, True) is not None
                 )
                 if not interrupts:
-                    lines.append(after)
+                    lines.append((" " * (lead - new_base)) + after)
                     continue
             del list_stack[keep:]
         if list_stack:
-            list_stack[-1][2] = False
+            list_stack[-1][1] = False
         base = list_stack[-1][0] if list_stack else 0
         if lead >= base + 4:
             if not in_paragraph:
@@ -165,7 +164,7 @@ def _visible_lines(page):
             in_paragraph = False
             continue
         if _THEMATIC_BREAK.match(after) or (
-            in_paragraph and popped_kind is None and _SETEXT_UNDERLINE.match(after)
+            in_paragraph and not popped and _SETEXT_UNDERLINE.match(after)
         ):
             in_paragraph = False
             lines.append((" " * (lead - base)) + after)
@@ -174,18 +173,18 @@ def _visible_lines(page):
             in_paragraph = False
             lines.append((" " * (lead - base)) + after)
             continue
-        first_marker = _list_marker_can_start(after, in_paragraph, popped_kind)
+        first_marker = _list_marker_can_start(after, in_paragraph, popped)
         if first_marker is not None:
             cur_col = lead
             cur_marker = first_marker
             while True:
-                marker, sep, marker_kind, rest = cur_marker
+                marker, sep, rest = cur_marker
                 sep_width = _expanded_width(cur_col + len(marker), sep)
                 is_empty = not rest.strip()
                 col = cur_col + len(marker) + (
                     1 if (is_empty or sep_width > 4) else sep_width
                 )
-                list_stack.append([col, marker_kind, is_empty])
+                list_stack.append([col, is_empty])
                 if is_empty:
                     in_paragraph = False
                     lines.append("")
@@ -204,9 +203,9 @@ def _visible_lines(page):
                     in_paragraph = False
                     lines.append(rest)
                     break
-                nested = _list_marker_can_start(rest, False, None)
+                nested = _list_marker_can_start(rest, False, False)
                 if nested is not None:
-                    list_stack[-1][2] = False
+                    list_stack[-1][1] = False
                     cur_marker = nested
                     continue
                 in_paragraph = True
