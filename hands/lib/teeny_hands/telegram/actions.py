@@ -60,8 +60,14 @@ def _int(body: Mapping[str, Any], key: str, required: bool = True) -> int | None
     value = body.get(key)
     if value in (None, "") and not required:
         return None
-    if isinstance(value, str) and value.lstrip("-").isdigit():
-        value = int(value)
+    if isinstance(value, str):
+        text = value[1:] if value.startswith("-") else value
+        # isdigit() is wider than int(): a superscript chat id passes it
+        # and then raises, as do a second minus, a digit string past
+        # Python's conversion limit, and one past SQLite's integer range.
+        # A value shaped that way is not a number, like any other.
+        if text.isascii() and text.isdigit() and len(text) <= 18:
+            value = int(value)
     if not isinstance(value, int) or isinstance(value, bool):
         raise hand.HandError(f'"{key}" must be a number')
     return value
