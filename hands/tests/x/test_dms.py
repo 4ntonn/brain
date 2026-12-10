@@ -388,6 +388,21 @@ class XChatTest(DmTest):
         self.assertEqual(chat.events, ["kce", "A", "B"])
         self.assertEqual([(m["id"], m["text"], m["encoded"]) for m in got], [("a", "first", "A"), ("b", "second", "B")])
 
+    def test_a_sequence_id_that_is_not_a_plain_number_sorts_as_unsequenced(self):
+        class Chat:
+            def decrypt_events(self, params):
+                return {"events": [
+                    {"event": {"type": "Message", "verified": True, "id": "b", "sequence_id": "2", "sender_id": THEM,
+                               "conversation_id": "c", "content": {"text": "hi"}}, "original_b64": "B"},
+                    {"event": {"type": "Message", "verified": True, "id": "s", "sequence_id": "²", "sender_id": THEM,
+                               "conversation_id": "c", "content": {"text": "hi"}}, "original_b64": "S"},
+                    {"event": {"type": "Message", "verified": True, "id": "o", "sequence_id": "9" * 5000, "sender_id": THEM,
+                               "conversation_id": "c", "content": {"text": "hi"}}, "original_b64": "O"},
+                ]}
+
+        got = xchat.Session(ME, lambda ids: {}, chat=Chat()).decrypt([], ["B", "S", "O"])
+        self.assertEqual([m["id"] for m in got], ["s", "o", "b"])
+
     def test_an_sdk_error_never_carries_its_text(self):
         class Chat:
             def decrypt_events(self, params):
