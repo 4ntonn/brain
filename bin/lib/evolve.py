@@ -3747,7 +3747,7 @@ def lost_pairs(report: Mapping[str, Any], heldout_ids: set[str]) -> list[Json]:
     return out
 
 
-    def world_brief(report: Mapping[str, Any] | None) -> Json:
+def world_brief(report: Mapping[str, Any] | None) -> Json:
     """The world report as the proposer reads it: J, its reading lines, and
     each component's value and last value, with the ones that have never been
     read named in `unread`. The formula, the weights and the parts stay in
