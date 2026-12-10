@@ -244,11 +244,13 @@ class CountTest(Base):
                 receipt(4, "2026-12-03T11:00:00Z", "x.quote", id="207"),
                 receipt(5, "2026-12-03T12:00:00Z", "x.quote", id="208", quote_of=""),
                 receipt(6, "2026-12-03T13:00:00Z", "x.quote", id="209", quote_of="777"),
-                receipt(7, "2026-12-04T08:00:00Z", "github.comment", id=1)]
-        self.diary.write("2026-12-04", rows, head=7)
+                receipt(7, "2026-12-03T14:00:00Z", "x.quote", id="210", quote_of="   "),
+                receipt(8, "2026-12-03T15:00:00Z", "x.quote", id="211", quote_of=" 201 "),
+                receipt(9, "2026-12-04T08:00:00Z", "github.comment", id=1)]
+        self.diary.write("2026-12-04", rows, head=9)
         code, out, _ = self.run_tool("days=1", "until=2026-12-03")
         self.assertEqual(code, 0)
-        self.assertEqual(out["skipped"], 4)
+        self.assertEqual(out["skipped"], 5)
         self.assertEqual(out["days"][0]["originals"], 2)
         self.assertEqual(out["days"][0]["quotes"], 1)
         self.assertEqual(out["days"][0]["ids"], ["201", "209"])

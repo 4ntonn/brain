@@ -278,7 +278,7 @@ def x_id_date(post_id) -> dt.date | None:
     """The UTC day an X id was made on: ids are snowflakes with their time in them."""
     if isinstance(post_id, bool) or not isinstance(post_id, (str, int)):
         return None
-    text = str(post_id)
+    text = str(post_id).strip()
     if not _ASCII_DIGITS.fullmatch(text):
         return None
     try:
@@ -340,7 +340,7 @@ def count(head_seq: int, lines: list[dict], start: dt.date, end: dt.date) -> dic
         quote_of = ref.get("quote_of")
         if kind == "x.quote" and (isinstance(quote_of, bool)
                                    or not isinstance(quote_of, (str, int))
-                                   or not str(quote_of)):
+                                   or not str(quote_of).strip()):
             # Whether a quote is an original turns on whose post it
             # quotes, and quote_of is the only evidence: a missing or
             # wrong-shaped one (true, a list) is a malformed receipt,
@@ -349,7 +349,7 @@ def count(head_seq: int, lines: list[dict], start: dt.date, end: dt.date) -> dic
             # is still a self-quote.
             skipped += 1
             continue
-        posts.append((when, post_id, kind, None if quote_of is None else str(quote_of)))
+        posts.append((when, post_id, kind, None if quote_of is None else str(quote_of).strip()))
 
     days = {}
     day = start
