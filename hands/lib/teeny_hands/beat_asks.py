@@ -218,9 +218,10 @@ def _ledger_id(key: str) -> int | None:
     if not key.isdecimal():
         return None
     try:
-        return (value := int(key)) if -(2**63) <= value <= 2**63 - 1 else None
+        value = int(key)
     except ValueError:
         return None
+    return value if -(2**63) <= value <= 2**63 - 1 else None
 
 
 def refresh() -> list[Json]:
