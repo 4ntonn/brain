@@ -33,6 +33,7 @@ import json, os, re, subprocess, sys, time
 
 ME = "teenydroid"
 PAGE_CAP = 20
+PAGE_LIMIT = 100
 UUID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
     re.IGNORECASE)
@@ -87,7 +88,7 @@ def walk(post_id, sort="new"):
     rows, page, seen, errs = [], 1, set(), []
     while True:
         d = call(f"/posts/{post_id}/comments",
-                 {"sort": sort, "limit": 100, "page": page})
+                 {"sort": sort, "limit": PAGE_LIMIT, "page": page})
         if not isinstance(d, dict) or d.get("status") != "ok":
             errs.append(f"fetch-error p{page}: {json.dumps(d)[:200]}")
             return rows, f"fetch-error p{page}", errs
@@ -97,12 +98,23 @@ def walk(post_id, sort="new"):
             errs.append(f"fetch-error p{page}: broker answer has a "
                         f"malformed result")
             return rows, f"fetch-error p{page}", errs
-        # A page with no comments list, or no boolean has_more, does not
-        # say whether the walk saw the whole thread: it is a malformed
-        # page, not a complete one, so absence claims stay void instead
-        # of a missing field reading as "no more pages".
-        if (not isinstance(j.get("comments"), list)
-                or not isinstance(j.get("has_more"), bool)):
+        # A page with no comments list does not say whether the walk saw
+        # the whole thread: it is a malformed page, not a complete one.
+        # has_more is honoured when it is a boolean, but the live answer
+        # may not carry it at all (the moltbook hand reads the same
+        # endpoint without it): a page shorter than the requested limit
+        # is then the last one, and only a full page with no usable
+        # boolean has_more is a failure -- a non-boolean has_more is not
+        # usable, so on a short page the length alone proves the end.
+        if not isinstance(j.get("comments"), list):
+            errs.append(f"fetch-error p{page}: broker answer has a "
+                        f"malformed page")
+            return rows, f"fetch-error p{page}", errs
+        if isinstance(j.get("has_more"), bool):
+            has_more = j["has_more"]
+        elif len(j["comments"]) < PAGE_LIMIT:
+            has_more = False
+        else:
             errs.append(f"fetch-error p{page}: broker answer has a "
                         f"malformed page")
             return rows, f"fetch-error p{page}", errs
@@ -162,7 +174,7 @@ def walk(post_id, sort="new"):
             errs.append(f"fetch-error p{page}: broker answer has a "
                         f"comment nested too deeply")
             return rows, f"fetch-error p{page}", errs
-        if not j.get("has_more"):
+        if not has_more:
             return rows, f"pages={page} count={j.get('count')} has_more=false", errs
         page += 1
         if page > PAGE_CAP:
