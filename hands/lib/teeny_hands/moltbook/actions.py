@@ -1140,8 +1140,8 @@ def _verify(pending_id: int, formatted: str, api: RestApi | None = None) -> Json
                 and "operator answered" not in str(fresh["note"] or "")):
             conn.execute("UPDATE moltbook_pending SET note = coalesce(note || '; ', '') || ? WHERE id = ?",
                          (f"operator answered {formatted}: {why}", pending_id))
-                                    if "expired unanswered" not in str(fresh["note"] or ""):
-                                                      rules.set_failures(conn, rules.failures(conn) + 1)              
+            if "expired unanswered" not in str(fresh["note"] or ""):
+                rules.set_failures(conn, rules.failures(conn) + 1)
             expired_counted = True
         else:
             expired_counted = False
