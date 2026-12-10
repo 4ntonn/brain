@@ -104,6 +104,12 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       { entries: [], totals: {} },
       { entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 1, output: 1, reasoning: 0, cached: 0, total: 2 } } } } },
       { entries: [], totals: { lanes: { mascot: { calls: 1, tokens: null }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
+      // Fractional counts, and parts larger than their whole (reasoning is
+      // part of output, cached is part of input), are not real figures.
+      { entries: [], totals: { lanes: { mascot: { calls: 1.5, tokens: { input: 1, output: 1, reasoning: 0, cached: 0, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
+      { entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 1, output: 1, reasoning: 2, cached: 0, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
+      { entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 1, output: 1, reasoning: 0, cached: 2, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
+      { entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 0.5, output: 1, reasoning: 0, cached: 0, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
     ]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json(payload)))
       const totals = await loadTotals()

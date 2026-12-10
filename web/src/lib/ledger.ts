@@ -129,21 +129,30 @@ function isNonNegativeNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
 
+/** Token and call counts are whole numbers; a fractional count is a malformed payload, not a figure to show. */
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
 function isValidTokens(value: unknown): value is Tokens {
   if (!isRecord(value)) return false
   return (
-    isNonNegativeNumber(value.input) &&
-    isNonNegativeNumber(value.output) &&
-    isNonNegativeNumber(value.reasoning) &&
-    isNonNegativeNumber(value.cached) &&
-    isNonNegativeNumber(value.total)
+    isCount(value.input) &&
+    isCount(value.output) &&
+    isCount(value.reasoning) &&
+    isCount(value.cached) &&
+    isCount(value.total) &&
+    // Reasoning is part of output and cached is part of input (see Tokens):
+    // a part larger than its whole cannot be shown as a real count.
+    value.reasoning <= value.output &&
+    value.cached <= value.input
   )
 }
 
 function isValidLaneTotals(value: unknown): value is LaneTotals {
   if (!isRecord(value)) return false
   return (
-    isNonNegativeNumber(value.calls) &&
+    isCount(value.calls) &&
     isValidTokens(value.tokens) &&
     (value.first === undefined || typeof value.first === 'string') &&
     (value.last === undefined || typeof value.last === 'string')
