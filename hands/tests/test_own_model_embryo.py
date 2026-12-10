@@ -276,7 +276,7 @@ class Release(unittest.TestCase):
                 self.assertFalse((bundle / "model.safetensors").exists())
                 self.assertFalse((bundle / "samples.txt").exists())
 
-def test_a_torn_run_with_bad_bytes_is_refused_before_the_bundle_moves(self):
+    def test_a_torn_run_with_bad_bytes_is_refused_before_the_bundle_moves(self):
         release = load("make_release")
         cases = {
             "evals with invalid UTF-8": ("evals.json", b'{"base_books": 2.9, ' + bytes([255]) + b'}'),
