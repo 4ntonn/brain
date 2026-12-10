@@ -4015,7 +4015,10 @@ search`) is not on the desk; the studio reads those hands itself.
 `bounties`; `stats:<date>:<source>:<metric>` a `stats` row; `evolve:<id>` an
 archive entry; `file:<path>` a file inside the checkout (paths the OS cannot resolve, such as ones carrying a NUL byte or an OS path error, are reported as `no such file`). `gh:<repo>#<n>` is
 not checked offline and is listed under `unchecked`. A beat on X must also
-name a post `x_posts` holds, and a beat with no refs is reported. The answer
+name a post `x_posts` holds, and a beat with no refs is reported. A
+ledger table the audit cannot read (missing, the wrong schema, or a
+database it cannot open) does not crash it: refs into that table are
+reported unsourced, and refs into readable tables remain checkable. The answer
 is `{storylines: [{key, status, beats, refs, unsourced: [{beat_id, ref, why}]}],
 unsourced, unchecked, model_checked: false, clean}`. Nothing is struck. The
 model-checked half (a second model reads each storyline's fields against
