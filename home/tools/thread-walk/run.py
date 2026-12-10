@@ -61,7 +61,14 @@ def call(path, query=None):
     try:
         p = subprocess.run([cli, "call", json.dumps(body)],
                            capture_output=True, text=True,
-                           timeout=CALL_TIMEOUT)
+                           encoding="utf-8", timeout=CALL_TIMEOUT)
+    except UnicodeDecodeError:
+        # The broker answers JSON in UTF-8 (named above, so the locale
+        # never decides); bytes that are not UTF-8 are a failed page
+        # like a malformed answer, never repaired into a reading and
+        # never a traceback out of subprocess.run.
+        return {"status": "error",
+                "raw": "broker answer is not UTF-8 text"}
     except subprocess.TimeoutExpired:
         return {"status": "error",
                 "raw": f"timeout after {CALL_TIMEOUT}s: {path}"}

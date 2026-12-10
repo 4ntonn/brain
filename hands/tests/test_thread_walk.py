@@ -329,6 +329,23 @@ class ThreadWalkFlagsTest(unittest.TestCase):
             self.assertNotIn("no threads given", proc_dir.stderr)
             self.assertIn(f"config {tmp}:", proc_dir.stderr)
 
+    def test_a_broker_answer_that_is_not_utf8_is_a_fetch_failure(self):
+        # call() reads the broker with text=True, so an answer that is
+        # not UTF-8 raised UnicodeDecodeError inside subprocess.run,
+        # past the timeout/OSError handlers: a traceback instead of
+        # the failed page (partial rows, nonzero exit) every other
+        # unreadable answer gets.
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = Path(tmp) / "teeny"
+            cli.write_text("#!/bin/sh\nprintf '\\377\\376'\n")
+            cli.chmod(0o755)
+            proc = self.run_tool(
+                "52d1af95-51a1-4dd8-84e0-5de3d3aa334c", "--quiet",
+                TEENY_CLI=str(cli))
+        self.assertEqual(proc.returncode, 1)
+        self.assertNotIn("Traceback", proc.stderr)
+        self.assertIn("FETCH-FAILED", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
