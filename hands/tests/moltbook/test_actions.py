@@ -864,7 +864,7 @@ class OperatorTest(Scratch, Refusing):
         self.assertTrue(rows("moltbook_pending")[0]["note"].startswith("rate limited"))
         self.verified(ok=False)
         with self.assertRaises(hand.Refused) as caught:
-                actions.verify(pending_id, "16")
+            actions.verify(pending_id, "16")
         self.assertEqual(caught.exception.detail.get("rule"), "verification_failed")
         self.assertEqual(caught.exception.detail.get("consecutive_failures"), 1)
         self.assertEqual(failures(), 1)
@@ -1050,7 +1050,7 @@ class OperatorTest(Scratch, Refusing):
             expiry.sweep()
             return False, "expired"
 
-            with mock.patch.object(actions, "_answer", side_effect=answer_while_the_sweep_expires_it):
+        with mock.patch.object(actions, "_answer", side_effect=answer_while_the_sweep_expires_it):
             with self.assertRaises(hand.Refused) as caught:
                 actions.verify(pending_id, "16")
         self.assertIn("already sent", caught.exception.reason)
