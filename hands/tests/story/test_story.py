@@ -7,10 +7,14 @@ numbers, and the audit flags a beat whose ref does not resolve."""
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
+import sqlite3
 import subprocess
+import tempfile
 from unittest import mock
 from pathlib import Path
 
@@ -20,7 +24,7 @@ from teeny_hands.lore import events as lore
 from teeny_hands.media import assets
 from teeny_hands.people import records
 from teeny_hands.stats import collect
-from teeny_hands.story import audit, desk, store
+from teeny_hands.story import audit, cli, desk, store
 from teeny_hands.surplus import sweep
 from teeny_hands.wallet import store as wallet_store
 from teeny_hands.x import mentions as x_mentions
@@ -512,6 +516,21 @@ class DeskTest(StoryScratch):
         self.assertTrue(set(out) >= {"items", "storylines", "due", "scoreboard", "ideas", "unavailable"})
         code, _ = self.run_hand("desk", "--hours", "500")
         self.assertNotEqual(code, 0)
+        p = cli.parser()
+        for argv in (
+            ["due", "--days", "1_0"],
+            ["due", "--days", "+3"],
+            ["due", "--days", "٣"],
+            ["due", "--days", " 3 "],
+            ["desk", "--hours", "1_2"],
+            ["desk", "--hours", "١٢"],
+            ["runs", "--limit", "1_0"],
+            ["runs", "--limit", "+5"],
+        ):
+            with self.subTest(argv=argv):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    p.parse_args(argv)
+        self.assertEqual(p.parse_args(["due", "--days", "0003"]).days, 3)
 
 
 # --- the audit ------------------------------------------------------------------------------
@@ -574,3 +593,26 @@ class AuditTest(StoryScratch):
                              {i["source"]: None for i in items})
         finally:
             resolver.close()
+
+    def test_resolver_opens_state_dir_with_uri_special_chars(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            special = Path(tmp) / "run#1?mode=rw"
+            special.mkdir()
+            db_path = special / "hands.db"
+            c = sqlite3.connect(db_path)
+            c.execute("CREATE TABLE x_posts (id TEXT PRIMARY KEY)")
+            c.execute("INSERT INTO x_posts (id) VALUES ('900')")
+            c.commit()
+            c.close()
+            with mock.patch.object(hand, "state_dir", return_value=special):
+                resolver = audit.Resolver()
+                try:
+                    self.assertFalse((Path(tmp) / "run").exists())
+                    self.assertIsNone(resolver.resolve("x_posts:900"))
+                    self.assertEqual(resolver.resolve("x_posts:999"), "no such x_posts row")
+                finally:
+                    resolver.close()
+
+    def test_audit_empty_storyline_key_is_refused(self):
+        with self.assertRaises(hand.Refused):
+            audit.audit("")

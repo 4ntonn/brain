@@ -54,7 +54,7 @@ class Resolver:
         self.conn: sqlite3.Connection | None = None
         self.tables: set[str] = set()
         if path.is_file():
-            self.conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            self.conn = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
             self.tables = {r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
         self._archive: dict[str, Json] | None = None
 
@@ -109,9 +109,9 @@ def audit(key: str | None = None) -> Json:
     conn = store.db()
     resolver = Resolver()
     try:
-        rows = conn.execute("SELECT * FROM storylines" + (" WHERE key = ?" if key else "") + " ORDER BY created_at, key",
-                            (key,) if key else ()).fetchall()
-        if key and not rows:
+        rows = conn.execute("SELECT * FROM storylines" + (" WHERE key = ?" if key is not None else "") + " ORDER BY created_at, key",
+                            (key,) if key is not None else ()).fetchall()
+        if key is not None and not rows:
             raise hand.Refused("unknown storyline", storyline=key)
         out, unsourced_total, unchecked = [], 0, []
         for row in rows:
