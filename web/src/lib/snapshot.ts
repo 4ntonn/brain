@@ -51,14 +51,14 @@ function isReceiptEntry(value: unknown): boolean {
 }
 
 function isTallyEntry(value: unknown): boolean {
-    if (!isObject(value)) return false
-        return (
-              typeof value.kind === 'string' &&
-              value.kind.length > 0 &&
-              typeof value.count === 'number' &&
-              Number.isSafeInteger(value.count) &&
-              value.count >= 0
-            )
+  if (!isObject(value)) return false
+  return (
+    typeof value.kind === 'string' &&
+    value.kind.length > 0 &&
+    typeof value.count === 'number' &&
+    Number.isSafeInteger(value.count) &&
+    value.count >= 0
+  )
 }
 
 function isGitHubUrl(value: unknown): value is string {
@@ -106,7 +106,7 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
     !Array.isArray(receipts.latest) ||
     !receipts.latest.every(isReceiptEntry) ||
     !Array.isArray(receipts.tally) ||
-        !receipts.tally.every(isTallyEntry)
+            !receipts.tally.every(isTallyEntry)
   ) {
     return undefined
   }
