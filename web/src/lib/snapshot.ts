@@ -65,6 +65,30 @@ function isGitHubUrl(value: unknown): value is string {
   }
 }
 
+function isTallyEntry(value: unknown): boolean {
+  if (!isObject(value)) return false
+  return (
+    typeof value.kind === 'string' &&
+    /^[a-z.-]{1,40}$/.test(value.kind) &&
+    typeof value.count === 'number' &&
+    Number.isSafeInteger(value.count) &&
+    value.count >= 1
+  )
+}
+
+function isWindow(value: unknown): boolean {
+  if (value === undefined) return true
+  if (!isObject(value)) return false
+  return (
+    typeof value.from === 'string' &&
+    !Number.isNaN(Date.parse(value.from)) &&
+    typeof value.count === 'number' &&
+    Number.isSafeInteger(value.count) &&
+    value.count >= 1 &&
+    typeof value.complete === 'boolean'
+  )
+}
+
 function isStatEntry(value: unknown): boolean {
   if (!isObject(value) || typeof value.source !== 'string' || !STAT_SOURCES.has(value.source)) {
     return false
@@ -94,7 +118,9 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
     !isGitHubUrl(receipts.url) ||
     !Array.isArray(receipts.latest) ||
     !receipts.latest.every(isReceiptEntry) ||
-    !Array.isArray(receipts.tally)
+    !Array.isArray(receipts.tally) ||
+    !receipts.tally.every(isTallyEntry) ||
+    !isWindow(receipts.window)
   ) {
     return undefined
   }
