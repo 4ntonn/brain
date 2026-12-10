@@ -218,7 +218,7 @@ def _ledger_id(key: str) -> int | None:
     if not key.isdecimal():
         return None
     try:
-        return int(key)
+        return (value := int(key)) if -(2**63) <= value <= 2**63 - 1 else None
     except ValueError:
         return None
 
@@ -240,7 +240,7 @@ def refresh() -> list[Json]:
         rows = conn.execute("SELECT * FROM beat_asks WHERE status = 'open' ORDER BY id").fetchall()
         for row in rows:
             kind, _, key = str(row["ref"]).partition(":")
-        ref_id = _ledger_id(key)
+            ref_id = _ledger_id(key)
             try:
                 if kind == "request" and ref_id is not None:
                     last, ended = _request_state(ref_id)
