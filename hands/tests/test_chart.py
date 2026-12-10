@@ -243,7 +243,7 @@ class ChartTest(unittest.TestCase):
         )
         self.assertEqual(done.returncode, 1)
         self.assertIn("bad arguments", done.stdout)
-        for bad_args in (["read", "--coin", "²"], ["read", "--coin", "café"], ["read", "--days", "١"]):
+        for bad_args in (["read", "--coin", "²"], ["read", "--coin", "café"], ["read", "--days", "١"], ["read", "--days", "9" * 5000]):
             done = subprocess.run(
                 [sys.executable, "-I", "-B", str(CHART), *bad_args],
                 capture_output=True,
@@ -254,6 +254,20 @@ class ChartTest(unittest.TestCase):
             )
             self.assertEqual(done.returncode, 1, bad_args)
             self.assertIn("bad arguments", done.stdout)
+        # The over-long value is refused like any other bad --days, not
+        # echoed back: argparse's ValueError path would print all 5000
+        # digits to stderr.
+        done = subprocess.run(
+            [sys.executable, "-I", "-B", str(CHART), "read", "--days", "9" * 5000],
+            capture_output=True,
+            text=True,
+            env=os.environ,
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+        )
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("bad arguments", done.stdout)
+        self.assertNotIn("9" * 100, done.stderr)
 
     def test_render_refuses_overflowing_span_and_formats_negative_price_consistently(self) -> None:
         path = render.path_for("tiny", 7)

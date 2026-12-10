@@ -29,7 +29,14 @@ DAYS = (1, 7, 14, 30, 90, 180, 365)
 def _days(value: str) -> int:
     if not (value.isascii() and value.isdigit()):
         raise argparse.ArgumentTypeError(f"--days is one of {', '.join(map(str, DAYS))}")
-    number = int(value)
+    # Refuse an over-long digit string here, before int(): past Python's
+    # digit limit int() raises ValueError, which argparse turns into a
+    # usage error echoing the whole value to stderr. The same refusal as
+    # every other bad --days keeps that output to the one-line message.
+    digits = value.lstrip("0") or "0"
+    if len(digits) > len(str(max(DAYS))):
+        raise argparse.ArgumentTypeError(f"--days is one of {', '.join(map(str, DAYS))}")
+    number = int(digits)
     if number not in DAYS:
         raise argparse.ArgumentTypeError(f"--days is one of {', '.join(map(str, DAYS))}")
     return number
