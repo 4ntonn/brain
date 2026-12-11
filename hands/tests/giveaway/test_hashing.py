@@ -223,8 +223,9 @@ class DrawOrderTest(unittest.TestCase):
         response.__enter__.return_value.read.return_value = b"[" * 10000 + b"]" * 10000
         with mock.patch.object(draw.hand, "setting", return_value="http://127.0.0.1/rpc"), \
                 mock.patch.object(draw.urllib.request, "urlopen", return_value=response):
-                    with self.assertRaises(hand.HandError):
+                    with self.assertRaises(hand.HandError) as caught:
                         draw._http("getSlot", [draw.FINALIZED])
+        self.assertIn("sent something unreadable", str(caught.exception))
 
     def test_a_slot_that_is_not_a_plain_number_is_no_seed(self):
         # The seed slot decides the draw, so an RPC answer that names it
