@@ -131,7 +131,7 @@ class EvmPayTest(Scratch):
         with mock.patch.object(chains.urllib.request, "urlopen", return_value=response):
             with self.assertRaises(hand.HandError) as caught:
                 chains.evm_rpc("base", "eth_call", [])
-            self.assertIn("sent something unreadable", str(caught.exception)
+            self.assertIn("sent something unreadable", str(caught.exception))
 
 
 class CapsTest(Scratch):
