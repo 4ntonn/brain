@@ -546,6 +546,11 @@ resting state:
 Teeny codes in public as `GITHUB_USER` (default `tiny-terminal`). Every word it
 publishes on GitHub goes through `guard check --fields` (in-process,
 surface `github`) first, and what goes out is the guard's rewrite.
+A branch or base name a push or pull request is asked for must be one git
+can have (no component starting with a dot or ending in `.lock`, no
+trailing dot, no leading `-`, at most 200 characters) and a parent sha
+must be 40 lowercase hex digits; such a name is refused before it reaches
+git or the API instead of failing inside them.
 
 | Verb | | Does |
 |---|---|---|

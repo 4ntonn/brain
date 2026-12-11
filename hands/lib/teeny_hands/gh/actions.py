@@ -398,7 +398,7 @@ def open_pr(body: Any, gh: GitHubApi | None = None, *, draft: bool = False, labe
 #: The commit statuses Teeny sets, and on what: only its own repositories,
 #: only a `teeny/...` context (bin/evolve's `teeny/eval`).
 STATUS_STATES = ("success", "failure", "pending", "error")
-_SHA = re.compile(r"^[0-9a-f]{40}$")
+_SHA = re.compile(r"^[0-9a-f]{40}\Z")  # \Z, not $: a trailing newline is not a sha
 
 
 def set_status(body: Any, gh: GitHubApi | None = None) -> Json:
