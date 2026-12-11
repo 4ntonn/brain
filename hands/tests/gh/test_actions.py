@@ -195,6 +195,21 @@ class PushTest(Scratch):
         with self.assertRaises(hand.HandError):
             actions.push(self.body(workdir="state/workbench/lib", repo="tiny-terminal/lib", branch="x", parent="nope"))
 
+    def test_a_branch_or_parent_git_cannot_have_is_refused_before_any_push(self):
+        # "$" also matches before a final newline, so "main\n" and a parent
+        # sha with one passed validation: the branch then failed inside git
+        # (a rehearsal even promised it), and the parent could never equal
+        # the branch head, so the push was refused as "moved" instead. The
+        # branch pattern also let through names git itself refuses -- a
+        # component starting with a dot or ending in .lock, a trailing dot.
+        self.workdir()
+        for branch in ("main\n", "teeny/fix\n", ".fix", "teeny/.fix", "fix.lock/x", "fix."):
+            with self.assertRaisesRegex(hand.HandError, "plain branch name", msg=branch):
+                actions.push(self.body(branch=branch))
+        with self.assertRaisesRegex(hand.HandError, "full 40-character commit"):
+            actions.push(self.body(parent="a" * 40 + "\n"))
+        self.assertEqual(self.gh.seen, [])
+
     def test_a_branch_moved_between_the_read_and_the_push_is_refused_never_restored(self):
         """CodeRabbit on #550: the push carries git's lease on the head it
         read (or on there being no such branch yet), so a rewind or a new
@@ -907,6 +922,8 @@ class SetStatusTest(Scratch):
             actions.set_status(self.body(state="merged"))
         with self.assertRaises(hand.HandError):
             actions.set_status(self.body(sha="abc123"))
+        with self.assertRaisesRegex(hand.HandError, "full 40-character sha"):
+            actions.set_status(self.body(sha=self.SHA + "\n"))
         self.assertEqual(self.gh.writes(), [])
 
     def test_a_token_for_somebody_else_sets_nothing(self):
