@@ -36,6 +36,38 @@ class ThreadWalkFlagsTest(unittest.TestCase):
         self.assertNotIn("ValueError", proc.stderr)
         self.assertIn("--find", proc.stderr)
 
+    def test_a_single_value_flag_named_twice_is_refused_not_the_last_one(self):
+        # --sort/--json/--config (and the box-safe sort= form, which is
+        # the same slot as --sort) each take one value: naming one
+        # twice used to silently keep only the last, discarding the
+        # first with no sign anything was dropped.
+        cases = ((("--sort", "old", "--sort", "new"), "--sort given twice"),
+                 (("--json", "a.json", "--json", "b.json"),
+                  "--json given twice"),
+                 (("--config", "/nonexistent/a.json",
+                   "--config", "/nonexistent/b.json"),
+                  "--config given twice"),
+                 (("sort=old", "sort=new"), "sort= given twice"),
+                 (("--sort", "old", "sort=new"), "sort= given twice"),
+                 (("sort=old", "--sort", "new"), "--sort given twice"))
+        for argv, message in cases:
+            proc = self.run_tool(*argv)
+            self.assertEqual(proc.returncode, 1, argv)
+            self.assertNotIn("Traceback", proc.stderr, argv)
+            self.assertIn(message, proc.stderr, argv)
+
+    def test_find_and_quiet_may_still_repeat(self):
+        # --find is repeatable by design and --quiet idempotent: the
+        # duplicate refusal must not catch either. The run gets past
+        # parsing to the missing config instead.
+        proc = self.run_tool(
+            "--find", "aaaaaaaa-1111-2222-3333-444444444444,one",
+            "--find", "bbbbbbbb-1111-2222-3333-444444444444,two",
+            "--quiet", "--quiet",
+            "--config", "/nonexistent/thread-walk.json")
+        self.assertNotIn("given twice", proc.stderr)
+        self.assertIn("not found", proc.stderr)
+
     def test_a_missing_config_still_says_so_without_a_traceback(self):
         proc = self.run_tool("--config", "/nonexistent/thread-walk.json")
         self.assertNotEqual(proc.returncode, 0)

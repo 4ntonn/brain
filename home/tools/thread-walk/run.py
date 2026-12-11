@@ -252,6 +252,15 @@ def main():
     sort_from_cli = False
     cfg = None
     i = 0
+    seen = set()
+    def once(flag, slot=None):
+        # A single-value flag named twice has no one value: refuse it
+        # instead of silently keeping the last. --find repeats by
+        # design and --quiet is idempotent, so neither goes here.
+        slot = slot or flag
+        if slot in seen:
+            sys.exit(f"{flag} given twice")
+        seen.add(slot)
     def need_value(flag):
         # A flag at the end of the line has no value: say so, instead of
         # crashing on args[i + 1] (an IndexError traceback).
@@ -262,6 +271,7 @@ def main():
     while i < len(args):
         a = args[i]
         if a == "--sort":
+            once(a)
             sort = need_value(a)
             if not sort:
                 sys.exit("--sort needs a value")
@@ -273,10 +283,12 @@ def main():
             prefix, label = value.split(",", 1)
             targets.append((label, prefix)); i += 2
         elif a == "--json":
+            once(a)
             out = need_value(a); i += 2
         elif a == "--quiet":
             quiet = True; i += 1
         elif a == "--config":
+            once(a)
             cfg = need_value(a); i += 2
         elif a.startswith("-"):
             sys.exit(__doc__)
@@ -289,6 +301,7 @@ def main():
                 prefix, label = val.split(",", 1)
                 targets.append((label, prefix))
             elif key == "sort":
+                once("sort=", "--sort")
                 if not val:
                     sys.exit("sort= needs a value")
                 sort = val
