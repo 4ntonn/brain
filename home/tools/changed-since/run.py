@@ -210,10 +210,14 @@ def split_flags(argv):
     flags, positional = {}, []
     i = 0
     while i < len(argv):
-        if argv[i] in ("--due",):
-            flags[argv[i][2:]] = True
-            i += 1
-        elif argv[i] in ("--min-gap", "--hours", "--state-dir", "--now"):
+        if argv[i] in ("--due", "--min-gap", "--hours", "--state-dir", "--now"):
+            # A flag named twice must not silently keep only its last value.
+            if argv[i][2:] in flags:
+                raise ValueError(f"{argv[i]} given twice")
+            if argv[i] == "--due":
+                flags["due"] = True
+                i += 1
+                continue
             if i + 1 >= len(argv):
                 raise ValueError(f"{argv[i]} needs a value")
             flags[argv[i][2:]] = argv[i + 1]
@@ -238,6 +242,15 @@ def main(argv=None):
         if positional[0] == "stats":
             if len(positional) != 1:
                 raise ValueError("stats takes no name")
+            allowed = {"hours"}
+        elif flags.get("due"):
+            allowed = {"due"}
+        else:
+            allowed = {"min-gap"}
+        stray = set(flags) - allowed - {"state-dir", "now"}
+        if stray:
+            raise ValueError(f"--{sorted(stray)[0]} does not belong to this command")
+        if positional[0] == "stats":
             return command_stats(directory, flags, at)
         if len(positional) != 1:
             raise ValueError("give exactly one check name")
