@@ -223,6 +223,16 @@ class DoneTest(Scratch):
         with self.assertRaises(hand.Refused):
             queue.done({"task_id": 99, "outcome": "ok", "notes": "n"})
 
+    def test_an_id_too_big_for_the_ledger_is_refused_not_a_crash(self):
+        # SQLite INTEGER is signed 64-bit; an id past it names no task, so
+        # done and resolve refuse it instead of dying on the binding (or,
+        # past the int-to-string digit limit, on formatting it back).
+        for bad in (2**63, 10**30, 10**4300):
+            with self.assertRaises(hand.Refused):
+                queue.done({"task_id": bad, "outcome": "ok", "notes": "n"})
+            with self.assertRaises(hand.Refused):
+                queue.resolve(bad, "done by hand")
+
     def test_bad_bodies(self):
         task = self.claimed()
         good = {"task_id": task["task_id"], "outcome": "ok", "notes": "n"}
