@@ -4156,6 +4156,10 @@ kind and its parameters and nothing else, and the hand is frozen
 | `world_delta` | `{component, at_least}` | W's component rose by `at_least` (`hands/world report`) |
 | `stimuli_count` | `{kind, surface?, at_least}` | that many stimuli of that kind arrived between proposal and deadline |
 
+An amount parameter (`at_least`, `at_least_usdc`) must be a finite number
+above 0 and no more than 1,000,000,000; one written with more digits than a
+float can hold is a bad value like any other, refused `check_params`.
+
 A kind with a baseline (`stats_delta`, `wallet_inflow`, `world_delta`)
 records it at proposal when the data can be read then, else at the first
 check. Data that cannot be read (no stats row yet, no GitHub token, no
