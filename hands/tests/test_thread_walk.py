@@ -469,5 +469,24 @@ class ThreadWalkFlagsTest(unittest.TestCase):
         self.assertIn("FETCH-FAILED", proc.stdout)
 
 
+        def test_a_thread_or_find_named_twice_is_walked_and_reported_once(self):
+        thread = "aaaaaaaa-1111-2222-3333-444444444444"
+        find = "bbbbbbbb-1111-2222-3333-444444444444"
+        answer = ('{"status": "ok", "result": {"json": {"comments": [], '
+                  '"has_more": false, "count": 0}}}')
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = self.fake_cli(tmp, answer)
+            cfg = Path(tmp) / "thread-walk.json"
+            cfg.write_text(json.dumps({"find": [["one", find]]}))
+            proc = self.run_tool(
+                thread, thread.upper(),
+                "--find", f"{find},one",
+                "--config", str(cfg),
+                TEENY_CLI=cli)
+        self.assertEqual(proc.returncode, 0, proc.stderr + proc.stdout)
+        self.assertEqual(proc.stdout.count(f"== {thread}"), 1, proc.stdout)
+        self.assertEqual(proc.stdout.count("MISSING one"), 1, proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
