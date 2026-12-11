@@ -131,6 +131,23 @@ class ChangedSinceTest(unittest.TestCase):
             self.assertEqual(result["reason"], "missing_or_corrupt_state")
             self.assertTrue(self.read(T0)["changed"])
 
+    def test_state_whose_next_at_is_not_last_at_plus_its_gap_is_corrupt(self):
+        # The writer sets next_at to last_at plus the gap. A state that
+        # says otherwise -- a next look a year out on a two-hour gap, a
+        # last look that is not a time, a next look before the last --
+        # is corrupt, and corrupt is due: trusting its next_at would
+        # keep the check silent far past the twelve-hour cap.
+        self.read(T0)
+        path = Path(self.directory, "queue.json")
+        original = json.loads(path.read_text())
+        for changes in ({"next_at": "2027-12-03T08:00:00Z"}, {"last_at": "whenever"},
+                        {"next_at": "2026-12-03T05:00:00Z"}):
+            path.write_text(json.dumps(dict(original, **changes)), encoding="utf-8")
+            result = self.due("2026-12-03T06:01:00Z")
+            self.assertTrue(result["due"])
+            self.assertEqual(result["reason"], "missing_or_corrupt_state")
+            self.assertTrue(self.read(T0)["changed"])
+
     def test_out_of_range_offset_time_is_unusable_not_a_crash(self):
         for bad in ("9999-12-31T23:59:59-14:00", "0001-01-01T00:00:00+14:00"):
             self.assertIsNone(changed_since.parse_time(bad))

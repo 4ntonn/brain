@@ -77,10 +77,18 @@ def load_state(path):
             raise ValueError("state is not an object")
         digest = value.get("hash")
         gap_seconds = value.get("gap_seconds")
-        if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None or parse_time(value.get("next_at")) is None:
+        last_at = parse_time(value.get("last_at"))
+        next_at = parse_time(value.get("next_at"))
+        if not isinstance(digest, str) or re.fullmatch(r"[0-9a-f]{64}", digest) is None or last_at is None or next_at is None:
             raise ValueError("incomplete state")
         if type(gap_seconds) is not int or not 0 < gap_seconds <= int(MAX_GAP.total_seconds()):
             raise ValueError("bad gap")
+        # The writer always sets next_at to last_at plus the gap, so a
+        # state that says otherwise is torn or corrupt, however well
+        # formed each field is alone: trusting its next_at could keep a
+        # check silent far past the twelve-hour cap. Corrupt is due.
+        if next_at - last_at != dt.timedelta(seconds=gap_seconds):
+            raise ValueError("inconsistent state")
         return value
     except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError, json.JSONDecodeError):
         return None
