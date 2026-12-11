@@ -144,9 +144,21 @@ def load(path):
             # A line nested deeper than this interpreter can parse is a corrupt line
             # the same way a line that is not JSON is -- skip it.
             continue
-        if (isinstance(row, dict) and is_count(row.get("raw")) and is_count(row.get("accepted"))
+        if not (isinstance(row, dict) and is_count(row.get("raw")) and is_count(row.get("accepted"))
                 and row.get("verdict") in ("accepted", "confirmed", "rejected")):
-            rows.append(row)
+            continue
+        # The accepted value is the one the verdict keeps: an accepted or
+        # confirmed line accepts its own reading, a rejected line keeps
+        # the series' last accepted value. A line whose accepted value is
+        # neither is corrupt the same way a boolean count is -- trusting
+        # it would let one torn line move the series to a number no
+        # reading ever gave.
+        if row["verdict"] == "rejected":
+            if not rows or row["accepted"] != rows[-1]["accepted"]:
+                continue
+        elif row["accepted"] != row["raw"]:
+            continue
+        rows.append(row)
     return rows
 
 

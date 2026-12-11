@@ -146,13 +146,16 @@ class FollowersTrueTest(unittest.TestCase):
     def test_stats_leaves_out_a_line_stamped_in_the_future(self):
         # A clock that jumped ahead and came back leaves a line dated after
         # the line that follows it. Rows are taken in file order, so on
-        # main that line is the window's first value (999, delta -666) and
-        # its rejected verdict is counted, for as long as its date has not
-        # arrived. Judged by order it is out of order and left out.
+        # main that line is the window's first value (999, delta -666) for
+        # as long as its date has not arrived. Judged by order it is out
+        # of order and left out. The line is an accepted one (raw equal to
+        # accepted) so load() keeps it and summary() is what leaves it
+        # out -- a lone leading rejected line would be dropped by load()
+        # before summary() ever saw it.
         self.state.parent.mkdir(parents=True)
         self.state.write_text(
             json.dumps({"at": "2999-01-01T00:00:00Z", "raw": 999, "accepted": 999,
-                        "verdict": "rejected"}) + "\n")
+                        "verdict": "accepted"}) + "\n")
         self.record(333)
         code, out = self.run_tool("stats", "--days", "7")
         self.assertEqual(code, 0)
@@ -263,6 +266,21 @@ class FollowersTrueTest(unittest.TestCase):
             fh.write(json.dumps({"at": "2026-12-01T00:00:00Z", "raw": True, "accepted": True,
                                  "verdict": "accepted"}) + "\n")
         self.assertEqual(self.record(1)["verdict"], "accepted", "only four good readings, so still warming up")
+
+    def test_a_stored_line_whose_accepted_value_disagrees_with_its_verdict_is_skipped(self):
+        # An accepted line accepts its own reading and a rejected line
+        # keeps the series' last accepted value, so a stored line whose
+        # accepted value is neither is corrupt: trusting it would move
+        # the series to a number no reading ever gave (and the pending
+        # rejected line would confirm the next low reading outright).
+        self.series(333, 334, 333, 333, 335)
+        with self.state.open("a") as fh:
+            fh.write(json.dumps({"at": "2026-12-06T00:00:00Z", "raw": 19, "accepted": 888888,
+                                 "verdict": "rejected", "pending": True}) + "\n")
+            fh.write(json.dumps({"at": "2026-12-07T00:00:00Z", "raw": 336, "accepted": 999999,
+                                 "verdict": "accepted"}) + "\n")
+        out = self.record(19)
+        self.assertEqual((out["verdict"], out["accepted"]), ("rejected", 335))
 
     def lines_kept(self):
         out = []
