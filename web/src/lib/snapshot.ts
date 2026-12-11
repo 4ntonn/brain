@@ -126,6 +126,11 @@ function isConsistentReceipts(receipts: Record<string, unknown>): boolean {
     if (head > 0 && latest.some((entry) => entry.seq > head)) return false
     const window = receipts.window as { count: number; complete: boolean } | undefined
     if (window === undefined) return head === 0 || tally.length === 0 && latest.length === 0
+    // The window counts receipts read from the chain, so it cannot hold
+    // more of them than the chain's head seq: the counter would print a
+    // head of 3 over a tally of the last 11. Head 0 is unstamped (above),
+    // so only a stamped head bounds the window.
+    if (head > 0 && window.count > head) return false
     if (tally.reduce((sum, row) => sum + row.count, 0) !== window.count) return false
     if (window.complete && window.count !== head) return false
     return true
