@@ -64,7 +64,6 @@ class RunwayTest(Scratch):
                 bom = self.root / "bom.toml"
                 bom.write_text("\ufeff" + text, encoding="utf-8")
                 self.assertEqual(runway.tiers(bom), runway.tiers(plain))
-                
 
     # --- the daily sense --------------------------------------------------------------------------
 
