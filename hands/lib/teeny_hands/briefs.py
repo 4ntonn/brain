@@ -165,6 +165,10 @@ def listing(limit: int) -> Json:
 
 
 def cancel(brief_id: int) -> Json:
+    if not -(2**63) <= brief_id <= 2**63 - 1:
+        # Past SQLite's INTEGER range it names no brief; binding it would
+        # crash instead of refusing.
+        raise hand.Refused(f"brief {brief_id} is not open")
     conn = _db()
     try:
         with hand.transaction(conn):
@@ -190,6 +194,10 @@ def post(body: Any) -> Json:
     brief_id, text = body.get("id"), body.get("text")
     if not isinstance(brief_id, int) or isinstance(brief_id, bool):
         raise hand.Refused("post needs the brief's id")
+    if not -(2**63) <= brief_id <= 2**63 - 1:
+        # Past SQLite's INTEGER range it names no brief; binding it would
+        # crash instead of refusing.
+        raise hand.Refused(f"brief {brief_id} is not open")
     if not isinstance(text, str) or not text.strip():
         raise hand.Refused("post needs the text to post")
     media_ids = body.get("media_ids") or []
