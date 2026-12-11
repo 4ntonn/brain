@@ -317,6 +317,7 @@ def quoted_days(lines: list[dict], start: dt.date, end: dt.date, first: dt.date)
 def count(head_seq: int, lines: list[dict], start: dt.date, end: dt.date) -> dict:
     skipped = 0
     seen: set[str] = set()
+    seen_seqs: set[int] = set()  # one receipt per seq: a seq read twice is one receipt
     mine: set[str] = set()  # every X post id of mine, any kind, to spot self-quotes
     posts: list[tuple[dt.datetime, str, str, str | None]] = []  # (when, id, kind, quote_of)
     newest: dt.datetime | None = None
@@ -330,9 +331,23 @@ def count(head_seq: int, lines: list[dict], start: dt.date, end: dt.date) -> dic
             continue
         if seq > head_seq:
             continue  # written but not yet published: neither counted nor coverage
+        if seq in seen_seqs:
+            # The chain gives each receipt one seq, so a second line with
+            # a seq already read is that receipt again, whatever post id
+            # it names: it neither counts a second original nor extends
+            # coverage past the day it claims. Its id is still one of
+            # mine, though, so a later quote of it stays a self-quote.
+            ref = row.get("ref") if isinstance(row.get("ref"), dict) else {}
+            post_id = ref.get("id")
+            if kind in ("x.post", "x.quote", "x.reply", "x.thread") \
+                    and not isinstance(post_id, bool) \
+                    and isinstance(post_id, (str, int)) and str(post_id).strip():
+                mine.add(str(post_id).strip())
+            continue
         if newest is None or when > newest:
             newest = when
         if not kind.startswith("x."):
+            seen_seqs.add(seq)
             continue
         ref = row.get("ref") if isinstance(row.get("ref"), dict) else {}
         post_id = ref.get("id")
@@ -359,6 +374,9 @@ def count(head_seq: int, lines: list[dict], start: dt.date, end: dt.date) -> dic
             # later in the log must still count.
             skipped += 1
             continue
+        # Only a usable receipt claims its seq, like the post id below:
+        # a malformed line above must not block a usable one with its seq.
+        seen_seqs.add(seq)
         if post_id in seen:
             continue
         seen.add(post_id)
