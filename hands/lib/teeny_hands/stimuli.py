@@ -178,7 +178,7 @@ def again(surface: str, kind: str, ref: str, payload: Mapping[str, Any]) -> bool
         cur = conn.execute(
             "UPDATE stimuli SET status = 'pending', tick = NULL, taken_at = NULL, payload = ?, updated_at = ?"
             " WHERE id = ? AND status = 'done'",
-            (json.dumps(dict(payload), ensure_ascii=False), now, f"{surface}:{kind}:{ref}"),
+            (json.dumps(dict(payload), ensure_ascii=False), now, f"{surface}:{kind.strip()}:{ref.strip()}"),
         )
     return cur.rowcount == 1
 
