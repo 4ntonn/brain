@@ -239,6 +239,26 @@ class ChangedSinceTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 changed_since.duration(value)
 
+    def test_a_flag_named_twice_or_for_another_command_is_refused(self):
+        # Silently keeping the last --min-gap, or ignoring --hours on a read
+        # and --min-gap on stats, records a different check than the one
+        # named. Refuse before any state or log file is written.
+        cases = (
+            ("queue", "--min-gap", "2h", "--min-gap", "12h", "--now", T0),
+            ("queue", "--due", "--due", "--now", T0),
+            ("queue", "--hours", "48", "--now", T0),
+            ("queue", "--due", "--min-gap", "2h", "--now", T0),
+            ("stats", "--due", "--now", T0),
+            ("stats", "--min-gap", "bogus", "--now", T0),
+        )
+        for args in cases:
+            with self.subTest(args=args):
+                code, result, error = self.call(*args)
+                self.assertEqual(code, 2)
+                self.assertIsNone(result)
+                self.assertIn("changed-since:", error)
+        self.assertFalse(Path(self.directory).exists())
+
     def test_default_state_is_in_the_box_work_folder(self):
         with mock.patch.dict(os.environ, {"TEENY_CLI": "/h/bin/teeny"}, clear=False):
             self.assertEqual(changed_since.state_dir({}), Path("/h/work/changed-since"))
