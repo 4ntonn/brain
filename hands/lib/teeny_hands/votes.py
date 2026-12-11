@@ -26,6 +26,7 @@ built) binds nothing.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 import sqlite3
@@ -80,6 +81,20 @@ def choice(text: str, options: int) -> int | None:
     return n if 1 <= n <= options else None
 
 
+def _posted_at(row: Mapping[str, Any]) -> float:
+    stamp = row["created_at"]
+    if isinstance(stamp, str) and stamp:
+        try:
+            moment = dt.datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        except ValueError:
+            moment = None
+        if moment is not None:
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=dt.timezone.utc)
+            return moment.timestamp()
+    return float(row["seen_at"])
+
+
 def count(conn: sqlite3.Connection, vote: Mapping[str, Any]) -> Json:
     """The tally of one vote, from the replies stored so far."""
     options = json.loads(vote["options"])
@@ -87,11 +102,14 @@ def count(conn: sqlite3.Connection, vote: Mapping[str, Any]) -> Json:
     ballots: dict[str, tuple[float, int]] = {}
     if _has(conn, "x_mentions"):
         rows = conn.execute(
-            "SELECT author_id, author_username, text, seen_at, status FROM x_mentions"
-            " WHERE conversation_id = ? AND id != ? AND seen_at >= ? AND seen_at <= ? ORDER BY seen_at",
+            "SELECT id, author_id, author_username, created_at, text, seen_at, status FROM x_mentions"
+            " WHERE conversation_id = ? AND id != ? AND seen_at >= ? AND seen_at <= ?",
             (vote["post_id"], vote["post_id"], vote["opened_at"], vote["closes_at"]),
         ).fetchall()
         live = [r for r in rows if r["status"] not in ("unscreened", "held", "skipped")]
+        # I count the last vote by when it was posted, not when I saw it: a
+        # backfill can land after a newer reply, and seen_at is ingest time.
+        live.sort(key=lambda r: (_posted_at(r), int(r["id"]) if str(r["id"]).isdigit() else 0, float(r["seen_at"])))
         # The author id is the account. A row with both an id and a username says
         # whose username it is, so a row with only the username can be given that
         # id. A username that rows tie to two different ids (a handle that changed
