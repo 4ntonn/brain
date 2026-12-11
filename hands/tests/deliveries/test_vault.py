@@ -263,3 +263,22 @@ class TooBigIdTest(VaultTest):
                     vault.link({"delivery": bad, "job": self.job()})
                 with self.assertRaises(hand.Refused):
                     vault.cancel({"delivery": bad})
+
+
+class FractionalIdTest(VaultTest):
+    def test_a_fraction_or_a_boolean_names_no_delivery_or_job(self):
+        # int() truncates: 1.9 and True would both act on delivery #1,
+        # whose sealed address is somebody else's.
+        number = self.sealed()
+        for bad in (1.9, True, float("inf")):
+            with self.subTest(bad=repr(bad)):
+                with self.assertRaises(hand.Refused):
+                    vault.link({"delivery": bad, "job": self.job()})
+                with self.assertRaises(hand.Refused):
+                    vault.cancel({"delivery": bad})
+                with self.assertRaises(hand.Refused):
+                    vault.link({"delivery": number, "job": bad})
+        row = vault.listing()["deliveries"][0]
+        self.assertEqual(row["status"], "sealed")
+        self.assertTrue(row["address_on_file"])
+        self.assertIsNone(row["job"])
