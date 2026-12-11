@@ -209,12 +209,12 @@ class ReadsTest(Scratch):
 
     def test_a_solana_rpc_answer_nested_too_deeply_is_a_hand_error_not_a_crash(self):
         # A body nested past the JSON decoder's recursion limit raises
-            # RecursionError, not ValueError: still an unreadable answer,
-            # not a traceback out of the read.
-            from unittest import mock
+        # RecursionError, not ValueError: still an unreadable answer,
+        # not a traceback out of the read.
+        from unittest import mock
 
         response = mock.MagicMock()
-response.__enter__.return_value.read.return_value = b"[" * 10000 + b"]" * 10000
+        response.__enter__.return_value.read.return_value = b"[" * 10000 + b"]" * 10000
         with mock.patch.object(solana.urllib.request, "urlopen", return_value=response):
             with self.assertRaises(hand.HandError) as caught:
                 solana.rpc("devnet", "getBalance", ["x"])
