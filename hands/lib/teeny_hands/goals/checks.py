@@ -208,7 +208,12 @@ def stimuli_seen(kind: str, surface: str | None, since: float, until: float) -> 
 
 
 def _finite(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:
+        return False  # an int too large for a float, either sign
 
 
 def _amount(params: Mapping[str, Any], key: str, whole: bool = False) -> float:

@@ -327,6 +327,16 @@ class ProposeRefusalTest(Scratch):
         self.refused("check_params", check={"kind": "pr_merged",
                                             "params": {"repo": "tiny-terminal/brain\n"}})
         self.assertEqual(ledger.all_goals(), [])
+    def test_an_amount_no_float_can_hold_is_refused_not_a_crash(self):
+        # math.isfinite() raises OverflowError on an int too large for a
+        # float, so a threshold written with 400 digits crashed propose
+        # instead of the check_params refusal a bad value gets. The same
+        # helper reads the world report, where such a component is simply
+        # not a value.
+        for at_least in (10**400, -(10**400)):
+            self.refused("check_params", check={"kind": "stats_delta", "params": {
+                "source": "x", "metric": "followers", "at_least": at_least}})
+        self.assertEqual(checks.parse_world({"W": {"money": 10**400}}), {})
 
     def test_bad_goal_fields_are_refused(self):
         self.refused("invalid", component="fame")
