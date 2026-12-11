@@ -342,6 +342,7 @@ class ProposeRefusalTest(Scratch):
         self.refused("invalid", component="fame")
         self.refused("invalid", channel="tiktok")
         self.refused("invalid", family="Has Spaces")
+        self.refused("invalid", family="x-followers\n")
         self.refused("invalid", deadline_days=0)
         self.refused("invalid", deadline_days=90)
         self.refused("invalid", step="hype")

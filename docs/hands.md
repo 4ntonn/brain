@@ -1576,6 +1576,9 @@ verbs belong to the operator and never to an agent. Reads are cached in
 Teeny's inbox (`AGENTMAIL_INBOX`) is on AgentMail (`https://api.agentmail.to/v0`,
 free plan: 100 e-mails a day). Subjects and bodies go through `check_fields`
 (surface `mail`: subject 200, body 10000).
+A label is 1 to 41 lowercase letters, digits, `_`, `.` and `-`, and
+nothing else: a label carrying a trailing newline is refused instead of
+sent to AgentMail as a label of its own.
 
 | Verb | | Does |
 |---|---|---|
@@ -4145,8 +4148,11 @@ Teeny proposes its own goals, and frozen code checks them
 ([`research/teeny-application.md`](research/teeny-application.md) §4, Phase D).
 A goal has an instruction, the W component it moves (`attention`, `tiny`,
 `money`, `capability`, `shipped`, `world`), a channel (`x`, `moltbook`,
-`github`, `wallet`, `web`, `mail`, `telegram`), a family (a slug that groups
-goals for learning progress), a deadline (1 to 30 days), optionally the
+`github`, `wallet`, `web`, `mail`, `telegram`), a family (a short
+lowercase slug of letters, digits and dashes that groups goals for
+learning progress; a family carrying a trailing newline is refused
+instead of stored as a second family beside the clean spelling), a
+deadline (1 to 30 days), optionally the
 flywheel `step` it turns and whether it would be a `first`, and a **check**.
 The check is one of a fixed set of kinds written in
 `hands/lib/teeny_hands/goals/checks.py`, with parameters. Teeny never
