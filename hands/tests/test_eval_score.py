@@ -1082,7 +1082,7 @@ class DraftAnswerRead(unittest.TestCase):
             evals.parse_answer(deep)
 
     def test_a_good_answer_still_reads(self):
-        self.assertEqual(evals.parse_answer('{"text": "hi"}'), '{"text": "hi"}')
+        self.assertEqual(evals.parse_answer('{"text": "hi"}'), {"text": "hi"})
 
 
 if __name__ == "__main__":
