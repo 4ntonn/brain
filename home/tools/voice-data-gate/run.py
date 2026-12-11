@@ -127,14 +127,26 @@ def share(text):
     return value
 
 
+class Once(argparse.Action):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.seen = False
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if self.seen:
+            parser.error(f"--{self.dest.replace('_', '-')} given twice")
+        self.seen = True
+        setattr(namespace, self.dest, values)
+
+
 def main():
     ask = argparse.ArgumentParser(description="Check a voice dataset before a training run.")
-    ask.add_argument("--data", required=True)
-    ask.add_argument("--manifest", required=True)
-    ask.add_argument("--min-own", type=share, default=MIN_OWN)
-    ask.add_argument("--holdout-data")
-    ask.add_argument("--holdout-manifest")
-    ask.add_argument("--log", default="work/voice-data-gate.jsonl")
+    ask.add_argument("--data", required=True, action=Once)
+    ask.add_argument("--manifest", required=True, action=Once)
+    ask.add_argument("--min-own", type=share, default=MIN_OWN, action=Once)
+    ask.add_argument("--holdout-data", action=Once)
+    ask.add_argument("--holdout-manifest", action=Once)
+    ask.add_argument("--log", default="work/voice-data-gate.jsonl", action=Once)
     args = ask.parse_args()
     if (args.holdout_data is None) != (args.holdout_manifest is None):
         ask.error("--holdout-data and --holdout-manifest must be supplied together")
