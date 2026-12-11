@@ -56,6 +56,14 @@ class ThreadWalkFlagsTest(unittest.TestCase):
             self.assertNotIn("Traceback", proc.stderr, argv)
             self.assertIn(message, proc.stderr, argv)
 
+    def test_an_empty_json_or_config_value_is_refused_not_dropped(self):
+        for argv, message in ((("--json", ""), "--json needs a value"),
+                              (("--config", ""), "--config needs a value")):
+            proc = self.run_tool(*argv)
+            self.assertEqual(proc.returncode, 1, argv)
+            self.assertNotIn("Traceback", proc.stderr, argv)
+            self.assertIn(message, proc.stderr, argv)
+
     def test_find_and_quiet_may_still_repeat(self):
         # --find is repeatable by design and --quiet idempotent: the
         # duplicate refusal must not catch either. The run gets past
