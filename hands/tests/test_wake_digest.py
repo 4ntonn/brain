@@ -69,6 +69,7 @@ class Parsing(unittest.TestCase):
         self.assertEqual(passed, ["upstream check", "old"], "until the mind drops them, as the blocked skill says")
         self.assertEqual(soonest, iso(NOW + 3600))
         self.assertEqual(wd.blocked("not json", NOW), ([], None))
+        assert wd.blocked("[" * 10000 + "]" * 10000, NOW) == ([], None)
 
 
 class Scratch(unittest.TestCase):
@@ -230,6 +231,8 @@ class Fences(Scratch):
         wd.state_path().parent.mkdir(parents=True, exist_ok=True)
         wd.state_path().write_text("{not json")
         self.assertIn("No earlier wake on record", self.wake(), "a broken record is a first wake, not an error")
+        wd.state_path().write_text("[" * 10000 + "]" * 10000)
+        assert wd.load_last() == {}
 
     def test_a_long_listing_stays_under_the_cap(self):
         self.wake(at=NOW - 3600)
