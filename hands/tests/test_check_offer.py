@@ -7,7 +7,9 @@ temporary directory with one required piece removed.
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
 import shutil
 import tempfile
 import unittest
@@ -133,6 +135,20 @@ class CheckOfferTest(unittest.TestCase):
             ok, missing = check_offer.check_offer(page, readme)
             self.assertFalse(ok)
             self.assertTrue(any("cannot read README" in m for m in missing), missing)
+
+    def test_a_flag_named_twice_is_refused_not_the_last_one(self):
+        # --page a --page b used to check b and say nothing: the first
+        # value was discarded, so a call that named two pages (or two
+        # READMEs) got one of them silently.
+        for argv in (("--page", "a.md", "--page", "b.md"),
+                     ("--readme", "a.md", "--readme", "b.md")):
+            with self.subTest(argv=argv):
+                out, err = io.StringIO(), io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    code = check_offer.main(list(argv))
+                self.assertEqual(code, 1)
+                self.assertEqual(out.getvalue(), "")
+                self.assertIn("given twice", err.getvalue())
 
     def test_the_sample_report_labels_add_up_to_its_records(self):
         import re

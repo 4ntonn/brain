@@ -90,12 +90,23 @@ def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     page = str(DEFAULT_PAGE)
     readme = str(DEFAULT_README)
+    seen = set()
     i = 0
     while i < len(argv):
-        if argv[i] == "--page" and i + 1 < len(argv):
-            page, i = argv[i + 1], i + 2
-        elif argv[i] == "--readme" and i + 1 < len(argv):
-            readme, i = argv[i + 1], i + 2
+        if argv[i] in ("--page", "--readme") and i + 1 < len(argv):
+            if argv[i] in seen:
+                # A flag named twice has no one value: keeping the last
+                # silently discards the first, so a call that named two
+                # pages (or two READMEs) would check one of them and say
+                # nothing. Refuse it, like an unknown argument.
+                print(f"check-offer: {argv[i]} given twice", file=sys.stderr)
+                return 1
+            seen.add(argv[i])
+            if argv[i] == "--page":
+                page = argv[i + 1]
+            else:
+                readme = argv[i + 1]
+            i += 2
         else:
             print(f"check-offer: unknown argument {argv[i]!r}", file=sys.stderr)
             return 1
