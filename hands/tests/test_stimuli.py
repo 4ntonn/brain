@@ -48,6 +48,14 @@ class InboxTest(Scratch):
         self.assertFalse(stimuli.add("x", "mention", "111", "gm teeny again", who="ana"))
         self.assertEqual(stimuli.counts()["pending"], 1)
 
+    def test_a_padded_kind_or_ref_is_the_same_event(self):
+        self.assertTrue(stimuli.add("x", " mention ", " 111 ", "gm teeny", who="ana"))
+        self.assertTrue(stimuli.has("x", "mention", "111"))
+        self.assertFalse(stimuli.add("x", "mention", "111", "gm teeny again", who="ana"))
+        self.assertEqual(stimuli.counts()["pending"], 1)
+        self.assertEqual(stimuli.close("x", " 111 "), 1)
+        self.assertTrue(stimuli.again("x", " mention ", "111", {}))
+
     def test_the_health_check_is_a_surface(self):
         self.assertTrue(stimuli.add("health", "alarm", "outage:1", "your model is not answering"))
 
