@@ -211,6 +211,21 @@ class DrawOrderTest(unittest.TestCase):
                     with self.assertRaises(hand.HandError):
                         draw._http("getSlot", [draw.FINALIZED])
 
+    def test_an_rpc_answer_nested_too_deeply_is_a_hand_error_not_a_crash(self):
+        # A body nested past the JSON decoder's recursion limit raises
+        # RecursionError, not ValueError: still an unreadable answer,
+        # not a traceback out of the draw.
+        from unittest import mock
+
+        from teeny_hands import hand
+
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b"[" * 10000 + b"]" * 10000
+        with mock.patch.object(draw.hand, "setting", return_value="http://127.0.0.1/rpc"), \
+                mock.patch.object(draw.urllib.request, "urlopen", return_value=response):
+                    with self.assertRaises(hand.HandError):
+                        draw._http("getSlot", [draw.FINALIZED])
+
     def test_a_slot_that_is_not_a_plain_number_is_no_seed(self):
         # The seed slot decides the draw, so an RPC answer that names it
         # with a bool, a fraction, a string or a slot outside the range

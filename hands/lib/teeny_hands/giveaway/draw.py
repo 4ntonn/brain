@@ -69,7 +69,9 @@ def _http(method: str, params: list[Any]) -> Any:
             payload = json.loads(response.read() or b"{}")
     except urllib.error.HTTPError as exc:
         raise hand.HandError(f"{method}: the giveaway RPC answered HTTP {exc.code}") from None
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, RecursionError):
+        # RecursionError: a body nested past the JSON decoder's limit is
+        # an unreadable answer, not a crash out of the draw.
         raise hand.HandError(f"{method}: the giveaway RPC could not be reached") from None
     if not isinstance(payload, dict):
         raise hand.HandError(f"{method}: the giveaway RPC sent something unreadable")
