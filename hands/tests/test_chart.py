@@ -39,6 +39,8 @@ class FakeChart:
                     body = json.dumps(outer.rows).encode()
                     self.send_response(outer.status)
                     self.send_header("Content-Type", "application/json")
+                    if outer.declared_length is not None:
+                        self.send_header("Content-Length", str(outer.declared_length))
                     self.end_headers()
                     self.wfile.write(body)
                 else:
@@ -50,6 +52,7 @@ class FakeChart:
 
         self.rows: list = []
         self.status = 200
+        self.declared_length: int | None = None
         self.redirect_to: str | None = None
         self.requests: list[str] = []
         outer = self
@@ -145,6 +148,20 @@ class ChartTest(unittest.TestCase):
         with self.assertRaises(hand.HandError) as caught:
             candles.fetch("tiny", 7)
         self.assertIn("too large", str(caught.exception))
+        self.assertEqual(len(candles.rows("tiny", 7)), 8)
+
+    def test_a_truncated_answer_is_an_error_and_keeps_the_stored_window(self) -> None:
+        # The bounded read does not raise IncompleteRead when the server
+        # closes before its declared Content-Length, so a truncated answer
+        # that still parses must be refused by the outstanding-bytes check,
+        # not stored as the new window.
+        candles.fetch("tiny", 7)
+        self.assertEqual(len(candles.rows("tiny", 7)), 8)
+        self.fake.candles(1)
+        self.fake.declared_length = len(json.dumps(self.fake.rows).encode()) + 100
+        with self.assertRaises(hand.HandError) as caught:
+            candles.fetch("tiny", 7)
+        self.assertIn("truncated", str(caught.exception))
         self.assertEqual(len(candles.rows("tiny", 7)), 8)
 
     def test_a_negative_price_or_non_positive_timestamp_is_an_error_and_keeps_the_stored_window(self) -> None:

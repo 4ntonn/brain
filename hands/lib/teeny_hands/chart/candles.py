@@ -83,7 +83,7 @@ def open_db() -> sqlite3.Connection:
 def fetch(coin: str, days: int) -> dict[str, Any]:
     """Fetch `days` of OHLC candles for `coin` and replace the stored window.
 
-    Returns `{"coin", "days", "candles"}`. A bad answer (over a megabyte,
+    Returns `{"coin", "days", "candles"}`. A bad answer (over a megabyte, truncated,
     not a list, an empty list, or a row that is not a five-tuple of
     numbers, has a non-positive timestamp, or has a negative price)
     raises HandError and stores nothing.
@@ -100,6 +100,12 @@ def fetch(coin: str, days: int) -> dict[str, Any]:
             body = response.read(_MAX_RESPONSE_BYTES + 1)
             if len(body) > _MAX_RESPONSE_BYTES:
                 raise hand.HandError("chart: answer too large from the endpoint")
+            if getattr(response, "length", None):
+                # The bounded read does not raise IncompleteRead the way a
+                # whole read did: bytes still outstanding mean the server
+                # closed before its declared Content-Length, so what
+                # arrived is a truncated answer, not a window to store.
+                raise hand.HandError("chart: truncated answer from the endpoint")
             payload = json.loads(body or b"[]")
     except hand.HandError:
         raise
