@@ -152,7 +152,7 @@ describe("checkSnapshot", () => {
                                           { kind: "x.reply", count: 3 },
                                           { kind: "x.repost", count: 1 },
                                                     ],
-                                        window: { from: "2026-11-28T00:00:00Z", count: 99, complete: false },
+                                        window: { from: "2026-11-28T00:00:00Z", count: 5, complete: false },
                             },
                   }),
                 ).toBeUndefined()
