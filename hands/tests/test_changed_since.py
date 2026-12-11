@@ -148,6 +148,22 @@ class ChangedSinceTest(unittest.TestCase):
             self.assertEqual(result["reason"], "missing_or_corrupt_state")
             self.assertTrue(self.read(T0)["changed"])
 
+    def test_state_whose_last_look_is_in_the_future_is_corrupt(self):
+        # Shifting both times a year out keeps next_at at last_at plus
+        # the gap, but the writer only ever stamps a look that already
+        # happened: trusting it would keep the check silent for a year,
+        # far past the twelve-hour cap. Corrupt is due.
+        self.read(T0)
+        path = Path(self.directory, "queue.json")
+        original = json.loads(path.read_text())
+        path.write_text(json.dumps(dict(
+            original, last_at="2027-12-03T06:00:00Z", next_at="2027-12-03T08:00:00Z",
+        )), encoding="utf-8")
+        result = self.due("2026-12-03T06:01:00Z")
+        self.assertTrue(result["due"])
+        self.assertEqual(result["reason"], "missing_or_corrupt_state")
+        self.assertTrue(self.read(T0)["changed"])
+
     def test_out_of_range_offset_time_is_unusable_not_a_crash(self):
         for bad in ("9999-12-31T23:59:59-14:00", "0001-01-01T00:00:00+14:00"):
             self.assertIsNone(changed_since.parse_time(bad))

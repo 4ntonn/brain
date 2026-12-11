@@ -67,7 +67,7 @@ def valid_name(value):
     return value
 
 
-def load_state(path):
+def load_state(path, at):
     try:
         raw = path.read_text(encoding="utf-8")
         if len(raw) > 65536:
@@ -89,6 +89,12 @@ def load_state(path):
         # check silent far past the twelve-hour cap. Corrupt is due.
         if next_at - last_at != dt.timedelta(seconds=gap_seconds):
             raise ValueError("inconsistent state")
+        # Shifting both times out together keeps that arithmetic, but the
+        # writer only ever stamps a look that already happened, so a
+        # last_at still in the future is torn or corrupt too: trusting
+        # its next_at would keep the check silent far past the cap.
+        if last_at > at:
+            raise ValueError("future state")
         return value
     except (OSError, ValueError, TypeError, KeyError, OverflowError, RecursionError, json.JSONDecodeError):
         return None
@@ -127,7 +133,7 @@ def emit(**values):
 
 def command_due(directory, name, at):
     directory.mkdir(parents=True, exist_ok=True)
-    state = load_state(directory / f"{name}.json")
+    state = load_state(directory / f"{name}.json", at)
     due = state is None or at >= parse_time(state["next_at"])
     next_at = state["next_at"] if state else None
     append_log(directory, {"at": fmt_time(at), "name": name, "kind": "due", "due": due})
@@ -145,7 +151,7 @@ def command_read(directory, name, flags, at):
     digest = hashlib.sha256(raw).hexdigest()
     path = directory / f"{name}.json"
     with locked(directory, name):
-        previous = load_state(path)
+        previous = load_state(path, at)
         changed = previous is None or previous["hash"] != digest
         if changed:
             gap = min(minimum, MAX_GAP)
