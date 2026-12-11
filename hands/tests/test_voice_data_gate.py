@@ -125,6 +125,16 @@ class VoiceDataGateTest(unittest.TestCase):
                                    "--min-own", floor], cwd=self.home, capture_output=True, text=True, timeout=60)
             self.assertEqual((proc.returncode, proc.stdout), (2, ""), floor)
 
+    def test_a_flag_named_twice_is_refused_instead_of_keeping_the_last(self):
+        self.mix(85)
+        for args in (("--data", "data.jsonl"), ("--min-own", "0.99", "--min-own", "0.05"),
+                     ("--log", "work/a.jsonl", "--log", "work/b.jsonl")):
+            proc = subprocess.run([sys.executable, "-I", str(TOOL), "--data", "data.jsonl", "--manifest", "labels.json",
+                                   *args], cwd=self.home, capture_output=True, text=True, timeout=60)
+            self.assertEqual((proc.returncode, proc.stdout), (2, ""), args)
+            self.assertIn("given twice", proc.stderr)
+        self.assertEqual(len(self.log()), 1)
+
     def test_the_digest_changes_when_the_dataset_changes(self):
         first = self.mix(85)[1]["digest"]
         self.assertEqual(self.mix(85)[1]["digest"], first)
