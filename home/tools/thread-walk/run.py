@@ -159,7 +159,14 @@ def walk(post_id, sort="new"):
                     # One comment, one row: a reply met again (under
                     # another parent, or as a top-level comment on a
                     # later page) is the same comment, not a second one.
+                    # But the replies it carries this time may be new --
+                    # a page that overlaps an earlier one can carry a
+                    # reply the first sighting did not -- so walk them
+                    # even when the row itself is already counted, or
+                    # that reply reads as missing and its parent as
+                    # unanswered.
                     if r["id"] in seen:
+                        rec(r.get("replies") or [], dep + 1, r["id"])
                         continue
                     seen.add(r["id"])
                     rows.append({
