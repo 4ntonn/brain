@@ -505,6 +505,10 @@ class VoteTest(Scratch):
         self.assertEqual(refused.detail["rule"], "numbers")
         with self.assertRaises(hand.HandError):
             self.votes.open_vote({"text": self.TEXT, "options": [self.ids[0]]})
+        # An id too big for the ledger is a bad option, not an OverflowError
+        # out of the pending check (requests._id bounds ids the same way).
+        with self.assertRaises(hand.HandError):
+            self.votes.open_vote({"text": self.TEXT, "options": [self.ids[0], 10**30]})
         requests.skip({"id": self.ids[2], "reason": "no"})
         self.assertEqual(self.refused(self.votes.open_vote, {"text": self.TEXT, "options": self.ids[:3]}).detail["rule"], "option")
         self.assertFalse((self.root / "x-calls.jsonl").exists())  # nothing was posted
