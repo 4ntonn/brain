@@ -146,13 +146,16 @@ class FollowersTrueTest(unittest.TestCase):
     def test_stats_leaves_out_a_line_stamped_in_the_future(self):
         # A clock that jumped ahead and came back leaves a line dated after
         # the line that follows it. Rows are taken in file order, so on
-        # main that line is the window's first value (999, delta -666) and
-        # its rejected verdict is counted, for as long as its date has not
-        # arrived. Judged by order it is out of order and left out.
+        # main that line is the window's first value (999, delta -666) for
+        # as long as its date has not arrived. Judged by order it is out
+        # of order and left out. The line is an accepted one (raw equal to
+        # accepted) so load() keeps it and summary() is what leaves it
+        # out -- a lone leading rejected line would be dropped by load()
+        # before summary() ever saw it.
         self.state.parent.mkdir(parents=True)
         self.state.write_text(
             json.dumps({"at": "2999-01-01T00:00:00Z", "raw": 999, "accepted": 999,
-                        "verdict": "rejected"}) + "\n")
+                        "verdict": "accepted"}) + "\n")
         self.record(333)
         code, out = self.run_tool("stats", "--days", "7")
         self.assertEqual(code, 0)
