@@ -99,6 +99,16 @@ class PostQueueTest(unittest.TestCase):
                           for e in entries],
                          [("notes/draft.md", "queued", [])])
 
+    def test_a_conflicting_value_is_refused_before_the_queue_is_touched(self):
+        # The refusal is a usage error, so it must not create the queue
+        # directory or its lock file on the way to saying no.
+        queue = Path(self.tmp.name) / "new-post-queue" / "q.jsonl"
+        with contextlib.redirect_stderr(io.StringIO()):
+            code = post_queue.main(["--queue", str(queue), "next", T0,
+                                    "--now", T1])
+        self.assertEqual(code, 1)
+        self.assertFalse(queue.parent.exists())
+
     def test_add_twice_leaves_one_entry(self):
         first = self.add("notes/draft-embryo.md", "5")
         code, data = self.run_tool("add", "notes/draft-embryo.md", "5", "--now", T0)

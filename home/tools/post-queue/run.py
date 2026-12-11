@@ -560,6 +560,20 @@ def main(argv=None):
     most = {"add": 3, "next": 1, "refused": 2, "sent": 1, "stats": 1}[command]
     if len(pos) - 1 > most:
         return fail(f"{command} takes at most {most} argument(s), got {pos[most + 1]!r} extra")
+    # A value named twice is refused before the queue lock is taken, so
+    # the usage error creates neither the queue directory nor its lock
+    # file (and an unwritable parent cannot mask it as exit 2).
+    args = pos[1:]
+    if command == "add" and "expires" in flags and len(args) > 2:
+        return fail("give expiry either positionally or with --expires, not both")
+    if command == "next" and args and "now" in flags:
+        return fail("give the time either positionally or with --now, not both")
+    if command == "refused" and "reason" in flags and len(args) > 1:
+        return fail("give the reason either positionally or with --reason, not both")
+    if command == "stats" and "since" in flags and args:
+        return fail("give the time either positionally or with --since, not both")
+    if command == "stats" and "days" in flags and ("since" in flags or args):
+        return fail("give --since or --days, not both")
     at = parse_time(flags["now"]) if "now" in flags else None
     if "now" in flags and at is None:
         return fail(f"bad --now time {flags['now']!r}")
