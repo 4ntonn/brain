@@ -630,6 +630,7 @@ class AuditTest(StoryScratch):
         try:
             for stored, why in (('{"wallet_payments:1": true}', "the beat cites nothing"),
                                 ("123", "the beat cites nothing"),
+                                ("[" * 10000 + "]" * 10000, "the beat cites nothing"),
                                 ('[123, "wallet_payments:1"]', "not a source ref")):
                 conn.execute("UPDATE story_beats SET refs = ?", (stored,))
                 conn.commit()
