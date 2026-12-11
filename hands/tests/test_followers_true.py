@@ -264,6 +264,21 @@ class FollowersTrueTest(unittest.TestCase):
                                  "verdict": "accepted"}) + "\n")
         self.assertEqual(self.record(1)["verdict"], "accepted", "only four good readings, so still warming up")
 
+    def test_a_stored_line_whose_accepted_value_disagrees_with_its_verdict_is_skipped(self):
+        # An accepted line accepts its own reading and a rejected line
+        # keeps the series' last accepted value, so a stored line whose
+        # accepted value is neither is corrupt: trusting it would move
+        # the series to a number no reading ever gave (and the pending
+        # rejected line would confirm the next low reading outright).
+        self.series(333, 334, 333, 333, 335)
+        with self.state.open("a") as fh:
+            fh.write(json.dumps({"at": "2026-12-06T00:00:00Z", "raw": 19, "accepted": 888888,
+                                 "verdict": "rejected", "pending": True}) + "\n")
+            fh.write(json.dumps({"at": "2026-12-07T00:00:00Z", "raw": 336, "accepted": 999999,
+                                 "verdict": "accepted"}) + "\n")
+        out = self.record(19)
+        self.assertEqual((out["verdict"], out["accepted"]), ("rejected", 335))
+
     def lines_kept(self):
         out = []
         for line in self.state.read_bytes().splitlines():
