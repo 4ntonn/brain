@@ -315,6 +315,19 @@ class ProposeRefusalTest(Scratch):
         self.refused("check_params", check={"kind": "stimuli_count", "params": {"kind": "mention", "at_least": 1.5}})
         self.refused("check_params", check={"kind": "stats_delta", "code": "x", "params": {}})
 
+    def test_a_metric_kind_or_repo_with_a_trailing_newline_is_refused(self):
+        # "$" in these patterns also matches before a final newline, so
+        # "followers\n" used to be stored as-is and never match a stats row,
+        # a stimulus kind or a GitHub repo: the goal could only fail at its
+        # deadline instead of being refused at proposal.
+        self.refused("check_params", check={"kind": "stats_delta",
+                                            "params": {"source": "x", "metric": "followers\n", "at_least": 10}})
+        self.refused("check_params", check={"kind": "stimuli_count",
+                                            "params": {"kind": "mention\n", "at_least": 1}})
+        self.refused("check_params", check={"kind": "pr_merged",
+                                            "params": {"repo": "tiny-terminal/brain\n"}})
+        self.assertEqual(ledger.all_goals(), [])
+
     def test_bad_goal_fields_are_refused(self):
         self.refused("invalid", component="fame")
         self.refused("invalid", channel="tiktok")

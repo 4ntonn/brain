@@ -45,9 +45,9 @@ Json = dict[str, Any]
 
 COMPONENTS = ("attention", "tiny", "money", "capability", "shipped", "world")
 STATS_SOURCES = ("x", "moltbook", "github")
-_METRIC = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
-_KIND = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
-_REPO = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
+_METRIC = re.compile(r"^[a-z][a-z0-9_]{0,39}\Z")
+_KIND = re.compile(r"^[a-z][a-z0-9_]{0,31}\Z")
+_REPO = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}\Z")
 _LOGIN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\Z")
 USDC_MICRO = 1_000_000
 MAX_AMOUNT = 1_000_000_000
