@@ -48,7 +48,7 @@ STATS_SOURCES = ("x", "moltbook", "github")
 _METRIC = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 _KIND = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
 _REPO = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$")
-_LOGIN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$")
+_LOGIN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\Z")
 USDC_MICRO = 1_000_000
 MAX_AMOUNT = 1_000_000_000
 
@@ -242,7 +242,10 @@ def _stats_params(p: Mapping[str, Any]) -> Json:
 def _pr_params(p: Mapping[str, Any]) -> Json:
     out = {"repo": _pattern(p, "repo", _REPO, "OWNER/REPO")}
     if p.get("author") is not None:
-        out["author"] = _pattern(p, "author", _LOGIN, "a GitHub login").lstrip("@")
+        author = p["author"]
+        if isinstance(author, str):
+            author = author.removeprefix("@")
+        out["author"] = _pattern({"author": author}, "author", _LOGIN, "a GitHub login")
     return out
 
 
