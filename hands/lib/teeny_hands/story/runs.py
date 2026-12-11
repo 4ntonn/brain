@@ -169,12 +169,17 @@ def _intent_text(intent: Any) -> str:
     text = json.dumps(intent, ensure_ascii=False)
     if len(text) <= MAX_INTENT_CHARS:
         return text
-    head = text[:MAX_INTENT_CHARS]
-    while True:
-        kept = json.dumps({"truncated": True, "intent": head}, ensure_ascii=False)
-        if len(kept) <= MAX_INTENT_CHARS:
-            return kept
-        head = head[:max(0, len(head) - (len(kept) - MAX_INTENT_CHARS))]
+    # The longest head whose record still fits: shrinking by the excess
+    # overshoots when the head needs heavy escaping (every quote doubles),
+    # emptying it, so search the prefix length instead.
+    lo, hi = 0, min(len(text), MAX_INTENT_CHARS)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if len(json.dumps({"truncated": True, "intent": text[:mid]}, ensure_ascii=False)) <= MAX_INTENT_CHARS:
+            lo = mid
+        else:
+            hi = mid - 1
+    return json.dumps({"truncated": True, "intent": text[:lo]}, ensure_ascii=False)
 
 
 def _intent(raw: str | None) -> Any:
