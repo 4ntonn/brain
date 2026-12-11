@@ -572,3 +572,20 @@ class VoteTest(Scratch):
         env = dict(os.environ)
         done = subprocess.run([sys.executable, str(HAND), "vote"], capture_output=True, text=True, env=env, timeout=60)
         self.assertEqual((done.returncode, json.loads(done.stdout)["vote"]), (0, None))
+
+
+    def test_the_last_vote_is_the_last_posted_not_the_last_seen(self):
+        # ann posts "1", then "2"; I only see the "1" later, on a backfill.
+        # Her last vote is the "2" she posted last, not the "1" I saw last.
+        self.opened()
+        conn = hand.db()
+        conn.executemany(
+            "INSERT INTO x_mentions (id, author_id, author_username, conversation_id,"
+            " created_at, text, post, status, seen_at, updated_at)"
+            " VALUES (?, 'id-ann', 'ann', '5000', ?, ?, '{}', 'offered', ?, ?)",
+            [("102", "2026-09-14T07:03:20Z", "2", T0 + 300, T0 + 300),
+             ("101", "2026-09-14T07:01:40Z", "1", T0 + 400, T0 + 400)])
+        conn.close()
+        got = self.votes.current()["vote"]["so_far"]
+        self.assertEqual(got["accounts"], 1)
+        self.assertEqual([t["votes"] for t in got["tally"]], [0, 1, 0])
