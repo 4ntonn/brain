@@ -284,12 +284,18 @@ def main():
             targets.append((label, prefix)); i += 2
         elif a == "--json":
             once(a)
-            out = need_value(a); i += 2
+            out = need_value(a)
+            if not out:
+                sys.exit("--json needs a value")
+            i += 2
         elif a == "--quiet":
             quiet = True; i += 1
         elif a == "--config":
             once(a)
-            cfg = need_value(a); i += 2
+            cfg = need_value(a)
+            if not cfg:
+                sys.exit("--config needs a value")
+            i += 2
         elif a.startswith("-"):
             sys.exit(__doc__)
         elif "=" in a:
