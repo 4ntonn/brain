@@ -101,6 +101,24 @@ class EventsTest(LoreScratch):
         self.assertEqual((got[0]["repo"], got[0]["number"]), ("someone/tool", 4))
         self.assertEqual(got[1]["title"], "best tiny game")
 
+    def test_an_event_time_that_is_not_a_time_is_no_event_not_a_lost_source(self):
+        self.archive({"id": "g1c1", "gen": 1, "merged_at": iso(T0 - 60)},
+                     {"id": "g2c1", "gen": 2, "merged_at": float("inf")},
+                     {"id": "g3c1", "gen": 3, "merged_at": 10**20})
+        db = self.root / "state" / "hands.db"
+        db.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE bounties (id INTEGER PRIMARY KEY, title TEXT, status TEXT, paid_at REAL)")
+        conn.execute("INSERT INTO bounties VALUES (1, 'best tiny game', 'paid', ?)", (T0 - 7200,))
+        conn.execute("INSERT INTO bounties VALUES (2, 'torn row', 'paid', 'not-a-time')")
+        conn.execute("INSERT INTO bounties VALUES (3, 'endless', 'paid', ?)", (float("inf"),))
+        conn.commit()
+        conn.close()
+        out = events.recent(1)
+        self.assertNotIn("unavailable", out)
+        self.assertEqual([(e["kind"], e.get("gen", e.get("bounty_id"))) for e in out["events"]],
+                         [("generation", 1), ("bounty_paid", 1)])
+
     def test_an_unreadable_source_is_named_and_the_others_still_answer(self):
         self.configure(GITHUB_TOKEN=None)
         self.archive({"id": "g1c1", "gen": 1, "merged_at": iso(T0 - 60)})
