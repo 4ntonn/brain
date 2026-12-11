@@ -158,11 +158,40 @@ def runs(limit: int = LIMIT_DEFAULT, full: bool = False) -> Json:
 # `in_doubt` and says so, and nothing ever retries it.
 
 SLOT_STATUSES = ("claimed", "posting", "posted", "empty", "skipped", "failed", "in_doubt", "paused")
+#: The most of a slot's intent kept, as JSON text.
+MAX_INTENT_CHARS = 8000
+
+
+def _intent_text(intent: Any) -> str:
+    """INTENT as JSON text of at most MAX_INTENT_CHARS: whole when it fits,
+    else a truncated record carrying its head -- never the serialized JSON
+    cut off mid-string, which no reader could parse back."""
+    text = json.dumps(intent, ensure_ascii=False)
+    if len(text) <= MAX_INTENT_CHARS:
+        return text
+    head = text[:MAX_INTENT_CHARS]
+    while True:
+        kept = json.dumps({"truncated": True, "intent": head}, ensure_ascii=False)
+        if len(kept) <= MAX_INTENT_CHARS:
+            return kept
+        head = head[:max(0, len(head) - (len(kept) - MAX_INTENT_CHARS))]
+
+
+def _intent(raw: str | None) -> Any:
+    """A stored intent read back. A row cut off mid-JSON by the old cap (or
+    nested too deeply to parse) reads as the same truncated record
+    _intent_text writes, instead of crashing the claim that reports it."""
+    if not raw:
+        return None
+    try:
+        return json.loads(raw)
+    except (ValueError, RecursionError):
+        return {"truncated": True, "intent": raw[:MAX_INTENT_CHARS]}
 
 
 def _slot_row(row) -> Json:
     out = {k: row[k] for k in ("slot_id", "run_id", "status", "post_id")}
-    out["intent"] = json.loads(row["intent"]) if row["intent"] else None
+    out["intent"] = _intent(row["intent"])
     out["at"], out["updated_at"] = store.iso(row["at"]), store.iso(row["updated_at"])
     return out
 
@@ -203,7 +232,7 @@ def claim_slot(body: Any) -> Json:
                 if row is not None:
                     out["replaced"] = _slot_row(row)
         out["in_doubt"] = [{"slot_id": r["slot_id"], "run_id": r["run_id"],
-                            "intent": json.loads(r["intent"]) if r["intent"] else None} for r in doubt]
+                            "intent": _intent(r["intent"])} for r in doubt]
         return out
     finally:
         conn.close()
@@ -216,7 +245,7 @@ def mark_slot(body: Any) -> Json:
     if body["status"] not in SLOT_STATUSES:
         raise hand.HandError(f"status is one of {', '.join(SLOT_STATUSES)}")
     intent = body.get("intent")
-    text = json.dumps(intent, ensure_ascii=False)[:8000] if intent is not None else None
+    text = _intent_text(intent) if intent is not None else None
     conn = db()
     try:
         with hand.transaction(conn):
