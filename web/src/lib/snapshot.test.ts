@@ -225,6 +225,23 @@ describe("checkSnapshot", () => {
       }),
     ).toBeUndefined()
   })
+  it("refuses a live snapshot listing more latest receipts than its window counted", () => {
+    expect(
+      checkSnapshot({
+        ...HOME,
+        receipts: {
+          ...HOME.receipts,
+          head: 17,
+          latest: [
+            { seq: 17, kind: "x.post", at: "2026-11-28T00:00:00Z" },
+            { seq: 16, kind: "x.post", at: "2026-11-28T00:00:00Z" },
+          ],
+          tally: [{ kind: "x.post", count: 1 }],
+          window: { from: "2026-11-28T00:00:00Z", count: 1, complete: false },
+        },
+      }),
+    ).toBeUndefined()
+  })
   it("refuses a snapshot that repeats a receipt, a tally kind, or a stat", () => {
     const live = {
       ...HOME,

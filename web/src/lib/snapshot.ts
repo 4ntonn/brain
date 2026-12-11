@@ -131,6 +131,11 @@ function isConsistentReceipts(receipts: Record<string, unknown>): boolean {
     // head of 3 over a tally of the last 11. Head 0 is unstamped (above),
     // so only a stamped head bounds the window.
     if (head > 0 && window.count > head) return false
+    // The latest list is cut from the same receipts the window counted
+    // (assemble slices it out of them), so it cannot list more of them
+    // than the window holds: the page would show two newest receipts
+    // over a tally of one.
+    if (latest.length > window.count) return false
     if (tally.reduce((sum, row) => sum + row.count, 0) !== window.count) return false
     if (window.complete && window.count !== head) return false
     return true
