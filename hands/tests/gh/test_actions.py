@@ -54,7 +54,9 @@ class CreateRepoTest(Scratch):
         self.assertEqual(self.gh.seen, [])
 
     def test_bad_bodies(self):
-        for body in (None, {}, {"name": "a/b"}, {"name": "x", "private": "no"}, {"name": "x", "owner": "y"}):
+        self.configure(DRY_RUN="1")
+        for body in (None, {}, {"name": "a/b"}, {"name": "x", "private": "no"}, {"name": "x", "owner": "y"},
+                     {"name": "hello\n"}, {"name": "hello.git\n"}):
             with self.assertRaises(hand.HandError, msg=body):
                 actions.create_repo(body)
 
