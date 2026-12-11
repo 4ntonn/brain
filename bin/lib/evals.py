@@ -415,7 +415,7 @@ def parse_answer(answer: str) -> dict:
         raise EvalError("no JSON in the answer")
     try:
         value, _ = json.JSONDecoder().raw_decode(text[min(starts):])
-    except json.JSONDecodeError as exc:
+except (json.JSONDecodeError, RecursionError) as exc:
         raise EvalError(f"not JSON: {exc}") from None
     if isinstance(value, dict) and isinstance(value.get("text"), str) and value["text"].strip():
         return {"text": value["text"].strip()}
