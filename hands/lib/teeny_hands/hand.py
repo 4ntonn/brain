@@ -510,7 +510,7 @@ def core(method: str, params: Mapping[str, Any] | None = None, timeout: float = 
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise CoreError(f"{method}: core unreachable at {url}") from exc
     except (ValueError, RecursionError) as exc:
-      raise CoreError(f"{method}: core sent something unreadable") from exc
+        raise CoreError(f"{method}: core sent something unreadable") from exc
     if payload.get("error"):
         error = payload["error"]
         raise CoreError(f"{method}: {error.get('message', error) if isinstance(error, dict) else error}")
