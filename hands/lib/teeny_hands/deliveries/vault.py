@@ -129,7 +129,7 @@ def _number(value: Any, what: str = "delivery") -> int:
     if number < 1:
         raise hand.Refused(f"{what} is a delivery's number (hands/deliveries list)")
     if number > 2**63 - 1:
-       # Past SQLite's INTEGER range it names no delivery; binding it would
+        # Past SQLite's INTEGER range it names no delivery; binding it would
         # crash instead of refusing. The id is not echoed back: past
         # Python's int-to-string digit limit, formatting it would too.
         raise hand.Refused(f"{what} is a delivery's number (hands/deliveries list)")
