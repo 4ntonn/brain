@@ -84,6 +84,7 @@ class SourceError(Exception):
 
 def parse_args(argv: list[str], today: dt.date) -> dict:
     opts = {"days": str(DEFAULT_DAYS), "until": None, "log": False, "source": None}
+    seen: set[str] = set()
     args = list(argv)
     while args:
         arg = args.pop(0)
@@ -95,6 +96,13 @@ def parse_args(argv: list[str], today: dt.date) -> dict:
             continue
         if name not in ("days", "until", "source"):
             raise Usage(f"unknown argument {arg!r}")
+        if name in seen:
+            # Named twice, the flag has no one value: taking the last one
+            # silently discards the first, so a call that named two
+            # windows (or two sources) would count one of them and say
+            # nothing. Refuse it, in either spelling.
+            raise Usage(f"{name} named twice")
+        seen.add(name)
         if not eq:
             if not arg.startswith("--") or not args:
                 raise Usage(f"{arg} needs a value")
