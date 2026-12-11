@@ -161,6 +161,14 @@ class PrMergedTest(Scratch):
         search.assert_called_once_with("tinyhumansai/openhuman", "someone", T0)
         self.assertEqual([(m["id"], m["status"]) for m in moved], [(1, "solved")])
 
+    def test_an_author_with_a_trailing_newline_is_refused(self):
+        # "$" in the login pattern also matches before a final newline, so
+        # "@someone\n" used to be stored as "someone\n" and never match the
+        # merged PR's author. The pattern must anchor at the very end.
+        for author in ("@someone\n", "someone\n"):
+            with self.assertRaises(checks.BadParams):
+                checks._pr_params({"repo": "tinyhumansai/openhuman", "author": author})
+
     def test_a_pr_merged_before_the_goal_or_elsewhere_does_not_count(self):
         self.propose_pr(author="someone")
         stale = [pr("2026-09-13T00:00:00Z"), pr("2026-09-15T00:00:00Z", repo="other/repo")]
