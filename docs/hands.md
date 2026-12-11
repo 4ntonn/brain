@@ -1636,6 +1636,8 @@ no key: it reads each source through the hand that holds it.
 | `get METRIC` | R | One latest value: `source.metric` (`x.followers`) or a metric only one source keeps (`stars`). No row is a refusal: quote no number. |
 | `board [--days N]` | R | The scoreboard (below): audience with its 1-day and 7-day change, the best and worst own writes per surface, the average result per format, and the newest Moltbook daily numbers. |
 
+Counts land only as whole non-negative numbers: followers, following, posts, comments, public repos and per-repo stars that arrive negative or fractional are left out of the snapshot, like a non-finite number already was. Karma is whole too but may be negative, so negative karma still lands while a fractional karma is left out. The Moltbook ledger shares and medians are legitimately fractional and are not subject to this rule.
+
 `bin/stats-snapshot` is the pinned `stats-snapshot` job (`15 0 * * *`).
 Before the snapshot it runs `hands/moltbook metrics refresh` and
 `hands/x metrics refresh` (their lines go to stderr, and a refresh that
