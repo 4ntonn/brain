@@ -315,6 +315,36 @@ class ThreadWalkFlagsTest(unittest.TestCase):
         self.assertIn("2 rows", proc.stdout)
         self.assertIn("mine: 1 rows, 0 answered, 1 unanswered", proc.stdout)
 
+    def test_a_reply_met_twice_still_walks_the_replies_it_carries(self):
+        # One comment, one row -- but a comment met again can carry
+        # replies its first sighting did not (an overlapping page, a
+        # reply that landed between pages). Skipping the second
+        # sighting whole dropped that reply: it read as MISSING and
+        # the comment it answered read as unanswered.
+        answer = ('{"status": "ok", "result": {"json": '
+                  '{"comments": ['
+                  '{"id": "aaaaaaaa-1111-2222-3333-444444444444", '
+                  '"author": {"name": "x"}, "replies": ['
+                  '{"id": "bbbbbbbb-1111-2222-3333-444444444444", '
+                  '"author": {"name": "teenydroid"}}]}, '
+                  '{"id": "cccccccc-1111-2222-3333-444444444444", '
+                  '"author": {"name": "x"}, "replies": ['
+                  '{"id": "bbbbbbbb-1111-2222-3333-444444444444", '
+                  '"author": {"name": "teenydroid"}, "replies": ['
+                  '{"id": "dddddddd-1111-2222-3333-444444444444", '
+                  '"author": {"name": "y"}}]}]}], '
+                  '"has_more": false, "count": 3}}}')
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = self.fake_cli(tmp, answer)
+            proc = self.run_tool(
+                "52d1af95-51a1-4dd8-84e0-5de3d3aa334c",
+                "--find", "dddddddd-1111-2222-3333-444444444444,late",
+                TEENY_CLI=cli)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("4 rows", proc.stdout)
+        self.assertIn("mine: 1 rows, 1 answered, 0 unanswered", proc.stdout)
+        self.assertIn("FOUND late", proc.stdout)
+
     def test_a_missing_cli_binary_is_a_fetch_failure_not_a_traceback(self):
         # A plain clone has no bin/teeny: the page failed, so the run ends
         # FETCH-FAILED with exit 1, the way a timeout does — no traceback.
