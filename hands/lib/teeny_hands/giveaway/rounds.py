@@ -279,12 +279,18 @@ def collect(conn: sqlite3.Connection, row: sqlite3.Row, exclude: set[str]) -> Js
     author_cols = [c for c in ("author_created_at", "author_followers", "author_verified") if c in columns]
     extra = "".join(f", {c}" for c in author_cols)
     replies = conn.execute(
-        f"SELECT id, author_id, author_username, created_at, text, status, hold_id{extra} FROM x_mentions"
+        f"SELECT id, author_id, author_username, created_at, text, status, hold_id, post{extra} FROM x_mentions"
         " WHERE conversation_id = ? AND id != ?", (row["post_id"], row["post_id"])
     ).fetchall()
     me = publish.own_handle()
     by_author: dict[str, list[Json]] = {}
     for reply in replies:
+        try:
+            parent = json.loads(reply["post"] or "{}").get("inReplyToId")
+        except (TypeError, ValueError, AttributeError):
+            parent = None
+        if parent is not None and str(parent) != str(row["post_id"]):
+            continue
         created = eligibility.epoch(reply["created_at"])
         if created is None or created >= row["deadline"] or not reply["author_id"] or not reply["author_username"]:
             continue
