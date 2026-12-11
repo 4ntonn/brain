@@ -20,6 +20,7 @@ import datetime
 import hashlib
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 LABELS = ("own", "synthetic", "other")
@@ -55,7 +56,10 @@ def read(path, where):
 
 def squeeze(value):
     if isinstance(value, str):
-        return " ".join(value.split())
+        # NFC first: composed and decomposed forms of the same text must
+        # compare equal, or a duplicate written with combining marks
+        # slips past the duplicate and holdout-overlap checks.
+        return " ".join(unicodedata.normalize("NFC", value).split())
     if isinstance(value, list):
         return [squeeze(v) for v in value]
     if isinstance(value, dict):
