@@ -212,6 +212,21 @@ class CountTest(Base):
         self.assertEqual(out["days"][0]["originals"], 1)
         self.assertEqual(out["days"][0]["ids"], ["1"])
 
+    def test_same_seq_twice_counts_once(self):
+        # The chain gives each receipt one seq: a second line repeating a
+        # seq, even naming a different post, is that receipt again, not a
+        # second original on the day.
+        self.diary.write("2026-12-04", [
+            receipt(1, "2026-12-03T08:00:00Z", "x.post", id="201"),
+            receipt(1, "2026-12-03T09:00:00Z", "x.post", id="202"),
+            receipt(2, "2026-12-04T08:00:00Z", "github.comment", id=1),
+        ], head=2)
+        code, out, _ = self.run_tool("days=1", "until=2026-12-03")
+        self.assertEqual(code, 0)
+        self.assertEqual(out["days"][0]["originals"], 1)
+        self.assertEqual(out["days"][0]["ids"], ["201"])
+        self.assertEqual(out["skipped"], 0)
+
     def test_row_missing_created_at_or_kind_is_skipped(self):
         no_at = receipt(2, "x", "x.post", id="2")
         del no_at["at"]
