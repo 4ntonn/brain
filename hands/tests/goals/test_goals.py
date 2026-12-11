@@ -151,6 +151,16 @@ class PrMergedTest(Scratch):
             ledger.check()
         search.assert_called_once_with("tiny-terminal/brain", "tiny-terminal", T0)
 
+    def test_an_author_written_with_an_at_sign_is_the_login_without_it(self):
+        # The params reader strips a leading "@" (checks._pr_params), so a
+        # goal naming "@someone" must be accepted and searched as "someone",
+        # not refused as a bad login before the strip can happen.
+        self.propose_pr(author="@someone")
+        with mock.patch.object(checks, "merged_prs", return_value=[pr("2026-09-15T00:00:00Z")]) as search:
+            moved = ledger.check()["moved"]
+        search.assert_called_once_with("tinyhumansai/openhuman", "someone", T0)
+        self.assertEqual([(m["id"], m["status"]) for m in moved], [(1, "solved")])
+
     def test_a_pr_merged_before_the_goal_or_elsewhere_does_not_count(self):
         self.propose_pr(author="someone")
         stale = [pr("2026-09-13T00:00:00Z"), pr("2026-09-15T00:00:00Z", repo="other/repo")]

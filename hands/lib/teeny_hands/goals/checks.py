@@ -242,7 +242,10 @@ def _stats_params(p: Mapping[str, Any]) -> Json:
 def _pr_params(p: Mapping[str, Any]) -> Json:
     out = {"repo": _pattern(p, "repo", _REPO, "OWNER/REPO")}
     if p.get("author") is not None:
-        out["author"] = _pattern(p, "author", _LOGIN, "a GitHub login").lstrip("@")
+        author = p["author"]
+        if isinstance(author, str):
+            author = author.removeprefix("@")
+        out["author"] = _pattern({"author": author}, "author", _LOGIN, "a GitHub login")
     return out
 
 
