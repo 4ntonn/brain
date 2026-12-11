@@ -122,9 +122,14 @@ def _aead() -> Any:
 
 
 def _number(value: Any, what: str = "delivery") -> int:
+    # int() truncates, so 1.9 and True would both act on delivery #1 --
+    # the wrong person's sealed address. inf raises OverflowError, not
+    # ValueError, so I catch that below too.
+    if isinstance(value, bool) or (isinstance(value, float) and not value.is_integer()):
+        raise hand.Refused(f"{what} is a delivery's number (hands/deliveries list)")
     try:
         number = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise hand.Refused(f"{what} is a delivery's number (hands/deliveries list)") from None
     if number < 1:
         raise hand.Refused(f"{what} is a delivery's number (hands/deliveries list)")
