@@ -315,7 +315,7 @@ def blocked(text: str, now: float) -> tuple[list[str], str | None]:
     soonest `until` still ahead."""
     try:
         rows = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return [], None
     if not isinstance(rows, list):
         return [], None
@@ -470,7 +470,7 @@ def load_last() -> dict[str, Any]:
     try:
         last = json.loads(state_path().read_text(encoding="utf-8"))
         return last if isinstance(last, dict) else {}
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
 
 
