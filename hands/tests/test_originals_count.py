@@ -106,6 +106,19 @@ class CountTest(Base):
                 self.assertEqual(code, 2)
                 self.assertIn("until", err)
 
+    def test_a_flag_named_twice_is_a_usage_error_not_the_last_one(self):
+        # --days=2 --days=5 used to count 5 days and say nothing: the first
+        # value was discarded, so a call that named two windows got one of
+        # them silently. The same for until and source, in either spelling.
+        for argv in (("--days=2", "--days=5"), ("days=2", "--days", "5"),
+                     ("--until=yesterday", "--until=2026-12-03"),
+                     ("--source", str(self.diary.root), f"source={self.diary.root}")):
+            with self.subTest(argv=argv):
+                code, out, err = self.run_tool(*argv)
+                self.assertEqual(code, 2)
+                self.assertIsNone(out)
+                self.assertIn("twice", err)
+
     def test_until_9999_12_30_and_max_today_do_not_overflow_receipt_files(self):
         # 9999-12-30 passes parse_args (end + 1 day == 9999-12-31), so
         # receipt_files must stop at last without computing date.max + 1 day.
