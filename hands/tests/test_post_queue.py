@@ -75,6 +75,30 @@ class PostQueueTest(unittest.TestCase):
         self.assertEqual([(e["ref"], e["status"]) for e in entries],
                          [("notes/draft.md", "queued")])
 
+    def test_a_value_named_twice_is_refused_not_discarded(self):
+        # The plain-word form and the flag form name the same value, so
+        # giving both used to discard one silently: `refused <id> voice
+        # --reason gap` recorded a retryable gap refusal instead of the
+        # needs-rewrite the voice word asked for. A repeated flag and a
+        # flag that belongs to another command were discarded the same way.
+        entry = self.add("notes/draft.md")
+        for argv in (["next", T0, "--now", T1],
+                     ["refused", entry["id"], "voice", "--reason", "gap",
+                      "--now", T0],
+                     ["stats", T0, "--since", T1],
+                     ["refused", entry["id"], "--reason", "voice",
+                      "--reason", "gap", "--now", T0],
+                     ["next", "--now", T0, "--now", T1],
+                     ["sent", entry["id"], "--reason", "gap", "--now", T0],
+                     ["next", "--kind", "release", "--now", T0]):
+            with self.subTest(argv=argv):
+                code, _ = self.run_tool(*argv)
+                self.assertEqual(code, 1)
+        entries = post_queue.load_queue(self.queue)
+        self.assertEqual([(e["ref"], e["status"], e["refusals"])
+                          for e in entries],
+                         [("notes/draft.md", "queued", [])])
+
     def test_add_twice_leaves_one_entry(self):
         first = self.add("notes/draft-embryo.md", "5")
         code, data = self.run_tool("add", "notes/draft-embryo.md", "5", "--now", T0)

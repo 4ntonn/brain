@@ -236,7 +236,11 @@ def close_expired(entries, at):
 
 
 def split_flags(argv):
-    """Split --flag value pairs out of argv; the rest are positionals."""
+    """Split --flag value pairs out of argv; the rest are positionals.
+
+    A flag given twice raises ValueError: keeping only the last value
+    would silently discard the first, so `--reason voice --reason gap`
+    recorded a refusal nobody asked for."""
     flags = {}
     positional = []
     i = 0
@@ -244,6 +248,8 @@ def split_flags(argv):
         arg = argv[i]
         if arg in ("--queue", "--now", "--reason", "--since", "--days",
                    "--kind", "--ready", "--expires") and i + 1 < len(argv):
+            if arg[2:] in flags:
+                raise ValueError(f"{arg} given twice")
             flags[arg[2:]] = argv[i + 1]
             i += 2
         else:
@@ -340,8 +346,10 @@ def cmd_add(flags, pos, at):
 
 
 def cmd_next(flags, pos, at):
+    if pos and "now" in flags:
+        return fail("give the time either positionally or with --now, not both")
     when = at
-    if pos and "now" not in flags:
+    if pos:
         when = parse_time(pos[0])
         if when is None:
             return fail(f"bad time {pos[0]!r}")
@@ -373,6 +381,8 @@ def cmd_refused(flags, pos, at):
     if not pos:
         return fail("usage: refused <id> [--reason gap|cap|voice|other]")
     entry_id = pos[0]
+    if "reason" in flags and len(pos) > 1:
+        return fail("give the reason either positionally or with --reason, not both")
     reason = flags.get("reason") or (pos[1] if len(pos) > 1 else None)
     if reason not in REASONS:
         return fail(f"reason must be one of {', '.join(REASONS)}, got {reason!r}")
@@ -437,6 +447,8 @@ def cmd_sent(flags, pos, at):
 
 
 def cmd_stats(flags, pos, at):
+    if "since" in flags and pos:
+        return fail("give the time either positionally or with --since, not both")
     since_text = flags["since"] if "since" in flags else (pos[0] if pos else None)
     if since_text is not None and "days" in flags:
         return fail("give --since or --days, not both")
@@ -524,11 +536,23 @@ COMMANDS = {
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    flags, pos = split_flags(argv)
+    try:
+        flags, pos = split_flags(argv)
+    except ValueError as e:
+        return fail(str(e))
     if not pos or pos[0] not in COMMANDS:
         print("usage: post-queue <add|next|refused|sent|stats> ...", file=sys.stderr)
         return 1
     command = pos[0]
+    # A flag that belongs to another command is a mistyped command, not
+    # a word to discard: `sent <id> --reason gap` used to close the
+    # entry and `next --kind release` answered as if unfiltered.
+    allowed = {"add": {"kind", "ready", "expires"}, "next": set(),
+               "refused": {"reason"}, "sent": set(),
+               "stats": {"since", "days"}}[command] | {"queue", "now"}
+    for flag in flags:
+        if flag not in allowed:
+            return fail(f"--{flag} does not belong to {command}")
     # A word past the command's own arguments is a mistyped command,
     # not a word to discard: `sent <id> later` used to close the entry
     # and `add <ref> 0 <expiry> urgent` queued it, both looking like
