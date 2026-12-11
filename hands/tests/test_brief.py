@@ -148,7 +148,7 @@ class BriefTest(unittest.TestCase):
     def test_an_id_too_big_for_the_ledger_is_refused_not_a_crash(self):
         # SQLite INTEGER is signed 64-bit; an id past it names no brief, so
         # post refuses it instead of dying on the binding.
-        for bad in (2**63, 10**30, -(2**63) - 1):
+        for bad in (2**63, 10**30, 10**4300, -(2**63) - 1):
             with self.assertRaises(hand.Refused):
                 briefs.post({"id": bad, "text": "hello"})
             with self.assertRaises(hand.Refused):
