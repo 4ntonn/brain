@@ -144,12 +144,12 @@ class GiveawayCase(Scratch):
 
     def reply(self, post_id: str, handle: str, text: str, at: float, *, user_id: str | None = None,
               created: str | None = OLD, followers: int | None = 500, status: str = "pending",
-              hold_id: int | None = None, conversation: str = ROUND_POST) -> str:
+              hold_id: int | None = None, conversation: str = ROUND_POST, parent: str = ROUND_POST) -> str:
         user_id = user_id or f"u{abs(hash(handle)) % 10**9}"
         conn = mentions._db()
         try:
             post = {"id": post_id, "text": text, "authorId": user_id, "authorUsername": handle,
-                    "conversationId": conversation, "createdAt": iso(at)}
+                    "conversationId": conversation, "inReplyToId": parent, "createdAt": iso(at)}
             conn.execute(
                 "INSERT INTO x_mentions (id, author_id, author_username, conversation_id, created_at, text, post, status,"
                 " hold_id, seen_at, updated_at, author_created_at, author_followers, author_verified)"
