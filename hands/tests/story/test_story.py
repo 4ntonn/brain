@@ -618,6 +618,29 @@ class AuditTest(StoryScratch):
         whys = {u["why"] for u in audit.audit("count")["storylines"][0]["unsourced"]}
         self.assertEqual(whys, {"the post is not in the X ledger", "the beat cites nothing"})
 
+    def test_stored_refs_that_are_not_a_list_of_refs_are_unsourced_not_clean_or_a_crash(self):
+        # store.beat writes refs as a list of strings, but the column is
+        # just JSON: an older or torn write can hold another shape. A
+        # mapping's keys must not be read as the refs it names (that
+        # called the beat clean), a bare number must not crash the
+        # audit, and a non-string entry is flagged while the real refs
+        # beside it still resolve.
+        store.beat(BEAT)
+        conn = store.db()
+        try:
+            for stored, why in (('{"wallet_payments:1": true}', "the beat cites nothing"),
+                                ("123", "the beat cites nothing"),
+                                ('[123, "wallet_payments:1"]', "not a source ref")):
+                conn.execute("UPDATE story_beats SET refs = ?", (stored,))
+                conn.commit()
+                got = audit.audit("rent")
+                rent = got["storylines"][0]
+                self.assertEqual([u["why"] for u in rent["unsourced"]], [why], stored)
+                self.assertFalse(got["clean"], stored)
+            self.assertEqual(rent["refs"], 2)
+        finally:
+            conn.close()
+
     def test_every_desk_source_resolves(self):
         conn = self.conn(records.SCHEMA)
         conn.execute("INSERT INTO people_promises (surface, who, what, made_at, due_at, status, closed_at) VALUES"
