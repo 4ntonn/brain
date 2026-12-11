@@ -211,6 +211,24 @@ describe("checkSnapshot", () => {
                   }),
                 ).toBeTruthy()
     })
+  it("refuses a live snapshot with a tally but no window", () => {
+    expect(
+      checkSnapshot({
+        ...HOME,
+        receipts: {
+          ...HOME.receipts,
+          head: 17,
+          latest: [{ seq: 17, kind: "x.post", at: "2026-11-28T00:00:00Z" }],
+          tally: [
+            { kind: "x.post", count: 7 },
+            { kind: "x.reply", count: 3 },
+            { kind: "x.repost", count: 1 },
+        ],
+          window: undefined,
+        },
+      }),
+  ).toBeUndefined()
+  })
   })
 
 describe("building the snapshot", () => {
