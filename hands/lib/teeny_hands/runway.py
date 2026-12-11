@@ -45,7 +45,7 @@ def tiers(path: Path | None = None) -> list[Json]:
     """The tiers, lowest `below_days` first. A file that does not parse is an
     error, not an empty list: frozen config never fails open."""
   # A UTF-8 BOM is how some editors save the file, not part of its first
-  # key: left on, tomllib will not parse it.
+      # key: left on, tomllib will not parse it.
     data = tomllib.loads((path or TIERS_FILE).read_text().removeprefix("\ufeff"))
     out = []
     for name, tier in (data.get("tiers") or {}).items():
