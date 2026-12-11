@@ -56,7 +56,9 @@ MIN_GAP_DAYS = 6
 MIN_OPTIONS, MAX_OPTIONS = 2, 4
 TEXT_MAX = 280
 #: A reply's vote: after any leading @handles, a number first.
-_VOTE = re.compile(r"^(?:@\w+[\s,:]*)*(?:vote\s*[:#]?\s*)?#?([1-9])(?!\d)", re.IGNORECASE)
+# A decimal ("2.5", "2,5") is a rating, not option 2: the number must not
+# run into a fraction. A full stop ending the reply ("2.") still counts.
+_VOTE = re.compile(r"^(?:@\w+[\s,:]*)*(?:vote\s*[:#]?\s*)?#?([1-9])(?!\d)(?![.,]\d)", re.IGNORECASE)
 
 
 def db() -> sqlite3.Connection:
