@@ -192,9 +192,9 @@ def evm_rpc(chain: str, method: str, params: list[Any]) -> Any:
     except (urllib.error.URLError, OSError, ValueError) as exc:
         failure = f"could not reach {chain} RPC for {method} ({type(getattr(exc, 'reason', exc)).__name__})"
     except RecursionError:
-      # A body nested past the JSON decoder's limit is an unreadable
-      # answer, not a crash out of the read.
-      failure = f"{chain} RPC {method} sent something unreadable"
+        # A body nested past the JSON decoder's limit is an unreadable
+        # answer, not a crash out of the read.
+        failure = f"{chain} RPC {method} sent something unreadable"
     if failure is not None:
         raise hand.HandError(failure)
     if not isinstance(payload, dict):
