@@ -467,9 +467,7 @@ class ThreadWalkFlagsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertNotIn("Traceback", proc.stderr)
         self.assertIn("FETCH-FAILED", proc.stdout)
-
-
-        def test_a_thread_or_find_named_twice_is_walked_and_reported_once(self):
+    def test_a_thread_or_find_named_twice_is_walked_and_reported_once(self):
         thread = "aaaaaaaa-1111-2222-3333-444444444444"
         find = "bbbbbbbb-1111-2222-3333-444444444444"
         answer = ('{"status": "ok", "result": {"json": {"comments": [], '
