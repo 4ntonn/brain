@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from wallet.support import DAY, OWN, T0, TINY, USDC_DEVNET, VENDOR, Failure, Scratch, token_accounts
 from teeny_hands import hand  # noqa: E402
-from teeny_hands.wallet import pay, reads, store  # noqa: E402
+from teeny_hands.wallet import pay, reads, solana, store  # noqa: E402
 
 
 def iso(at: float) -> str:
@@ -206,3 +206,16 @@ class ReadsTest(Scratch):
             store.update(conn, pid, status=status)
         self.assertEqual(store.spent_since(conn, 0), 0)
         conn.close()
+
+    def test_a_solana_rpc_answer_nested_too_deeply_is_a_hand_error_not_a_crash(self):
+        # A body nested past the JSON decoder's recursion limit raises
+            # RecursionError, not ValueError: still an unreadable answer,
+            # not a traceback out of the read.
+            from unittest import mock
+
+        response = mock.MagicMock()
+response.__enter__.return_value.read.return_value = b"[" * 10000 + b"]" * 10000
+        with mock.patch.object(solana.urllib.request, "urlopen", return_value=response):
+            with self.assertRaises(hand.HandError) as caught:
+                solana.rpc("devnet", "getBalance", ["x"])
+            self.assertIn("sent something unreadable", str(caught.exception))
