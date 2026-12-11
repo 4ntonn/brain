@@ -1073,6 +1073,14 @@ class JudgeAnswerRead(unittest.TestCase):
     def test_a_good_answer_still_reads(self):
         got = evals.verdict("{\"better\": \"1\", \"breaks\": {\"1\": [], \"2\": []}, \"notes\": \"ok\"}")
         self.assertEqual((got["better"], got["usable"]), ("1", True))
+        class DraftAnswerRead(unittest.TestCase):
+            def test_an_answer_nested_too_deeply_is_unusable_not_a_crash(self):
+                deep = '{"text": ' + '[' * 20000 + ']' * 20000 + '}'
+                with self.assertRaises(evals.EvalError):
+                    evals.parse_answer(deep)
+
+    def test_a_good_answer_still_reads(self):
+        self.assertEqual(evals.parse_answer('{"text": "hi"}'), '{"text": "hi"}')
 
 
 if __name__ == "__main__":
