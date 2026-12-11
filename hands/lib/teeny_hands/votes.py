@@ -58,7 +58,9 @@ TEXT_MAX = 280
 #: A reply's vote: after any leading @handles, a number first.
 # A decimal ("2.5", "2,5") is a rating, not option 2: the number must not
 # run into a fraction. A full stop ending the reply ("2.") still counts.
-_VOTE = re.compile(r"^(?:@\w+[\s,:]*)*(?:vote\s*[:#]?\s*)?#?([1-9])(?!\d)(?![.,]\d)", re.IGNORECASE)
+# The handle run is possessive, so a refused decimal cannot backtrack into
+# a handle's last digit ("@a1, 2.5" is no vote, not a vote for 1).
+_VOTE = re.compile(r"^(?:@\w++[\s,:]*+)*+(?:vote\s*[:#]?\s*)?#?([1-9])(?!\d)(?![.,]\d)", re.IGNORECASE)
 
 
 def db() -> sqlite3.Connection:
