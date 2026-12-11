@@ -110,6 +110,8 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 1, output: 1, reasoning: 2, cached: 0, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 1, output: 1, reasoning: 0, cached: 2, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 0.5, output: 1, reasoning: 0, cached: 0, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
+      // A total that is not input plus output is not a real count.
+      { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 5, output: 5, reasoning: 0, cached: 0, total: 0 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
     ]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json(payload)))
       const totals = await loadTotals()
