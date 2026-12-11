@@ -376,7 +376,9 @@ def main():
     # A uuid is case-insensitive, so an uppercase one is a full uuid,
     # not a short id; lower it so the API path and the row matching
     # below see the one spelling the rows carry.
-    threads = [t.lower() for t in threads if t not in bad]
+    # UUIDs are case-insensitive: the same thread named twice (in any
+    # case) is walked once, not once per spelling.
+    threads = list(dict.fromkeys(t.lower() for t in threads if t not in bad))
     if not threads:
         sys.exit(f"no walkable thread ids"
                  + (f" ({len(bad)} short id(s) skipped)" if bad else "")
@@ -386,7 +388,8 @@ def main():
         if not UUID_RE.match(prefix):
             print(f"SHORT-ID {label} ({prefix}): not a full uuid; full ids "
                   f"come only from a fresh live listing, never from memory")
-    targets = [(l, p.lower()) for l, p in targets if UUID_RE.match(p)]
+    # A find target named by both --find and the config is reported once.
+    targets = list(dict.fromkeys((l, p.lower()) for l, p in targets if UUID_RE.match(p)))
     if not threads and not targets:
         sys.exit(1)
     blob, failed = {}, False
