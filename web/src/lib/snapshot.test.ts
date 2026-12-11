@@ -121,7 +121,115 @@ describe("checkSnapshot", () => {
       }),
     ).toBeTruthy()
   })
-})
+  it("refuses a live snapshot whose head is below its newest latest seq", () => {
+        expect(
+                checkSnapshot({
+                          ...HOME,
+                          receipts: {
+                                      ...HOME.receipts,
+                                      head: 3,
+                                      latest: [{ seq: 17, kind: "x.post", at: "2026-11-28T00:00:00Z" }],
+                                      tally: [
+                                        { kind: "x.post", count: 7 },
+                                        { kind: "x.reply", count: 3 },
+                                        { kind: "x.repost", count: 1 },
+                                                  ],
+                                      window: { from: "2026-11-28T00:00:00Z", count: 11, complete: false },
+                          },
+                }),
+              ).toBeUndefined()
+  })
+    it("refuses a live snapshot whose tally rows do not add up to window.count", () => {
+          expect(
+                  checkSnapshot({
+                            ...HOME,
+                            receipts: {
+                                        ...HOME.receipts,
+                                        head: 17,
+                                        latest: [{ seq: 17, kind: "x.post", at: "2026-11-28T00:00:00Z" }],
+                                        tally: [
+                                          { kind: "x.post", count: 7 },
+                                          { kind: "x.reply", count: 3 },
+                                          { kind: "x.repost", count: 1 },
+                                                    ],
+                                        window: { from: "2026-11-28T00:00:00Z", count: 99, complete: false },
+                            },
+                  }),
+                ).toBeUndefined()
+    })
+    it("refuses a live snapshot with a complete window whose count is not head", () => {
+          expect(
+                  checkSnapshot({
+                            ...HOME,
+                            receipts: {
+                                        ...HOME.receipts,
+                                        head: 17,
+                                        latest: [{ seq: 17, kind: "x.post", at: "2026-11-28T00:00:00Z" }],
+                                        tally: [
+                                          { kind: "x.post", count: 7 },
+                                          { kind: "x.reply", count: 3 },
+                                          { kind: "x.repost", count: 1 },
+                                                    ],
+                                        window: { from: "2026-11-28T00:00:00Z", count: 11, complete: true },
+                            },
+                  }),
+                ).toBeUndefined()
+    })
+    it("accepts a live snapshot whose receipts figures agree with each other", () => {
+          expect(
+                  checkSnapshot({
+                            ...HOME,
+                            receipts: {
+                                        ...HOME.receipts,
+                                        head: 17,
+                                        latest: [{ seq: 17, kind: "x.post", at: "2026-11-28T00:00:00Z" }],
+                                        tally: [
+                                          { kind: "x.post", count: 7 },
+                                          { kind: "x.reply", count: 3 },
+                                          { kind: "x.repost", count: 1 },
+                                                    ],
+                                        window: { from: "2026-11-28T00:00:00Z", count: 11, complete: false },
+                            },
+                  }),
+                ).toBeTruthy()
+    })
+    it("accepts a live snapshot with a complete window covering the whole chain", () => {
+          expect(
+                  checkSnapshot({
+                            ...HOME,
+                            receipts: {
+                                        ...HOME.receipts,
+                                        head: 11,
+                                        latest: [{ seq: 11, kind: "x.post", at: "2026-11-28T00:00:00Z" }],
+                                        tally: [
+                                          { kind: "x.post", count: 7 },
+                                          { kind: "x.reply", count: 3 },
+                                          { kind: "x.repost", count: 1 },
+                                                    ],
+                                        window: { from: "2026-11-28T00:00:00Z", count: 11, complete: true },
+                            },
+                  }),
+                ).toBeTruthy()
+    })
+  it("refuses a live snapshot with a tally but no window", () => {
+    expect(
+      checkSnapshot({
+        ...HOME,
+        receipts: {
+          ...HOME.receipts,
+          head: 17,
+          latest: [{ seq: 17, kind: "x.post", at: "2026-11-28T00:00:00Z" }],
+          tally: [
+            { kind: "x.post", count: 7 },
+            { kind: "x.reply", count: 3 },
+            { kind: "x.repost", count: 1 },
+        ],
+          window: undefined,
+        },
+      }),
+  ).toBeUndefined()
+  })
+  })
 
 describe("building the snapshot", () => {
   it("always produces a well-formed snapshot, even with GitHub unreachable", async () => {
