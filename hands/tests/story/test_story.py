@@ -388,6 +388,27 @@ class DeskTest(StoryScratch):
         self.assertEqual([i["source"] for i in items], ["file:state/health.json"])
         self.assertEqual(items[0]["what"], f"its model is not answering right now (since {store.iso(T0 - 900)})")
 
+    def test_a_health_payload_or_file_nested_too_deeply_hides_no_other_outage(self):
+        # _payload already reads a malformed stimulus payload as {} and
+        # health_now a malformed health.json as Missing, but JSON nested
+        # deeper than the parser recurses raises RecursionError, which
+        # neither catches: one such row took the whole health source down
+        # with it (every good outage hidden behind "unavailable"), and a
+        # such health.json was named RecursionError instead of not JSON.
+        self.health("alarm", "outage:100", {"failures": 2, "first_failed_at": T0 - 2 * HOUR})
+        conn = self.conn(stimuli.SCHEMA)
+        conn.execute("INSERT INTO stimuli (id, surface, kind, ref, text, payload, at, status, updated_at)"
+                     " VALUES ('health:alarm:cron:200', 'health', 'alarm', 'cron:200', 'health text', ?, ?, 'done', ?)",
+                     ("[" * 10000 + "]" * 10000, T0 - HOUR, T0 - HOUR))
+        conn.close()
+        hand.state_dir()
+        (self.root / "state" / "health.json").write_text("[" * 10000 + "]" * 10000)
+        items, got = self.items("outage")
+        self.assertEqual(sorted(i["source"] for i in items),
+                         ["stimuli:health:alarm:cron:200", "stimuli:health:alarm:outage:100"])
+        self.assertIn("health.json: state/health.json is not JSON", got["unavailable"])
+        self.assertFalse(any("RecursionError" in u for u in got["unavailable"]), got["unavailable"])
+
     def test_an_ongoing_outage_with_its_alarm_is_one_item(self):
         first = T0 - 900.5
         self.health("alarm", f"outage:{int(first)}", {"failures": 2, "first_failed_at": first})
