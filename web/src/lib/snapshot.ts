@@ -109,6 +109,22 @@ function isStatEntry(value: unknown): boolean {
   )
 }
 
+/** A live snapshot's figures must agree with each other: the chain head is
+ * the highest seq (assemble takes the max), the tally rows add up to the
+  * window's count, and a complete window covers the whole chain. */
+function isConsistentReceipts(receipts: Record<string, unknown>): boolean {
+    if (receipts.source !== 'live') return true
+    const latest = receipts.latest as Array<{ seq: number }>
+    const head = receipts.head as number
+    if (latest.some((entry) => entry.seq > head)) return false
+    const tally = receipts.tally as Array<{ count: number }>
+    const window = receipts.window as { count: number; complete: boolean } | undefined
+    if (window === undefined) return true
+    if (tally.reduce((sum, row) => sum + row.count, 0) !== window.count) return false
+    if (window.complete && window.count !== head) return false
+    return true
+}
+
 /** The snapshot if it has the expected shape, otherwise undefined. */
 export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
   if (!isObject(body) || typeof body.generatedAt !== 'string' || Number.isNaN(Date.parse(body.generatedAt))) {
@@ -136,6 +152,9 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
   ) {
     return undefined
   }
+    if (!isConsistentReceipts(receipts)) {
+          return undefined
+    }
   const stats = body.stats as Record<string, unknown>
   if (typeof stats.source !== 'string' || !STATS_SOURCES.has(stats.source) || !isGitHubUrl(stats.url)) {
     return undefined
