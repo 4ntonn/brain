@@ -258,6 +258,20 @@ class CoreTest(Scratch):
         with self.assertRaisesRegex(hand.CoreError, "unreachable"):
             hand.core("cron_list", timeout=2)
 
+    def test_a_core_answer_nested_too_deeply_is_a_core_error_not_a_crash(self):
+        # A body nested past the JSON decoder's recursion limit raises
+        # RecursionError, not ValueError: still an unreadable answer,
+        # not a traceback out of the read.
+        from unittest import mock
+
+        (self.root / "secrets" / "core.token").write_text("tok\n")
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b"[" * 10000 + b"]" * 10000
+        with mock.patch.object(hand.urllib.request, "urlopen", return_value=response):
+            with self.assertRaises(hand.CoreError) as caught:
+                hand.core("cron_list")
+            self.assertIn("sent something unreadable", str(caught.exception))
+
 
 class RunContractTest(Scratch):
     """The exit codes and JSON a caller relies on, through a real subprocess."""
