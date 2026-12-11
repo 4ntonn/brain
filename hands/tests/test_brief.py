@@ -145,6 +145,15 @@ class BriefTest(unittest.TestCase):
         with self.assertRaises(hand.Refused):
             briefs.post({"id": 1, "text": " "})
 
+    def test_an_id_too_big_for_the_ledger_is_refused_not_a_crash(self):
+        # SQLite INTEGER is signed 64-bit; an id past it names no brief, so
+        # post refuses it instead of dying on the binding.
+        for bad in (2**63, 10**30, 10**4300, -(2**63) - 1):
+            with self.assertRaises(hand.Refused):
+                briefs.post({"id": bad, "text": "hello"})
+            with self.assertRaises(hand.Refused):
+                briefs.cancel(bad)
+
     def test_the_hand_takes_add_from_the_command_line(self):
         env = dict(os.environ)
         done = subprocess.run([str(HAND), "add", "post", "about", "the", "lab"], capture_output=True, text=True, env=env)
