@@ -211,6 +211,45 @@ describe("checkSnapshot", () => {
                   }),
                 ).toBeTruthy()
     })
+  it("refuses a snapshot that repeats a receipt, a tally kind, or a stat", () => {
+    const live = {
+      ...HOME,
+      receipts: {
+        ...HOME.receipts,
+        head: 17,
+        latest: [{ seq: 17, kind: "x.post", at: "2026-11-28T00:00:00Z" }],
+        tally: [{ kind: "x.post", count: 3 }],
+        window: { from: "2026-11-28T00:00:00Z", count: 3, complete: false },
+      },
+      stats: { ...HOME.stats, stats: [{ source: "x", metric: "followers", value: 120 }] },
+    }
+    expect(checkSnapshot(live)).toBeTruthy()
+    expect(
+      checkSnapshot({
+        ...live,
+        receipts: { ...live.receipts, latest: [...live.receipts.latest, { seq: 17, kind: "x.reply", at: "2026-11-28T00:00:00Z" }] },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...live,
+        receipts: { ...live.receipts, tally: [{ kind: "x.post", count: 1 }, { kind: "x.post", count: 2 }] },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...live,
+        stats: { ...live.stats, stats: [...live.stats.stats, { source: "x", metric: "followers", value: 121 }] },
+      }),
+    ).toBeUndefined()
+    // The same metric name under another source is a different stat.
+    expect(
+      checkSnapshot({
+        ...live,
+        stats: { ...live.stats, stats: [...live.stats.stats, { source: "github", metric: "followers", value: 3 }] },
+      }),
+    ).toBeTruthy()
+  })
   it("refuses a live snapshot with a tally but no window", () => {
     expect(
       checkSnapshot({

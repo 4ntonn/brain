@@ -114,11 +114,16 @@ function isStatEntry(value: unknown): boolean {
   * add up to the window's count, and a complete window covers the whole chain.
   * A live snapshot with no window must carry no tally or latest entries, unless head is 0. */
 function isConsistentReceipts(receipts: Record<string, unknown>): boolean {
-    if (receipts.source !== 'live') return true
     const latest = receipts.latest as Array<{ seq: number }>
+    const tally = receipts.tally as Array<{ kind: string; count: number }>
+    // assemble reads one receipt per seq and tallies one row per kind, so a
+    // repeated seq or kind is a snapshot it never produced: the page would
+    // list the same receipt twice and split one kind over two tally rows.
+    if (new Set(latest.map((entry) => entry.seq)).size !== latest.length) return false
+    if (new Set(tally.map((row) => row.kind)).size !== tally.length) return false
+    if (receipts.source !== 'live') return true
     const head = receipts.head as number
     if (head > 0 && latest.some((entry) => entry.seq > head)) return false
-    const tally = receipts.tally as Array<{ count: number }>
     const window = receipts.window as { count: number; complete: boolean } | undefined
     if (window === undefined) return head === 0 || tally.length === 0 && latest.length === 0
     if (tally.reduce((sum, row) => sum + row.count, 0) !== window.count) return false
@@ -162,7 +167,14 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
   }
   if (
     stats.source === 'live' &&
-    (!realDate(stats.date) || !Array.isArray(stats.stats) || !stats.stats.every(isStatEntry))
+    (!realDate(stats.date) ||
+      !Array.isArray(stats.stats) ||
+      !stats.stats.every(isStatEntry) ||
+      // parseStats reads each source's metric once, so a repeated
+      // source-and-metric row is not a snapshot it produced: the page
+      // would show whichever of the two values it happened to find first.
+      new Set((stats.stats as Array<{ source: string; metric: string }>).map((stat) => `${stat.source}:${stat.metric}`))
+        .size !== stats.stats.length)
   ) {
     return undefined
   }
