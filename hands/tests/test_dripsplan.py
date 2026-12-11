@@ -422,6 +422,18 @@ class DripsplanTest(unittest.TestCase):
             config.read(str(path))
         self.assertIn("not valid UTF-8", ctx.exception.issues[0])
 
+    def test_a_config_saved_with_a_utf8_bom_reads(self):
+        # An editor that saves UTF-8 with a BOM (the Windows default) puts
+        # one U+FEFF before the first key. YAML allows it there; without
+        # taking it off, the first key reads as unknown ("\ufeffentries")
+        # and a good config is refused for a name nobody wrote.
+        for name, text in (("bom.yaml", "\ufeff" + GOOD),
+                           ("bom.json", "\ufeff" + GOOD_JSON)):
+            with self.subTest(name=name):
+                path = self.write(name, text)
+                got = config.validate(config.read(path), path)
+                self.assertEqual(got["weights"], [70, 30])
+
     def test_a_duplicate_json_key_is_refused(self):
         # json.loads keeps the last value silently; a config must not.
         path = self.write("dupe.json",
