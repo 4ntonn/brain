@@ -190,6 +190,41 @@ def _strip_comment(text):
     return "".join(out).rstrip()
 
 
+def _split_key(body, lineno):
+    """A mapping line's key and the rest after its colon. A quoted key is
+    the name it quotes (`"entries":` and `'entries':` are `entries`, as
+    in JSON), so the closing quote is found first and the colon after
+    it is the separator -- a colon inside the quotes is part of the name
+    being quoted, never the separator."""
+    if body[:1] in ("'", '"'):
+        quote, i = body[0], 1
+        while i < len(body):
+            ch = body[i]
+            if quote == '"' and ch == "\\":
+                i += 2
+                continue
+            if ch == quote:
+                if quote == "'" and body[i + 1:i + 2] == "'":
+                    i += 2  # '' inside is one escaped apostrophe
+                    continue
+                rest = body[i + 1:].lstrip(" \t")
+                if not rest.startswith(":"):
+                    raise ConfigError(
+                        [f"line {lineno}: expected 'key: value', got: {body!r}"])
+                try:
+                    return _scalar(body[:i + 1]), rest[1:].strip()
+                except ConfigError as err:
+                    raise ConfigError(
+                        [f"line {lineno}: {err.issues[0]}"]) from None
+            i += 1
+        raise ConfigError([f"line {lineno}: unterminated quoted key: {body!r}"])
+    if ":" not in body:
+        raise ConfigError(
+            [f"line {lineno}: expected 'key: value', got: {body!r}"])
+    key, _, rest = body.partition(":")
+    return key.strip(), rest.strip()
+
+
 def _read_yaml(text):
     """The subset of YAML this tool accepts: mappings, lists, scalars.
 
@@ -211,10 +246,7 @@ def _read_yaml(text):
                 raise ConfigError([f"line {lineno}: list item at top level"])
             current.append(_value(body[2:]))
             continue
-        if ":" not in body:
-            raise ConfigError([f"line {lineno}: expected 'key: value', got: {body!r}"])
-        key, _, rest = body.partition(":")
-        key, rest = key.strip(), rest.strip()
+        key, rest = _split_key(body, lineno)
         if indent == 0:
             if key in doc:
                 raise ConfigError([f"line {lineno}: '{key}' given twice"])

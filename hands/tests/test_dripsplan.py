@@ -434,6 +434,22 @@ class DripsplanTest(unittest.TestCase):
                 got = config.validate(config.read(path), path)
                 self.assertEqual(got["weights"], [70, 30])
 
+    def test_a_quoted_yaml_key_is_the_key_it_names(self):
+        # YAML lets a mapping key be quoted, as JSON always does: the
+        # quotes are spelling, not part of the name. Reading them as part
+        # of it refused a good config for an unknown key "\"entries\"".
+        for text in ('"entries": [a/b]\n"weights": [100]\n',
+                     "'entries': [a/b]\n'weights': [100]\n",
+                     '"entries":\n  - a/b\nweights: [100]\n'):
+            with self.subTest(text=text):
+                got = config.validate(config.read_text(text))
+                self.assertEqual(got["entries"], ["a/b"])
+                self.assertEqual(got["weights"], [100])
+        # A quoted spelling of a key already given is still a duplicate.
+        with self.assertRaises(config.ConfigError) as ctx:
+            config.read_text('entries: [a/b]\n"entries": [c/d]\nweights: [100]\n')
+        self.assertIn("line 2: 'entries' given twice", ctx.exception.issues[0])
+
     def test_a_duplicate_json_key_is_refused(self):
         # json.loads keeps the last value silently; a config must not.
         path = self.write("dupe.json",
