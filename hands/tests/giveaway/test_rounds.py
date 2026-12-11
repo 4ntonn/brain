@@ -116,6 +116,16 @@ class EntriesTest(RoundCase):
         conn.close()
         self.assertEqual(handles, {"alice", "bob", "carol", "dave", "gina"})
 
+    def test_a_reply_to_another_entry_is_not_an_entry(self):
+        self.opened()
+        self.reply("7001", "alice", f"drop #1 {address(1)}", T0 + HOUR, user_id="1")
+        self.reply("7002", "frank", f"nice one, mine is {address(6)}", T0 + 2 * HOUR, user_id="6", parent="7001")
+        rounds.entries(1)
+        conn = store.db()
+        handles = {r["handle"] for r in conn.execute("SELECT handle FROM giveaway_entries")}
+        conn.close()
+        self.assertEqual(handles, {"alice"})
+
 
 class JudgeTest(RoundCase):
     def setUp(self):
