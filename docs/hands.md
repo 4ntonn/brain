@@ -4024,7 +4024,10 @@ search`) is not on the desk; the studio reads those hands itself.
 `people_promises`, `media_assets`, `x_mentions`, `x_posts`, `stimuli` or
 `bounties`; `stats:<date>:<source>:<metric>` a `stats` row; `evolve:<id>` an
 archive entry; `file:<path>` a file inside the checkout (paths the OS cannot resolve, such as ones carrying a NUL byte or an OS path error, are reported as `no such file`). `gh:<repo>#<n>` is
-not checked offline and is listed under `unchecked`. A beat on X must also
+not checked offline and is listed under `unchecked`, but its owner must still be a shape GitHub can have (1-39 letters, digits
+and single inner hyphens, never a leading, trailing or doubled one): a
+ref whose owner breaks that shape is reported unsourced as malformed, not
+listed as unchecked. A beat on X must also
 name a post `x_posts` holds, and a beat with no refs is reported. A
 ledger table the audit cannot read (missing, the wrong schema, or a
 database it cannot open) does not crash it: refs into that table are
