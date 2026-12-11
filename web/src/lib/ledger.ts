@@ -129,6 +129,10 @@ function isNonNegativeNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
 
+function isTimestamp(value: unknown): value is string {
+  return typeof value === 'string' && !Number.isNaN(Date.parse(value))
+}
+
 /** Token and call counts are whole numbers; a fractional count is a malformed payload, not a figure to show. */
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -154,8 +158,8 @@ function isValidLaneTotals(value: unknown): value is LaneTotals {
   return (
     isCount(value.calls) &&
     isValidTokens(value.tokens) &&
-    (value.first === undefined || typeof value.first === 'string') &&
-    (value.last === undefined || typeof value.last === 'string')
+    (value.first === undefined || isTimestamp(value.first)) &&
+    (value.last === undefined || isTimestamp(value.last))
   )
 }
 
@@ -163,7 +167,7 @@ function isValidInference(value: unknown): value is Inference {
   if (!isRecord(value)) return false
   return (
     typeof value.id === 'string' &&
-    typeof value.at === 'string' &&
+    isTimestamp(value.at) &&
     (value.lane === 'mascot' || value.lane === 'brain') &&
     typeof value.source === 'string' &&
     typeof value.model === 'string' &&
@@ -190,7 +194,7 @@ export async function loadLedger(options: { limit?: number; lane?: Lane } = {}):
   const query = new URLSearchParams({ limit: String(options.limit ?? 60) })
   if (options.lane) query.set('lane', options.lane)
   const feed = await readApi<LedgerFeed>(`/ledger?${query}`, {
-    check: (body) => isRecord(body) && typeof body.generatedAt === 'string' && Array.isArray(body.entries) && body.entries.every(isValidInference) && isValidTotals(body.totals),
+    check: (body) => isRecord(body) && isTimestamp(body.generatedAt) && Array.isArray(body.entries) && body.entries.every(isValidInference) && isValidTotals(body.totals),
   })
   if (!feed) return { source: 'unavailable', generatedAt: new Date().toISOString(), entries: [] }
   return { ...feed, source: 'live' }

@@ -178,6 +178,7 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       [{ ...goodEntry, tokens: null }],
       [{ ...goodEntry, lane: "other" }],
       [{ ...goodEntry, tokens: { ...goodEntry.tokens, total: -1 } }],
+      [{ ...goodEntry, at: "not-a-date" }],
       ["not-an-entry"],
     ]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", totals: goodTotals, entries })))
@@ -189,6 +190,10 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       expect(ledger.source).toBe("unavailable")
       expect(ledger.entries).toEqual([])
     }
+
+    // A generatedAt that is not a time is no feed either, like loadMind's.
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "not-a-date", totals: goodTotals, entries: [goodEntry] })))
+    expect((await loadLedger()).source).toBe("unavailable")
 
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", totals: goodTotals, entries: [goodEntry] })))
 
@@ -215,6 +220,21 @@ describe("malformed upstream API payloads and blank env fallback", () => {
 
     const ledger = await loadLedger()
     expect(ledger.source).toBe("unavailable")
+
+    // first/last name the oldest/newest call counted; words that are not
+    // a time would sort as one in countingSince/lastCall.
+    for (const bad of [{ first: "whenever" }, { last: "whenever" }]) {
+      const totals = {
+        lanes: {
+          mascot: { calls: 1, tokens: { input: 1, output: 1, reasoning: 0, cached: 0, total: 2 }, ...bad },
+          brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } },
+        },
+        sources: {},
+      }
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", totals, entries: [] })))
+      expect((await loadTotals()).source).toBe("unavailable")
+      expect((await loadLedger()).source).toBe("unavailable")
+    }
   })
 
   it("loadMind treats malformed reflections as unavailable", async () => {
