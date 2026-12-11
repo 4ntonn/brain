@@ -149,7 +149,10 @@ function isValidTokens(value: unknown): value is Tokens {
     // Reasoning is part of output and cached is part of input (see Tokens):
     // a part larger than its whole cannot be shown as a real count.
     value.reasoning <= value.output &&
-    value.cached <= value.input
+    value.cached <= value.input &&
+    // Total is the whole of input and output (see Tokens): a total that
+    // is not their sum cannot be shown as a real count.
+    value.total === value.input + value.output
   )
 }
 
