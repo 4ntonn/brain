@@ -93,9 +93,12 @@ def row(conn: sqlite3.Connection, job_id: int) -> dict[str, Any] | None:
 
 
 def need(conn: sqlite3.Connection, job_id: Any) -> dict[str, Any]:
+    # int() truncates, so 1.9 and True would both name job #1.
+    if isinstance(job_id, bool) or (isinstance(job_id, float) and not job_id.is_integer()):
+        raise hand.Refused("job is a rent job's number (hands/rent list)")
     try:
         number = int(job_id)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise hand.Refused("job is a rent job's number (hands/rent list)") from None
     if number > 2**63 - 1:
         # Past SQLite's INTEGER range it names no job; binding it would
