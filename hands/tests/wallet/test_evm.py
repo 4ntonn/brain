@@ -120,6 +120,19 @@ class EvmPayTest(Scratch):
         self.chain.answers["eth_call"] = balance_of_call(15 * 10**6)
         self.refused(self.body(), "half_balance")
 
+    def test_an_evm_rpc_answer_nested_too_deeply_is_a_hand_error_not_a_crash(self):
+        # A body nested past the JSON decoder's recursion limit raises
+        # RecursionError, not ValueError: still an unreadable answer,
+        # not a traceback out of the read.
+        from unittest import mock
+
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b"[" * 10000 + b"]" * 10000
+        with mock.patch.object(chains.urllib.request, "urlopen", return_value=response):
+            with self.assertRaises(hand.HandError) as caught:
+                chains.evm_rpc("base", "eth_call", [])
+            self.assertIn("sent something unreadable", str(caught.exception)
+
 
 class CapsTest(Scratch):
     def test_optional_caps_stay_optional(self):
