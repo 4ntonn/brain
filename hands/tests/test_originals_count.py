@@ -227,6 +227,20 @@ class CountTest(Base):
         self.assertEqual(out["days"][0]["ids"], ["201"])
         self.assertEqual(out["skipped"], 0)
 
+    def test_quote_of_a_dropped_duplicate_seq_id_is_a_self_quote(self):
+        # The dropped duplicate does not count, but its id is still mine:
+        # quoting it later must not count as quoting someone else.
+        self.diary.write("2026-12-04", [
+            receipt(3, "2026-12-03T08:00:00Z", "x.reply", id="900"),
+            receipt(3, "2026-12-03T09:00:00Z", "x.post", id="901"),
+            receipt(4, "2026-12-03T10:00:00Z", "x.quote", id="902", quote_of="901"),
+            receipt(5, "2026-12-04T08:00:00Z", "github.comment", id=1),
+        ], head=5)
+        code, out, _ = self.run_tool("days=1", "until=2026-12-03")
+        self.assertEqual(code, 0)
+        self.assertEqual(out["days"][0]["originals"], 0)
+        self.assertEqual(out["days"][0]["ids"], [])
+
     def test_row_missing_created_at_or_kind_is_skipped(self):
         no_at = receipt(2, "x", "x.post", id="2")
         del no_at["at"]

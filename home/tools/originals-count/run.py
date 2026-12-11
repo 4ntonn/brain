@@ -335,7 +335,14 @@ def count(head_seq: int, lines: list[dict], start: dt.date, end: dt.date) -> dic
             # The chain gives each receipt one seq, so a second line with
             # a seq already read is that receipt again, whatever post id
             # it names: it neither counts a second original nor extends
-            # coverage past the day it claims.
+            # coverage past the day it claims. Its id is still one of
+            # mine, though, so a later quote of it stays a self-quote.
+            ref = row.get("ref") if isinstance(row.get("ref"), dict) else {}
+            post_id = ref.get("id")
+            if kind in ("x.post", "x.quote", "x.reply", "x.thread") \
+                    and not isinstance(post_id, bool) \
+                    and isinstance(post_id, (str, int)) and str(post_id).strip():
+                mine.add(str(post_id).strip())
             continue
         if newest is None or when > newest:
             newest = when
