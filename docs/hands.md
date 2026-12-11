@@ -2004,12 +2004,12 @@ instead, the old per-surface agents.
 
 | Verb | | Does |
 |---|---|---|
-| `add` | A | `{surface, kind, ref, text, who?, payload?}`. One event, once: unique on (surface, kind, ref). The text is capped at 4000 characters, and a `nudge` at 16000, because it carries its playbook's inputs. A `studio` event (the mind's `pitch_x`, an idea for the studio's desk) is `filed`, not `pending`: no batch ever takes it, so the mind never reads its own pitch back; `hands/story desk` shows it as one of its `ideas`. |
+| `add` | A | `{surface, kind, ref, text, who?, payload?}`. One event, once: unique on (surface, kind, ref). The text is capped at 4000 characters, and a `nudge` at 16000, because it carries its playbook's inputs. A `studio` event (the mind's `pitch_x`, an idea for the studio's desk) is `filed`, not `pending`: no batch ever takes it, so the mind never reads its own pitch back; `hands/story desk` shows it as one of its `ideas`. A `surface`, `kind` or `ref` that is not a string is refused, never filed under its repr. |
 | `take [--max N] [--chars N]` | R | Takes the oldest pending, up to N (20) and about that much text (30k; always at least one), marked `taken` under a new `tick` id; what a hand did (`hand`) comes before anything older. A batch out for an hour is taken back. |
 | `settle TICK` | A | The beat read its batch: `done` for good. |
 | `release TICK` | A | The beat failed: back to `pending`, in its old place. |
 | `counts` / `recent [--max N] [--chars N]` | R | How many in each status, and the newest of any status. `--chars` cuts each text to N characters and leaves the payload out, for a playbook input. |
-| `follow-up` | A | `{about, in_hours \| due_at, ref?}`. A reminder Teeny set itself, due within 90 days. `ref` is what it is about, in the stimuli's refs (`x:111` and `111` are one post). |
+| `follow-up` | A | `{about, in_hours \| due_at, ref?}`. A reminder Teeny set itself, due within 90 days. `ref` is what it is about, in the stimuli's refs (`x:111` and `111` are one post). An `about` that is not a string, and an `in_hours` that is a bool or too large to read, are refused. |
 | `drop-follow-up` | A | `{id}` or `{ref}`. Clears the waiting follow-ups by that id, or about that ref, so they never come due: `{"dropped": [ids]}`, empty when none was waiting. |
 | `due` | A | Raises the follow-ups now due as `self · follow_up` stimuli, once. |
 | `follow-ups` | R | The reminders still waiting, soonest first. |
