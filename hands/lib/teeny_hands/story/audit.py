@@ -140,11 +140,20 @@ def audit(key: str | None = None) -> Json:
                 if beat["surface"] == "x" and resolver.resolve(f"x_posts:{beat['post_id']}") is not None:
                     unsourced.append({"beat_id": beat["id"], "ref": f"x_posts:{beat['post_id']}",
                                       "why": "the post is not in the X ledger"})
-                if not beat["refs"]:
+                # The refs column is just JSON: an older or torn write can
+                # hold a shape store.beat never writes. Only a list cites
+                # anything -- a mapping's keys are not the refs they name,
+                # and a bare number is not a list to walk -- and an entry
+                # that is not a string is no source ref, flagged beside
+                # the real refs instead of crashing the audit on it.
+                stored = beat["refs"] if isinstance(beat["refs"], list) else []
+                if not stored:
                     unsourced.append({"beat_id": beat["id"], "ref": None, "why": "the beat cites nothing"})
-                for ref in beat["refs"]:
+                for ref in stored:
                     refs += 1
-                    why = resolver.resolve(ref)
+                    why = resolver.resolve(ref) if isinstance(ref, str) else "not a source ref"
+                    if not isinstance(ref, str):
+                        ref = None
                     if why == "unchecked":
                         unchecked.append({"storyline": row["key"], "beat_id": beat["id"], "ref": ref})
                     elif why is not None:
