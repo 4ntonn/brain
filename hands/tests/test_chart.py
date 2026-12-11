@@ -135,6 +135,18 @@ class ChartTest(unittest.TestCase):
             candles.fetch("tiny", 7)
         self.assertEqual(len(candles.rows("tiny", 7)), 8)
 
+    def test_an_oversized_answer_is_an_error_and_keeps_the_stored_window(self) -> None:
+        # A window is a few hundred candles: an answer over a megabyte is
+        # refused as it is read, not read whole into memory and only then
+        # judged, and the stored window stays.
+        candles.fetch("tiny", 7)
+        self.assertEqual(len(candles.rows("tiny", 7)), 8)
+        self.fake.rows = ["x" * (1024 * 1024)]
+        with self.assertRaises(hand.HandError) as caught:
+            candles.fetch("tiny", 7)
+        self.assertIn("too large", str(caught.exception))
+        self.assertEqual(len(candles.rows("tiny", 7)), 8)
+
     def test_a_negative_price_or_non_positive_timestamp_is_an_error_and_keeps_the_stored_window(self) -> None:
         # A price can never be negative and a candle timestamp can never be
         # at or before the epoch: either is a bad answer, not a window to

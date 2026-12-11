@@ -16,6 +16,10 @@ from .. import hand
 
 _LOCAL = ("127.0.0.1", "localhost", "::1")
 _MAX_SQLITE_INT = 2**63 - 1
+#: The most of an answer I read: a window is a few hundred candles, so a
+#: megabyte is already far more than a real one. A bigger answer is a bad
+#: answer, not a reason to read it all into memory first.
+_MAX_RESPONSE_BYTES = 1024 * 1024
 
 Row = tuple
 
@@ -79,10 +83,10 @@ def open_db() -> sqlite3.Connection:
 def fetch(coin: str, days: int) -> dict[str, Any]:
     """Fetch `days` of OHLC candles for `coin` and replace the stored window.
 
-    Returns `{"coin", "days", "candles"}`. A bad answer (not a list, an
-    empty list, or a row that is not a five-tuple of numbers, has a
-    non-positive timestamp, or has a negative price) raises
-    HandError and stores nothing.
+    Returns `{"coin", "days", "candles"}`. A bad answer (over a megabyte,
+    not a list, an empty list, or a row that is not a five-tuple of
+    numbers, has a non-positive timestamp, or has a negative price)
+    raises HandError and stores nothing.
     """
     coin, days = _validate_coin_days(coin, days)
     base = _api_base()
@@ -93,7 +97,10 @@ def fetch(coin: str, days: int) -> dict[str, Any]:
     opener = urllib.request.build_opener(_SafeRedirectHandler(allow_local_http=allow_local_http))
     try:
         with opener.open(request, timeout=30) as response:
-            payload = json.loads(response.read() or b"[]")
+            body = response.read(_MAX_RESPONSE_BYTES + 1)
+            if len(body) > _MAX_RESPONSE_BYTES:
+                raise hand.HandError("chart: answer too large from the endpoint")
+            payload = json.loads(body or b"[]")
     except hand.HandError:
         raise
     except Exception as exc:
