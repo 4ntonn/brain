@@ -123,8 +123,8 @@ describe("loadReceipts", () => {
         return new Response(
           JSON.stringify({
             tree: [
-              { path: "2026/11/2026-11-12.jsonl" },
-              { path: "2026/11/2026-11-11.jsonl" },
+              { path: "2026/11/2026-11-12.jsonl", type: "blob", mode: "100644" },
+              { path: "2026/11/2026-11-11.jsonl", type: "blob", mode: "100644" },
             ],
             truncated: false,
           }),
@@ -204,7 +204,7 @@ describe("loadReceipts", () => {
       "fetch",
       async (url: string) => {
         if (url.includes("head.json")) return Response.json({ seq: 5 })
-        return Response.json({ tree: [{ path: "2026/11/2026-11-11.jsonl" }], truncated: true })
+        return Response.json({ tree: [{ path: "2026/11/2026-11-11.jsonl", type: "blob", mode: "100644" }], truncated: true })
       },
     )
     const result = await loadReceipts()
