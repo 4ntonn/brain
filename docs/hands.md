@@ -4287,6 +4287,25 @@ creates its own tables:
 | `guard` (viewer) | `viewer_checks` |
 | `remake` | `remake_sources`, `remake_studies` **Since 2026-11-22** (the content list, `judge.RULES`): the hard lines keep only what maps to the list: no sexual depiction of a real person, no minors, no private person, no slurs or attack on a protected group, no threat or violence against a real person that could read as real, nothing that passes for real footage or states an invented fact as fact, and the token rule (no real figure seen endorsing Teeny, `$TINY`, a token, a product or an investment; no logo as endorsement). A figure need not be named in the story; cartoon violence, death jokes and mentions of drugs, weapons or suicide go to the judge, which refuses only on a clear breach; tone, dignity and "degrading" lines are gone; the viewer's say-back no longer fails a piece. The description below is older where it says otherwise. |
 
+## `chart`: the $TINY candles, read-only
+
+The chart hand fetches OHLC candles for a coin from a public endpoint
+(`CHART_API_BASE` in `secrets/teeny.env` overrides it, so tests can serve
+it from localhost; https, or http on loopback) and keeps the window in
+`chart_candles`. No key, no wallet, no trade: read-only public data, and
+the numbers a post may quote come from the stored rows.
+
+An answer is judged before anything is stored. At most a megabyte plus
+one byte is read — a window is a few hundred candles, so a bigger answer
+is a bad answer, refused without being read whole into memory. A
+truncated answer (the server closes before its declared
+`Content-Length`, leaving bytes outstanding after the bounded read) is
+refused the same way, as is an answer that is not a list, an empty list,
+or a row that is not a five-tuple of numbers with a positive timestamp
+and non-negative prices in a sane OHLC range. Every refusal raises
+`HandError` and stores nothing: the previously stored window is kept,
+never replaced by a bad answer.
+
 ## Rules the tests pin
 
 1. The gap and the posting lock: a lock plus a transaction, with the gap
