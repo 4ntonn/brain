@@ -104,12 +104,15 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: {} },
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 1, output: 1, reasoning: 0, cached: 0, total: 2 } } } } },
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: null }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
-      // Fractional counts, and parts larger than their whole (reasoning is
-      // part of output, cached is part of input), are not real figures.
+      // Fractional counts, parts larger than their whole (reasoning is
+      // part of output, cached is part of input), and a total that is not
+      // input plus output are not real figures.
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1.5, tokens: { input: 1, output: 1, reasoning: 0, cached: 0, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 1, output: 1, reasoning: 2, cached: 0, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 1, output: 1, reasoning: 0, cached: 2, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 0.5, output: 1, reasoning: 0, cached: 0, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
+      { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 10, output: 5, reasoning: 0, cached: 0, total: 999 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
+      { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 10, output: 5, reasoning: 0, cached: 0, total: 3 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
     ]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json(payload)))
       const totals = await loadTotals()
