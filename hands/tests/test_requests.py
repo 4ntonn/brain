@@ -165,8 +165,41 @@ class PickTest(Scratch):
                 with self.assertRaises(hand.HandError):
                     requests.outcome(1, "in_pr", "opened", pr=bad)
 
+    def test_two_picks_at_once_still_pick_one(self):
+        first, second = self.add("1"), self.add("2")
+        real = hand.transaction
+        entered, release = threading.Event(), threading.Event()
+        calls = {}
 
-class SkipAndResetTest(Scratch):
+        @contextlib.contextmanager
+        def gated(conn):
+            name = threading.current_thread().name
+            calls[name] = calls.get(name, 0) + 1
+            if name == "A" and calls[name] == 2:
+                entered.set()
+                release.wait(10)
+            with real(conn):
+                yield conn
+
+        out = {}
+        with mock.patch.object(hand, "transaction", gated):
+            thread = threading.Thread(
+                name="A", target=lambda: out.__setitem__("A", requests.pick({"id": first, "reason": "first"})))
+            thread.start()
+            entered.wait(1)
+            try:
+                out["B"] = requests.pick({"id": second, "reason": "second"})
+            except hand.Refused as refused:
+                out["B"] = refused
+            release.set()
+            thread.join(10)
+        self.assertEqual(out["A"]["status"], "picked")
+        self.assertIsInstance(out["B"], hand.Refused)
+        self.assertEqual(out["B"].detail["rule"], "one_at_a_time")
+        self.assertEqual((self.status(first), self.status(second)), ("picked", "pending"))
+        
+        
+    class SkipAndResetTest(Scratch):
     def test_skip_records_why(self):
         rid = self.add("1")
         requests.skip({"id": rid, "reason": "needs somebody's api key"})
