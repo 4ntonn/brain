@@ -1964,7 +1964,7 @@ a `picked` request was retired on 2026-11-24: the mind ships things itself.
 ## `stimuli`: the one inbox Teeny's mind reads
 
 Every surface writes what happened here, and `bin/tick` drains it into the
-`teeny:mind` thread (docs/architecture.md, 4a). Sources:
+`teeny:mind` thread (docs/architecture.md, 4a). The follow-up answer is the clipped `about` that was kept. Sources:
 
 - `x ingest`: mentions, from the timeline and the webhook;
 - `mail ingest`: mail;
@@ -2017,7 +2017,7 @@ instead, the old per-surface agents.
 A follow-up is `pending` until it is `raised` (came due), `dropped` (the mind
 cleared it with `drop_follow_up`, or this verb) or `resolved` (`bin/tick`
 answered the thing its `ref` names before it came due; `stimuli.resolve`,
-docs/architecture.md, 4a).
+docs/architecture.md, 4a). The follow-up answer is the clipped `about` that was kept.
 
 It writes only `state/hands.db` (`stimuli`, `follow_ups`, `mind_notes`) and
 tells nobody, so `DRY_RUN` does not apply.
