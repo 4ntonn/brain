@@ -82,12 +82,16 @@ def parse(text: str) -> list[Json]:
         found = re.match(r"\s*-\s*(first|proof|verify):\s*(.*)", line)
         if current is not None and found:
             current[found.group(1)] = found.group(2).strip()
+    seen: set[str] = set()
     for item in firsts:
         missing = [k for k in ("first", "proof", "verify") if not item.get(k)]
-        if not _ID.match(item["id"]):
+        if item["id"] in seen:
+            item["problem"] = "the id is used by an earlier first"
+        elif not _ID.match(item["id"]):
             item["problem"] = "the id is not lowercase letters, digits and dashes"
         elif missing:
             item["problem"] = "missing " + ", ".join(missing)
+        seen.add(item["id"])
     return firsts
 
 
