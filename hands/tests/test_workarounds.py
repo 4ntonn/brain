@@ -100,6 +100,14 @@ class ScanTest(Scratch):
             ("tool", "x-wrap", "x:post:spacing"),
         ])
 
+    def test_a_tool_config_nested_too_deeply_is_skipped_not_a_crash(self):
+        folder = self.home / "repo" / "home" / "tools" / "deep-wrap"
+        folder.mkdir(parents=True)
+        (folder / "config.json").write_text("[" * 20000 + "]" * 20000)
+        self.tool(self.home / "repo" / "home" / "tools", "x-wrap",
+                  {"stands_in_for": "x post spacing — a gap"})
+        self.assertEqual(self.found(), [("tool", "x-wrap", "x:post:spacing")])
+
     def test_it_never_follows_a_link_and_never_makes_a_folder(self):
         outside = self.root / "outside"
         outside.mkdir()
