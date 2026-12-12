@@ -97,7 +97,7 @@ def generations(since: float) -> list[Json]:
     for entry in archive().values():
         gen = entry.get("gen")
         merged = _when(entry.get("merged_at"))
-        if not isinstance(gen, int) or merged is None or merged < since:
+        if isinstance(gen, bool) or not isinstance(gen, int) or gen < 1 or merged is None or merged < since:
             continue
         page = _brain() / "narrative" / "chronicle" / f"gen-{gen}.md"
         try:
@@ -109,10 +109,10 @@ def generations(since: float) -> list[Json]:
             "id": entry["id"],
             "at": _iso(merged),
             "gen": gen,
-            "title": entry.get("title"),
-            "component": entry.get("component"),
-            "merged_by": "the loop" if entry.get("promoted_at") else "the operator",
-            "pr_url": entry.get("pr_url"),
+            "title": entry.get("title") if isinstance(entry.get("title"), str) else None,
+            "component": entry.get("component") if isinstance(entry.get("component"), str) else None,
+            "merged_by": "the loop" if _when(entry.get("promoted_at")) is not None else "the operator",
+            "pr_url": entry.get("pr_url") if isinstance(entry.get("pr_url"), str) else None,
             "chronicle": chronicle,
         })
     return out
