@@ -2,12 +2,14 @@
 to the agentic mind as a note in its inbox, and the decisions on them: one
 at a time, never one the guard held, every decision in the ledger."""
 
+import contextlib
 import json
 import os
 from unittest import mock
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
