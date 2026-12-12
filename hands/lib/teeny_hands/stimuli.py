@@ -353,13 +353,14 @@ def follow_up(due_at: float, about: str, ref: str | None = None) -> Json:
     if due_at > now + MAX_FOLLOW_UP_SECS:
         raise hand.HandError(f"a follow-up is due within {MAX_FOLLOW_UP_SECS // 86400} days")
     ref = ref.strip() if isinstance(ref, str) and ref.strip() else None
+    kept = _clip(about)
     conn = db()
     with hand.transaction(conn):
         cur = conn.execute(
             "INSERT INTO follow_ups (due_at, about, ref, status, created_at) VALUES (?,?,?, 'pending', ?)",
-            (float(due_at), _clip(about), ref, now),
+            (float(due_at), kept, ref, now),
         )
-    out: Json = {"id": cur.lastrowid, "due_at": float(due_at), "about": about.strip()}
+    out: Json = {"id": cur.lastrowid, "due_at": float(due_at), "about": kept}
     if ref:
         out["ref"] = ref
     return out
