@@ -123,6 +123,16 @@ class OutcomeTest(Scratch):
         self.assertEqual(requests.outcome(rid, "declined", "no"), {"id": rid, "status": "declined", "unchanged": True})
         self.assertEqual(len(self.told()), 1)
 
+    def test_an_outcome_rewritten_with_a_new_why_is_told_again(self):
+        rid = self.person()
+        requests.outcome(rid, "declined", "I do not hold the key")
+        self.at(T0 + 60)
+        out = requests.outcome(rid, "declined", "it is a frozen path only a person can land")
+        self.assertEqual(out["told"], True)
+        told = self.told()
+        self.assertEqual(len(told), 2)
+        self.assertIn("frozen path", told[-1]["text"])
+
     def test_merged_and_closed_are_codes_never_the_minds_word(self):
         rid = self.person()
         for status in ("merged", "closed", "skipped"):
