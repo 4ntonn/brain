@@ -85,14 +85,18 @@ def stats_value(source: str, metric: str, at: float | None) -> float | None:
     return None if row is None else float(row["value"])
 
 
-def merged_prs(repo: str, author: str, since: float) -> list[Json]:
-    """Pull requests by `author` merged into `repo` since `since`, from
-    GitHub's search (hands/gh's client, read only)."""
+def merged_prs(repo: str, author: str, since: float, until: float) -> list[Json]:
+    """Pull requests by `author` merged into `repo` between `since` and
+    `until`, from GitHub's search (hands/gh's client, read only). The
+    search is bounded by the deadline day: unbounded, the 50 newest
+    merges after the deadline could push the one inside the window off
+    the first page and a solved goal would read as failed."""
     from ..gh import reads
     from ..gh.client import GitHubApi
 
     day = _dt.datetime.fromtimestamp(since, _dt.timezone.utc).strftime("%Y-%m-%d")
-    got = GitHubApi.from_settings().search_issues(f"repo:{repo} author:{author} type:pr is:merged merged:>={day}", 50)
+    last = _dt.datetime.fromtimestamp(until, _dt.timezone.utc).strftime("%Y-%m-%d")
+    got = GitHubApi.from_settings().search_issues(f"repo:{repo} author:{author} type:pr is:merged merged:{day}..{last}", 50)
     return [reads._pr_item(i) for i in got.get("items") or [] if isinstance(i, dict)]
 
 
@@ -304,7 +308,7 @@ def _pr_eval(goal: Mapping[str, Any], _base: Any) -> Result:
     p = goal["params"]
     author, repo = pr_target(p)
     try:
-        prs = merged_prs(repo, author, goal["proposed_at"])
+        prs = merged_prs(repo, author, goal["proposed_at"], goal["deadline_at"])
     except hand.HandError as exc:
         raise Unavailable(f"GitHub search: {exc}") from None
     inside = [pr for pr in prs
