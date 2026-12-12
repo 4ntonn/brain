@@ -1964,7 +1964,7 @@ a `picked` request was retired on 2026-11-24: the mind ships things itself.
 ## `stimuli`: the one inbox Teeny's mind reads
 
 Every surface writes what happened here, and `bin/tick` drains it into the
-`teeny:mind` thread (docs/architecture.md, 4a). The follow-up answer is the clipped `about` that was kept. Sources:
+`teeny:mind` thread (docs/architecture.md, 4a). Sources:
 
 - `x ingest`: mentions, from the timeline and the webhook;
 - `mail ingest`: mail;
