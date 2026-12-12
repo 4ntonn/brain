@@ -126,6 +126,38 @@ class PromiseTest(Scratch):
         with self.assertRaises(hand.Refused):
             records.close({"id": made["promise"]}, "dropped")
 
+    def test_two_closes_at_once_only_one_lands(self):
+        self.regulars()
+        for _ in range(20):
+            made = records.promise({"surface": "x", "who": "ann", "what": "ship it", "due_in_hours": 24})
+            outcomes = []
+
+            def attempt(status):
+                try:
+                    outcomes.append(records.close({"id": made["promise"]}, status)["status"])
+                except hand.Refused as refused:
+                    outcomes.append(refused.detail["rule"])
+
+            threads = [threading.Thread(target=attempt, args=(s,)) for s in ("kept", "dropped")]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+            winners = [o for o in outcomes if o in ("kept", "dropped")]
+            self.assertEqual(len(winners), 1)
+            self.assertEqual(outcomes.count("status"), 1)
+            conn = hand.db()
+            try:
+                stored = conn.execute("SELECT status FROM people_promises WHERE id = ?", (made["promise"],)).fetchone()[0]
+            finally:
+                conn.close()
+            self.assertEqual(stored, winners[0])
+
+    def test_a_promise_id_past_sqlites_range_is_refused_unknown(self):
+        with self.assertRaises(hand.Refused) as refused:
+            records.close({"id": 10**30}, "kept")
+        self.assertEqual(refused.exception.detail["rule"], "unknown")
+
     def test_no_promise_to_someone_who_never_wrote(self):
         with self.assertRaises(hand.Refused) as refused:
             records.promise({"surface": "x", "who": "stranger", "what": "follow you", "due_in_hours": 2})
