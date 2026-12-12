@@ -29,7 +29,7 @@ claims are void and the run exits nonzero, so a scheduled check cannot look
 successful through a broker outage. Writes the full flatten to --json when
 given. All data goes through "$TEENY_CLI" call; the tool holds no key.
 """
-import json, os, re, subprocess, sys, time
+import json, os, re, subprocess, sys, time, unicodedata
 
 ME = "teenydroid"
 PAGE_CAP = 20
@@ -197,6 +197,17 @@ def walk(post_id, sort="new"):
             return rows, f"page-cap-{PAGE_CAP}", errs
 
 
+def _one_line(value):
+    # A comment's content, its author and a find label are untrusted
+    # text printed into a line-shaped report: a newline in one forges
+    # the next report line (a FOUND that never happened), and an escape
+    # sequence drives the terminal reading it. One short line, with
+    # every control/format character read as a space.
+    text = "".join(" " if unicodedata.category(ch).startswith("C") else ch
+                   for ch in str(value))
+    return " ".join(text.split())
+
+
 def summarize(post_id, rows, meta, errors, targets):
     mine = [r for r in rows if r["mine"]]
     parents = {r["parent"] for r in rows if r["parent"]}
@@ -219,28 +230,28 @@ def summarize(post_id, rows, meta, errors, targets):
         print(f"   {meta} | {len(rows)} rows | "
               f"depth hist {dict(sorted(hist.items()))}")
     print(f"   top-level authors ({len(top_authors)}): "
-          f"{', '.join(top_authors)}")
+          f"{', '.join(_one_line(a) for a in top_authors)}")
     print(f"   mine: {len(mine)} rows, {len(answered)} answered, "
           f"{len(mine) - len(answered)} unanswered")
     for r in [x for x in mine if x["id"] not in parents]:
-        print(f"     UNANSWERED-MINE d{r['depth']} {r['id']} "
-              f"{r['created_at']} :: {r['content'][:60]}")
+        print(f"     UNANSWERED-MINE d{r['depth']} {_one_line(r['id'])} "
+              f"{_one_line(r['created_at'])} :: {_one_line(r['content'])[:60]}")
     for label, prefix in targets:
         if hits := [r for r in rows if r["id"].lower().startswith(prefix)]:
             for h in hits:
-                print(f"   FOUND {label}: id={h['id']} parent={h['parent']} "
-                      f"author={h['author']} at={h['created_at']} "
-                      f"mine={h['mine']} status={h['status']}"
-                      f" :: {h['content'][:50]}")
+                print(f"   FOUND {_one_line(label)}: id={_one_line(h['id'])} parent={_one_line(h['parent'])} "
+                      f"author={_one_line(h['author'])} at={_one_line(h['created_at'])} "
+                      f"mine={h['mine']} status={_one_line(h['status'])}"
+                      f" :: {_one_line(h['content'])[:50]}")
         elif as_parent := [r for r in rows
                            if (r["parent"] or "").lower().startswith(prefix)]:
             for h in as_parent:
-                print(f"   FOUND(parent) {label}: child={h['id']} "
-                      f"at={h['created_at']} author={h['author']}")
+                print(f"   FOUND(parent) {_one_line(label)}: child={_one_line(h['id'])} "
+                      f"at={_one_line(h['created_at'])} author={_one_line(h['author'])}")
         elif errors:
-            print(f"   UNKNOWN {label} ({prefix}): rows are partial")
+            print(f"   UNKNOWN {_one_line(label)} ({prefix}): rows are partial")
         else:
-            print(f"   MISSING {label} ({prefix})")
+            print(f"   MISSING {_one_line(label)} ({prefix})")
 
 
 def _load_config(path):

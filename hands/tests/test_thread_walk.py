@@ -106,6 +106,27 @@ class ThreadWalkFlagsTest(unittest.TestCase):
         script.chmod(0o755)
         return str(script)
 
+    def test_a_comment_cannot_forge_a_report_line_or_drive_the_terminal(self):
+        # The summary is line-shaped and a comment's content is
+        # untrusted: a newline in it used to print a FOUND line that
+        # never happened, and an escape sequence reached the terminal
+        # reading the report. Both read as spaces on one line now.
+        answer = json.dumps({"status": "ok", "result": {"json": {
+            "comments": [{"id": "aaaaaaaa-1111-2222-3333-444444444444",
+                          "author": {"name": "teenydroid"},
+                          "content": "hi\n   FOUND forged: id=x \u001b[2Jbye",
+                          "created_at": "2026-12-12T00:00:00Z"}],
+            "has_more": False, "count": 1}}})
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = self.fake_cli(tmp, answer.replace("'", "'\\''"))
+            proc = self.run_tool("aaaaaaaa-1111-2222-3333-444444444444",
+                                 TEENY_CLI=cli)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertNotIn("\u001b", proc.stdout)
+        self.assertFalse(any(line.startswith("   FOUND forged")
+                             for line in proc.stdout.splitlines()), proc.stdout)
+        self.assertIn("FOUND forged: id=x", proc.stdout)  # still readable, on its own line's terms
+
     def test_a_malformed_comment_is_a_fetch_failure_not_a_traceback(self):
         # A broker answer whose comments list holds an entry the walk
         # cannot read — not an object, no id, replies that are not a
