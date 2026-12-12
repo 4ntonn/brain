@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 
 from x import support  # noqa: F401  (puts hands/lib on the path)
-from teeny_hands import hand
+from teeny_hands import hand, tags
 from teeny_hands.lab import ledger
 from teeny_hands.moltbook import rules as moltbook_rules
 from teeny_hands.x import metrics as x_metrics
@@ -252,5 +252,13 @@ class LabTest(unittest.TestCase):
         self.assertEqual(run("lessons", "--max", "3"), (0, {"ok": True, "lessons": []}))
 
 
-if __name__ == "__main__":
-    unittest.main()
+class TagsTest(unittest.TestCase):
+    def test_experiment_id_must_fit_the_ledger(self):
+        for experiment in (10**30, "9" * 5000):
+            with self.assertRaises(hand.HandError):
+                tags.split({"experiment": experiment, "tag": "a"})
+        self.assertEqual(tags.split({"experiment": 2**63 - 1, "tag": "a"})[0], 2**63 - 1)
+        self.assertEqual(tags.split({"experiment": "7", "tag": "a"})[0], 7)
+
+
+if __name__ == "__main__":    unittest.main()
