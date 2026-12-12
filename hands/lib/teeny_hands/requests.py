@@ -493,11 +493,11 @@ def pick(body: Any) -> Mapping[str, Any]:
                 _event(conn, request_id, "pick", "skipped", note)
                 # The skip above is the guard's decision and is kept; the
                 # refusal below is raised after the commit.
-        else:
+            else:
               conn.execute("UPDATE build_requests SET status = 'picked', note = ? WHERE id = ?", (reason, request_id))
               _event(conn, request_id, "pick", "picked", reason)
-            if winner:
-                  votes.honour(conn, request_id)
+                if winner:
+                      votes.honour(conn, request_id)
         if held or category:
             raise hand.Refused(
                 "the guard held the words this request came in; it is skipped, not built",
