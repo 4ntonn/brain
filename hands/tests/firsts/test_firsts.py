@@ -137,6 +137,12 @@ class CalendarTest(Scratch):
             self.assertNotIn("problem", item, item)
             self.assertTrue(item["proof"] == "none" or item["proof"] in known, item)
 
+    def test_a_repeated_id_is_a_problem_on_the_later_entry(self):
+        text = CALENDAR.replace("## upstream-merge", "## fifty-replies", 1)
+        firsts = calendar.parse(text)
+        self.assertNotIn("problem", firsts[0])
+        self.assertEqual(firsts[1]["problem"], "the id is used by an earlier first")
+
     def test_list_says_what_each_proof_has(self):
         self.replies(10)
         by = {f["id"]: f for f in calendar.listing()["firsts"]}
