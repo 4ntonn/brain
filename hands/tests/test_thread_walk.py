@@ -87,7 +87,12 @@ class ThreadWalkFlagsTest(unittest.TestCase):
         # whose threads/find are not the lists it walks) used to crash
         # with an AttributeError/TypeError traceback.
         for raw in ("[]", '"x"', '{"threads": "abc"}', '{"threads": [123]}',
-                    '{"find": ["abc"]}', '{"find": [123]}', '{"json": 123}'):
+                    '{"find": ["abc"]}', '{"find": [123]}', '{"json": 123}',
+                    # A typo'd key is not a key to ignore (the walk
+                    # would report on the shipped defaults), and an
+                    # empty json path writes no flatten at all.
+                    '{"thread": ["aaaaaaaa-1111-2222-3333-444444444444"]}',
+                    '{"json": ""}'):
             with tempfile.TemporaryDirectory() as tmp:
                 cfg = Path(tmp) / "thread-walk.json"
                 cfg.write_text(raw)

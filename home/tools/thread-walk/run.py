@@ -350,13 +350,24 @@ def main():
         cfg_find = [] if c.get("find") is None else c.get("find")
         cfg_sort = c.get("sort")
         cfg_quiet = False if c.get("quiet") is None else c.get("quiet")
+        # A key the tool does not read is a typo for one it does
+        # (`thread` for `threads`, `finds` for `find`): ignoring it
+        # would walk the shipped defaults and report on threads the
+        # config never named. And an empty `json` path is the CLI's
+        # refused `--json ""` in config form: silently writing no
+        # flatten is not what naming the key asked for.
+        unknown = sorted(set(c) - {"threads", "find", "sort", "json", "quiet"})
+        if unknown:
+            sys.exit(f"config {cfg}: unknown key(s) {', '.join(unknown)} "
+                     f"(allowed: threads, find, sort, json, quiet); fix the file")
         if (not isinstance(cfg_threads, list)
                 or not all(isinstance(t, str) for t in cfg_threads)
                 or not isinstance(cfg_find, list)
                 or not all(isinstance(x, (list, tuple)) and len(x) == 2
                            and all(isinstance(v, str) for v in x)
                            for x in cfg_find)
-                or not isinstance(c.get("json"), (str, type(None)))
+                or not (c.get("json") is None
+                        or (isinstance(c.get("json"), str) and c.get("json")))
                 or (cfg_sort is not None and (not isinstance(cfg_sort, str) or not cfg_sort))
                 or not isinstance(cfg_quiet, bool)):
             sys.exit(f"config {cfg}: threads must be a list of ids, find a list "
