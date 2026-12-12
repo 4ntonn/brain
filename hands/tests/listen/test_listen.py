@@ -250,3 +250,20 @@ class CliTest(Scratch):
         self.assertEqual(self.run_hand("scan", "--days", "9")[0], 1)
         self.assertEqual(self.run_hand("github", "--topic", "Not A Topic")[0], 1)
         self.assertEqual(self.run_hand()[0], 1)
+
+
+class TornNumbersTest(Scratch):
+    def test_torn_numbers_keep_the_good_items(self):
+        ledger.record([
+            {"source": "hn", "ref": "good", "title": "Good", "score": 5},
+            {"source": "hn", "ref": "inf", "title": "Inf", "score": float("inf")},
+            {"source": "hn", "ref": "huge", "title": "Huge", "score": 10**30},
+            {"source": "hn", "ref": "dict", "title": "Dict", "score": True, "url": {"href": "x"}},
+        ])
+        heard = ledger.digest(1, 5)["heard"]["hn"]
+        by_ref = {item["ref"]: item for item in heard}
+        self.assertEqual(by_ref["good"]["score"], 5)
+        self.assertEqual(by_ref["inf"]["score"], 0)
+        self.assertEqual(by_ref["huge"]["score"], 0)
+        self.assertEqual(by_ref["dict"]["score"], 0)
+        self.assertIsNone(by_ref["dict"].get("url"))
