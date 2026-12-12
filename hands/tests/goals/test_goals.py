@@ -141,7 +141,7 @@ class PrMergedTest(Scratch):
         with mock.patch.object(checks, "merged_prs", return_value=[pr("2026-09-15T00:00:00Z")]) as search, \
                 mock.patch.object(checks, "github_user", return_value="tiny-terminal"):
             moved = ledger.check()["moved"]
-        search.assert_called_once_with("tinyhumansai/openhuman", "tiny-terminal", T0)
+        search.assert_called_once_with("tinyhumansai/openhuman", "tiny-terminal", T0, T0 + 7 * DAY)
         self.assertEqual((moved[0]["id"], moved[0]["status"]), (out["goal_id"], "solved"))
 
     def test_a_goal_from_before_my_rename_means_the_account_i_have_now(self):
@@ -149,7 +149,7 @@ class PrMergedTest(Scratch):
         with mock.patch.object(checks, "merged_prs", return_value=[]) as search, \
                 mock.patch.object(checks, "github_user", return_value="tiny-terminal"):
             ledger.check()
-        search.assert_called_once_with("tiny-terminal/brain", "tiny-terminal", T0)
+        search.assert_called_once_with("tiny-terminal/brain", "tiny-terminal", T0, T0 + 7 * DAY)
 
     def test_an_author_written_with_an_at_sign_is_the_login_without_it(self):
         # The params reader strips a leading "@" (checks._pr_params), so a
@@ -158,7 +158,7 @@ class PrMergedTest(Scratch):
         self.propose_pr(author="@someone")
         with mock.patch.object(checks, "merged_prs", return_value=[pr("2026-09-15T00:00:00Z")]) as search:
             moved = ledger.check()["moved"]
-        search.assert_called_once_with("tinyhumansai/openhuman", "someone", T0)
+        search.assert_called_once_with("tinyhumansai/openhuman", "someone", T0, T0 + 7 * DAY)
         self.assertEqual([(m["id"], m["status"]) for m in moved], [(1, "solved")])
 
     def test_an_author_with_a_trailing_newline_is_refused(self):
