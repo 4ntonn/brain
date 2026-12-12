@@ -179,6 +179,13 @@ class InboxTest(Scratch):
 
 
 class FollowUpTest(Scratch):
+    def test_a_long_about_is_answered_as_the_clipped_words_that_were_kept(self):
+        got = stimuli.follow_up(T0 + 3600, "word " * 2000)
+        [waiting] = stimuli.follow_ups()["follow_ups"]
+        self.assertEqual(got["about"], waiting["about"])
+        self.assertLessEqual(len(got["about"]), stimuli.MAX_TEXT_CHARS + len(" [...cut]"))
+        self.assertTrue(got["about"].endswith(" [...cut]"))
+
     def test_a_follow_up_arrives_when_it_comes_due(self):
         stimuli.follow_up(T0 + 3600, "check whether ana's cli shipped", ref="x:111")
         self.assertEqual(stimuli.raise_due(), 0)
