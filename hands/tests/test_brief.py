@@ -202,6 +202,15 @@ class BriefTest(unittest.TestCase):
         os.environ["TEENY_NOW"] = str(T0 + 49 * 3600)
         self.assertEqual([lead["id"] for lead in briefs.leads()["leads"]], [second, first])
 
+    def test_a_lead_dated_in_the_future_is_not_offered_yet(self):
+        os.environ["TEENY_NOW"] = str(T0 + 30 * 86400)
+        future = briefs.add("a thread from next month", surface="moltbook")["brief"]["id"]
+        os.environ["TEENY_NOW"] = str(T0)
+        current = briefs.add("a thread from today", surface="moltbook")["brief"]["id"]
+        self.assertEqual([lead["id"] for lead in briefs.leads()["leads"]], [current])
+        os.environ["TEENY_NOW"] = str(T0 + 30 * 86400)
+        self.assertEqual([lead["id"] for lead in briefs.leads()["leads"]], [future])
+
     def test_a_lead_names_its_surface_in_the_listing(self):
         briefs.add("a thread", surface="moltbook")
         briefs.add("a post topic")
