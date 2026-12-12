@@ -340,7 +340,12 @@ def _image_estimate(api: Surplus, model: str) -> int:
         market = api.call("GET", f"/api/markets/{model}", timeout=20)
     except SurplusError:
         return 0
-    offers = [o for o in market.get("offers", []) if o.get("available") and isinstance(o.get("media_unit_price"), (int, float))]
+    if not isinstance(market, dict) or not isinstance(market.get("offers", []), list):
+        return 0
+    offers = [o for o in market.get("offers", []) if isinstance(o, dict) and o.get("available")
+              and isinstance(o.get("media_unit_price"), (int, float))
+              and not isinstance(o.get("media_unit_price"), bool)
+              and 0 <= o["media_unit_price"] < float("inf")]
     if not offers:
         return 0
     best = min(offers, key=lambda o: o["media_unit_price"])
