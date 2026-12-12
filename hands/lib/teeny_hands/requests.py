@@ -755,8 +755,10 @@ def tell(request_id: int) -> bool:
             payload.update(source=row["source"], ref=row["source_id"],
                            **({"asker": row["author"]} if row["author"] else {}))
         try:
-            stimuli.add(surface, kind, f"request:{row['id']}:{row['status']}:{row['pr'] or 0}", _told_text(row),
-                        payload=payload)
+            why = hashlib.sha256(str(row["note"] or "").encode("utf-8", "replace")).hexdigest()[:12]
+            stimuli.add(surface, kind,
+                        f"request:{row['id']}:{row['status']}:{row['pr'] or 0}:{row['outcome_at']}:{why}",
+                        _told_text(row), payload=payload)
         except (hand.HandError, sqlite3.Error) as exc:
             print(f"requests: could not tell the asker of {request_id}: {exc}", file=sys.stderr)
             return False
