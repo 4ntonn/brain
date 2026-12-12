@@ -267,11 +267,14 @@ def _body(body: Any, required: tuple[str, ...], optional: tuple[str, ...] = ()) 
     return dict(body)
 
 
-def _text(body: Mapping[str, Any], key: str) -> str:
+def _text(body: Mapping[str, Any], key: str, exact: bool = False) -> str:
     value = body.get(key)
     if not isinstance(value, str) or not value.strip():
         raise hand.HandError(f'"{key}" must be a non-empty string')
-    return value.strip()[:_TEXT_CHARS]
+    stripped = value.strip()
+    if exact and len(stripped) > _TEXT_CHARS:
+        raise hand.HandError(f'"{key}" is at most {_TEXT_CHARS} characters; it is kept whole or not at all')
+    return stripped[:_TEXT_CHARS]
 
 
 def screenshot_dir(task_id: int) -> Path:
@@ -333,8 +336,8 @@ def check_start(start_url: str, source: str | None) -> None:
 def add(body: Any, source: str | None = None) -> Json:
     """Queues one task on the open web (check_start)."""
     body = _body(body, ("goal", "start_url", "done_when"), ("kind", "text"))
-    goal, done_when = _text(body, "goal"), _text(body, "done_when")
-    start_url = _text(body, "start_url")
+    goal, done_when = _text(body, "goal", exact=True), _text(body, "done_when", exact=True)
+    start_url = _text(body, "start_url", exact=True)
     kind = body.get("kind") or "task"
     if not isinstance(kind, str) or not _KIND.match(kind):
         raise hand.HandError('"kind" must be a short lowercase word (letters, digits, dashes, underscores)')
