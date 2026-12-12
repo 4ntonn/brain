@@ -46,8 +46,8 @@ def db():
 
 def _int(value: Any) -> int:
     try:
-        return int(value or 0)
-    except (TypeError, ValueError):
+        number = int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else 0; return number if -(2**63) <= number <= 2**63 - 1 else 0
+    except (TypeError, ValueError, OverflowError):
         return 0
 
 
@@ -81,7 +81,7 @@ def record(items: Iterable[Mapping[str, Any]]) -> dict[tuple[str, str], float]:
                     " ON CONFLICT (source, ref) DO UPDATE SET title = excluded.title, url = excluded.url,"
                     " link = excluded.link, score = MAX(score, excluded.score),"
                     " comments = MAX(comments, excluded.comments), extra = excluded.extra, last_seen = excluded.last_seen",
-                    (key[0], key[1], str(item.get("title") or ""), item.get("url"), item.get("link"),
+                    (key[0], key[1], str(item.get("title") or ""), item.get("url") if isinstance(item.get("url"), str) else None, item.get("link") if isinstance(item.get("link"), str) else None,
                      _int(item.get("score")), _int(item.get("comments")), extra, now, now),
                 )
                 row = conn.execute("SELECT first_seen FROM listen_heard WHERE source = ? AND ref = ?", key).fetchone()
