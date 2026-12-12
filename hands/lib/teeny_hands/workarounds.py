@@ -180,7 +180,7 @@ def _text(fd: int, *path: str) -> str | None:
 def _tool(text: str | None, name: str) -> StandIn | None:
     try:
         value = json.loads(text) if text else None
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     if isinstance(value, dict) and isinstance(value.get(FIELD), str):
         return parse(f"{FIELD}: {value[FIELD]}", "tool", name)
