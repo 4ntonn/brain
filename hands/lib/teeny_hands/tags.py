@@ -36,8 +36,8 @@ def split(body: Any) -> tuple[Any, dict[str, Any]]:
         fmt = fmt.strip().lower()
     experiment = body.get("experiment")
     if experiment is not None:
-        if isinstance(experiment, str) and experiment.strip().isdecimal():
+        if isinstance(experiment, str) and experiment.strip().isdecimal() and len(experiment.strip()) <= 19:
             experiment = int(experiment.strip())
-        if isinstance(experiment, bool) or not isinstance(experiment, int) or experiment < 1:
+        if isinstance(experiment, bool) or not isinstance(experiment, int) or not 1 <= experiment <= 2**63 - 1:
             raise hand.HandError('"experiment" is a lab experiment id (a positive whole number)')
     return rest, {"format": fmt, "experiment": experiment}
