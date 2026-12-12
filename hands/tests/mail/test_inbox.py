@@ -56,6 +56,20 @@ class IngestTest(IngestBase):
         self.assertEqual(self.am.requests("GET", MSGS)[0].query.get("ascending"), "true")
         self.assertEqual(self.am.requests("GET", MSGS + "/%3Cm3%40x%3E"), [])
 
+    def test_a_torn_sender_subject_or_thread_id_does_not_block_the_inbox(self):
+        torn = message("<m1@x>", stamp="2026-09-14T06:00:00Z")
+        torn["from"] = ["ana@example.com"]
+        torn["subject"] = ["hi"]
+        torn["thread_id"] = {"id": "t-1"}
+        self.inbox(torn, message("<m2@x>", stamp="2026-09-14T06:01:00Z"))
+        out = inbox.ingest()
+        self.assertEqual(set(self.statuses()), {"<m1@x>", "<m2@x>"})
+        self.assertEqual(out["cursor"], "2026-09-14T06:01:00Z")
+        row = hand.db().execute("SELECT sender, subject, thread_id FROM mail_messages WHERE message_id = ?", ("<m1@x>",)).fetchone()
+        self.assertEqual(tuple(row), (None, "", None))
+        again = inbox.ingest()
+        self.assertEqual(again["new"], {})
+
     def test_the_cursor_moves_and_nothing_is_read_twice(self):
         self.inbox(message("<m1@x>", stamp="2026-09-14T06:00:00Z"))
         inbox.ingest()
