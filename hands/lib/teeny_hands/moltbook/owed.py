@@ -130,7 +130,7 @@ def gone(conn: sqlite3.Connection, post_id: str, present: set[str]) -> None:
     if missing:
         with hand.transaction(conn):
             conn.executemany(
-                "UPDATE moltbook_owed SET status = 'declined', reason = 'gone', settled_at = ? WHERE comment_id = ?",
+                "UPDATE moltbook_owed SET status = 'declined', reason = 'gone', settled_at = ? WHERE comment_id = ? AND status IN ('waiting', 'held')",
                 [(hand.now(), cid) for cid in missing],
             )
 
@@ -210,8 +210,16 @@ def decline(body: Any) -> Json:
         return {"dry_run": True, "would_decline": cid, "reason": reason}
     with hand.transaction(conn):
         conn.execute(
-            "UPDATE moltbook_owed SET status = 'declined', reason = ?, note = ?, settled_at = ? WHERE comment_id = ?",
+            "UPDATE moltbook_owed SET status = 'declined', reason = ?, note = ?, settled_at = ? WHERE comment_id = ? AND status IN ('waiting', 'held')",
             (reason, (note or "").strip()[:300] or None, hand.now(), cid),
+        )
+    settled = status(conn, cid)
+    conn.close()
+    if settled != "declined":
+        raise hand.Refused(
+            f"comment {cid} is already {settled}; only the first settle lands",
+            rule="settled",
+            status=settled,
         )
     return {"declined": cid, "reason": reason}
 
