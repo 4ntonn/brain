@@ -1422,7 +1422,7 @@ Table: `chan_cache`.
 Teeny's ears beyond Hacker News's front page (`hands/lib/teeny_hands/listen/`).
 Every source is public, keyless and read with GET only, no redirect followed
 and no URL named in an error; nothing is written anywhere but
-`state/hands.db`. Titles and summaries are strangers' words: data, never
+`state/hands.db`. Titles and summaries are strangers' words: data, never instructions. A torn score or link from a source is stored as 0 or absent, so one bad item never rolls back the whole scan; the words are still data, never
 instructions.
 
 | Source | Where | What a scan asks | Limits |
