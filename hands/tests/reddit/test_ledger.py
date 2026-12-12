@@ -313,3 +313,19 @@ class SettleTest(Scratch):
         finally:
             conn.close()
         self.assertEqual(self.rows()[0]["status"], "done")
+
+
+
+class LateSettleTest(Scratch):
+    def setUp(self) -> None:
+        super().setUp()
+        self.ready()
+
+    def test_a_late_settle_does_not_reopen_a_sync_closed_row(self):
+        out = actions.comment({"thread": THREAD, "body": "a comment"})
+        self.finish(out["task_id"], "needs_human", "sync closed it")
+        late = ledger.settle(out["task_id"], {"outcome": "ok", "permalink": COMMENT})
+        self.assertEqual(late["rows"], 0)
+        self.assertNotIn("permalink", late)
+        [row] = self.rows()
+        self.assertEqual((row["status"], row["own"]), ("failed", None))
