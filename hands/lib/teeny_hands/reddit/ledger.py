@@ -168,6 +168,7 @@ def settle(task_id: int, outcome: str, report: Mapping[str, Any], notes: str = "
         out: Json = {"rows": len(rows)}
         status = "done" if outcome == "ok" else "failed"
         link = None
+        settled_at = hand.now()
         if outcome == "ok" and report.get("permalink") is not None:
             try:
                 link = rules.permalink(report.get("permalink"))
@@ -177,8 +178,8 @@ def settle(task_id: int, outcome: str, report: Mapping[str, Any], notes: str = "
             for row in rows:
                 writes = row["verb"] in ("comment", "reply", "post")
                 conn.execute(
-                    "UPDATE reddit_actions SET status = ?, settled_at = ?, permalink = ?, own = ? WHERE id = ?",
-                    (status, hand.now(), link["url"] if link and writes else None,
+                    "UPDATE reddit_actions SET status = ?, settled_at = ?, permalink = ?, own = ? WHERE id = ? AND status = 'queued'",
+                    (status, settled_at, link["url"] if link and writes else None,
                      link["target"] if link and writes else None, row["id"]),
                 )
             if outcome == "ok":
@@ -195,8 +196,26 @@ def settle(task_id: int, outcome: str, report: Mapping[str, Any], notes: str = "
                     out["rules"] = browse["subreddit"]
                 if _account(conn, report, found):
                     out["account"] = True
+        ids = [row["id"] for row in rows]
+        marks = ",".join("?" for _ in ids)
+        out["rows"] = (
+            conn.execute(
+                f"SELECT count(*) FROM reddit_actions WHERE id IN ({marks}) AND status = ? AND settled_at = ?",
+                (*ids, status, settled_at),
+            ).fetchone()[0]
+            if ids
+            else 0
+        )
+        wrote = (
+            conn.execute(
+                f"SELECT count(*) FROM reddit_actions WHERE id IN ({marks}) AND status = ? AND settled_at = ? AND verb IN ('comment', 'reply', 'post')",
+                (*ids, status, settled_at),
+            ).fetchone()[0]
+            if ids
+            else 0
+        )
         out["status"] = status
-        if link and any(r["verb"] in ("comment", "reply", "post") for r in rows):
+        if link and wrote:
             out["permalink"] = link["url"]
         return out
     finally:
