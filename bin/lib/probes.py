@@ -94,7 +94,9 @@ def memory_questions(facts: Mapping[str, list[Mapping[str, Any]]], folder: Path 
         check = q.get("check", "judge")
         if check not in ("number", "judge"):
             raise ProbeError(f"memory.toml: {q['id']} has check {check!r}")
-        limit = int(q.get("limit", 1))
+        limit = q.get("limit", 1)
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ProbeError(f"memory.toml: {q['id']} has limit {limit!r}")
         made = 0
         for i, fact in enumerate(facts.get(str(q.get("source")), [])):
             if made >= limit:
