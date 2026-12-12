@@ -52,6 +52,19 @@ class LoreScratch(Scratch):
 
 
 class EventsTest(LoreScratch):
+    def test_a_generation_whose_fields_are_not_their_types_is_read_as_no_generation(self):
+        self.archive({"id": "g1c1", "gen": 1, "merged_at": iso(T0 - 60), "title": "kept",
+                      "component": "attention", "pr_url": "https://github.com/tiny-terminal/brain/pull/5",
+                      "promoted_at": iso(T0 - 60)},
+                     {"id": "gtrue", "gen": True, "merged_at": iso(T0 - 50)},
+                     {"id": "g0c1", "gen": 0, "merged_at": iso(T0 - 40)},
+                     {"id": "g2c1", "gen": 2, "merged_at": iso(T0 - 30), "title": ["torn"],
+                      "component": 7, "pr_url": {"href": "x"}, "promoted_at": "false"})
+        got = events.recent(1)["events"]
+        self.assertEqual([(e["gen"], e["title"], e["component"], e["merged_by"]) for e in got],
+                         [(2, None, None, "the operator"), (1, "kept", "attention", "the loop")])
+        self.assertIsNone(got[0]["pr_url"])
+
     def test_no_event_is_only_an_empty_list_so_a_required_input_skips(self):
         self.assertEqual(events.recent(1), {"events": []})
 
