@@ -76,6 +76,8 @@ class LangfuseLfTest(unittest.TestCase):
                "model-a\t2000\t1000\t1000\t\\N\n"
                "model-a\tnan\t0\t500\t0.015\n"
                "model-a\t1000\t0\t500\tinf\n"
+               "model-a\t-1000\t0\t500\t0.015\n"
+               "model-a\t1000\t0\t500\t-0.015\n"
                "model-a\t2000\t1000\t1000\t0.032\n")
         out = io.StringIO()
         with mock.patch.object(lf, "run_sql", return_value=tsv), contextlib.redirect_stdout(out):
