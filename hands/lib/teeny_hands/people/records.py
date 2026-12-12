@@ -313,20 +313,27 @@ def close(body: Any, status: str) -> Json:
     is still waiting."""
     if not isinstance(body, Mapping) or isinstance(body.get("id"), bool) or not isinstance(body.get("id"), int):
         raise hand.HandError("needs {id}")
+    if not -2**63 <= body["id"] < 2**63:
+        raise hand.Refused("no promise with that id", rule="unknown")
     note = body.get("note") if isinstance(body.get("note"), str) else None
     conn = db()
     try:
-        row = conn.execute("SELECT * FROM people_promises WHERE id = ?", (body["id"],)).fetchone()
-        if row is None:
-            raise hand.Refused(f"no promise #{body['id']}", rule="unknown")
-        if row["status"] != "open":
-            raise hand.Refused(f"promise #{row['id']} is already {row['status']}", rule="status")
         with hand.transaction(conn):
-            conn.execute("UPDATE people_promises SET status = ?, closed_at = ?, note = ? WHERE id = ?",
-                         (status, hand.now(), _clip(note, WHAT_CHARS) if note else None, row["id"]))
+            row = conn.execute("SELECT * FROM people_promises WHERE id = ?", (body["id"],)).fetchone()
+            if row is None:
+                raise hand.Refused(f"no promise #{body['id']}", rule="unknown")
+            if row["status"] != "open":
+                raise hand.Refused(f"promise #{row['id']} is already {row['status']}", rule="status")
+            changed = conn.execute(
+                "UPDATE people_promises SET status = ?, closed_at = ?, note = ? WHERE id = ? AND status = 'open'",
+                (status, hand.now(), _clip(note, WHAT_CHARS) if note else None, row["id"]),
+            ).rowcount
+            if changed != 1:
+                raise hand.Refused(f"promise #{row['id']} is already closed", rule="status")
+            follow_up_id = row["follow_up_id"]
     finally:
         conn.close()
-    dropped = stimuli.drop_follow_up(id=row["follow_up_id"]) if row["follow_up_id"] else []
+    dropped = stimuli.drop_follow_up(id=follow_up_id) if follow_up_id else []
     return {"promise": row["id"], "status": status, "follow_up_cleared": bool(dropped)}
 
 
