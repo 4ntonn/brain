@@ -57,6 +57,29 @@ class PostQueueTest(unittest.TestCase):
         self.assertEqual(code, 0, data)
         return data["entry"]
 
+    def test_a_new_entry_never_reuses_an_id_already_in_the_queue(self):
+        # refused/sent act on the first entry with the id named, so a
+        # fresh entry minted with an existing id would make both
+        # commands act on the older entry. The mint retries instead,
+        # and a queue already carrying one id twice is unreadable.
+        first = self.add("notes/first.md")
+        minted = iter([first["id"], "f00df00d"])
+        real_uuid4 = post_queue.uuid.uuid4
+        post_queue.uuid.uuid4 = lambda: type("U", (), {"hex": next(minted) + "0" * 24})()
+        try:
+            second = self.add("notes/second.md")
+        finally:
+            post_queue.uuid.uuid4 = real_uuid4
+        self.assertEqual(second["id"], "f00df00d")
+        self.assertNotEqual(second["id"], first["id"])
+        Path(self.queue).write_text(
+            json.dumps({**first, "ref": "notes/a.md"}) + "\n"
+            + json.dumps({**first, "ref": "notes/b.md"}) + "\n")
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit) as caught:
+                post_queue.load_queue(self.queue)
+        self.assertEqual(caught.exception.code, 2)
+
     def test_an_extra_positional_argument_is_refused_not_discarded(self):
         # A word past the command's own arguments used to be silently
         # dropped: `sent <id> later` closed the entry and `add <ref> 0

@@ -159,6 +159,7 @@ def load_queue(path):
         print(f"post-queue: cannot read {path}: {e}", file=sys.stderr)
         raise SystemExit(2)
     entries = []
+    seen_ids = set()
     for line in lines:
         if not line.strip():
             continue
@@ -174,6 +175,15 @@ def load_queue(path):
         if not _is_entry(row):
             print(f"post-queue: unreadable line in {path}: {line[:80]!r}", file=sys.stderr)
             raise SystemExit(2)
+        # An id names one entry: refused/sent act on the first match, so
+        # two entries sharing an id would close or refuse whichever came
+        # first, not the one named. That queue is unreadable, not a
+        # queue with a spare entry.
+        if row.get("id") is not None:
+            if row["id"] in seen_ids:
+                print(f"post-queue: unreadable line in {path}: {line[:80]!r}", file=sys.stderr)
+                raise SystemExit(2)
+            seen_ids.add(row["id"])
         entries.append(row)
     return entries
 
@@ -263,9 +273,14 @@ def fail(message):
     return 1
 
 
-def new_entry(ref, priority, expires, at, kind="thought", ready=None):
+def new_entry(ref, priority, expires, at, kind="thought", ready=None, taken=()):
+    # Eight hex digits collide sooner than they look, and an id that
+    # names two entries makes refused/sent act on the first of them.
+    entry_id = uuid.uuid4().hex[:8]
+    while entry_id in taken:
+        entry_id = uuid.uuid4().hex[:8]
     return {
-        "id": uuid.uuid4().hex[:8],
+        "id": entry_id,
         "ref": ref,
         "kind": kind,
         "priority": priority,
@@ -338,7 +353,8 @@ def cmd_add(flags, pos, at):
                 save_queue(path, entries)
             print(json.dumps({"already_queued": True, "entry": entry}, sort_keys=True))
             return 0
-    entry = new_entry(ref, priority, expires, at, kind, ready)
+    entry = new_entry(ref, priority, expires, at, kind, ready,
+                      taken={e.get("id") for e in entries})
     entries.append(entry)
     save_queue(path, entries)
     print(json.dumps({"already_queued": False, "entry": entry}, sort_keys=True))
