@@ -334,3 +334,21 @@ class ReserveTest(Scratch, Refusing):
                      (T0 - 2 * HOUR,))
         conn.commit()
         actions.comment({"post_id": THEIRS, "body": "a thought"})
+
+
+
+class DeclineAfterAnswerTest(InboxCase):
+    def setUp(self):
+        self.thread(comment(C1))
+        owed.scan(Feed([post(OWN, [comment(C1)])]))
+
+    def test_a_decline_after_an_answer_is_refused_and_the_answer_stands(self):
+        conn = rules.db()
+        owed.answered(conn, C1, "a1")
+        conn.commit()
+        with self.assertRaises(hand.Refused):
+            owed.decline({"comment_id": C1, "reason": "spam"})
+        self.assertEqual(owed_rows()[C1]["status"], "answered")
+        owed.gone(conn, OWN, set())
+        conn.commit()
+        self.assertEqual(owed_rows()[C1]["status"], "answered")
