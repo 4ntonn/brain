@@ -78,6 +78,13 @@ class RulesTest(unittest.TestCase):
 
 
 class AddTest(Scratch):
+    def test_an_over_long_goal_or_link_is_refused_not_truncated(self):
+        for more in ({"goal": "g" * 2001}, {"done_when": "d" * 2001},
+                     {"start_url": "https://github.com/" + "a" * 2000}):
+            with self.subTest(more=list(more)), self.assertRaises(hand.HandError):
+                self.add(**more)
+        self.assertEqual(self.add(goal="g" * 2000)["status"], "pending")
+
     def test_queues_a_task_on_an_allowed_website(self):
         out = self.add(kind="research")
         self.assertEqual(out["status"], "pending")
