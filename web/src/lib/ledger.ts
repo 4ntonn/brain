@@ -158,12 +158,19 @@ function isValidTokens(value: unknown): value is Tokens {
 
 function isValidLaneTotals(value: unknown): value is LaneTotals {
   if (!isRecord(value)) return false
-  return (
-    isCount(value.calls) &&
-    isValidTokens(value.tokens) &&
-    (value.first === undefined || isTimestamp(value.first)) &&
-    (value.last === undefined || isTimestamp(value.last))
-  )
+  if (
+    !isCount(value.calls) ||
+    !isValidTokens(value.tokens) ||
+    !(value.first === undefined || isTimestamp(value.first)) ||
+    !(value.last === undefined || isTimestamp(value.last))
+  ) {
+    return false
+  }
+  // first/last name the oldest/newest call counted: no calls counted means
+  // no tokens spent and no call to date, and the oldest cannot sit after
+  // the newest. Either shape is a malformed payload, not a figure to show.
+  if (value.calls === 0) return value.tokens.total === 0 && value.first === undefined && value.last === undefined
+  return value.first === undefined || value.last === undefined || Date.parse(value.first) <= Date.parse(value.last)
 }
 
 function isValidInference(value: unknown): value is Inference {
