@@ -113,6 +113,9 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 0.5, output: 1, reasoning: 0, cached: 0, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 10, output: 5, reasoning: 0, cached: 0, total: 999 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 10, output: 5, reasoning: 0, cached: 0, total: 3 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
+      // A lane dated after the payload was generated counts a call
+      // from the payload's own future.
+      { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 10, output: 5, reasoning: 0, cached: 0, total: 15 }, first: "2026-12-08T00:00:00Z", last: "2026-12-10T00:00:00Z" }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
     ]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json(payload)))
       const totals = await loadTotals()
