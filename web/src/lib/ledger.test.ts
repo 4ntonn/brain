@@ -267,6 +267,9 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       [{ ...goodReflection, tools: [{ name: "t" }] }],
       [{ ...goodReflection, outcome: "maybe" }],
       [{ ...goodReflection, at: "not-a-date" }],
+      // The same turn twice, and a turn dated after the feed itself.
+      [goodReflection, goodReflection],
+      [{ ...goodReflection, at: "2026-12-10T00:00:00Z" }],
     ]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", status, reflections })))
 
