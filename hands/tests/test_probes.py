@@ -60,6 +60,36 @@ class Questions(unittest.TestCase):
         self.assertEqual(build[0]["expect"], "a timer that whistles when the tea is done")
         self.assertEqual(probes.memory_questions({}), [])
 
+    def test_memory_question_limit_must_be_a_whole_number(self):
+        facts = {"stats": [{"metric": "followers", "value": 1},
+                           {"metric": "stars", "value": 2},
+                           {"metric": "posts", "value": 3}]}
+
+        def folder_with(limit):
+            tmp = tempfile.TemporaryDirectory()
+            self.addCleanup(tmp.cleanup)
+            folder = Path(tmp.name)
+            (folder / "memory.toml").write_text(
+                chr(10).join(
+                    [
+                        "[[question]]",
+                        'id = "stats-value"',
+                        'ask = "What is {metric}?"',
+                        'expect = "{value}"',
+                        'source = "stats"',
+                        f"limit = {limit}",
+                        "",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            return folder
+
+        for limit in ("true", "1.9", '"3"', "-1"):
+            with self.assertRaises(probes.ProbeError):
+                probes.memory_questions(facts, folder_with(limit))
+        self.assertEqual(len(probes.memory_questions(facts, folder_with("2"))), 2)
+
     def test_facts_come_from_the_read_verbs(self):
         def hand(name, *args):
             if name == "stats":
