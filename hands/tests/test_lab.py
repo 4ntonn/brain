@@ -256,9 +256,9 @@ class TagsTest(unittest.TestCase):
     def test_experiment_id_must_fit_the_ledger(self):
         for experiment in (10**30, "9" * 5000):
             with self.assertRaises(hand.HandError):
-                tags.split({"experiment": experiment, "tag": "a"})
-        self.assertEqual(tags.split({"experiment": 2**63 - 1, "tag": "a"})[0], 2**63 - 1)
-        self.assertEqual(tags.split({"experiment": "7", "tag": "a"})[0], 7)
+                tags.split({"experiment": experiment})
+        self.assertEqual(tags.split({"experiment": 2**63 - 1})[1]["experiment"], 2**63 - 1)
+        self.assertEqual(tags.split({"experiment": "7"})[1]["experiment"], 7)
 
 
 if __name__ == "__main__":    unittest.main()
