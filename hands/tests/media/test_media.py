@@ -84,6 +84,21 @@ class FakeSurplus:
 
 
 class MediaTest(unittest.TestCase):
+    def test_an_odd_seller_price_is_unknown_not_a_negative_estimate(self):
+        class Market:
+            def __init__(self, market):
+                self.market = market
+
+            def call(self, method, path, timeout=60.0):
+                return self.market
+
+        odd = [{"available": True, "media_unit_price": price}
+               for price in (-5000, True, float("nan"), float("inf"))]
+        good = {"available": True, "media_unit_price": 16000, "media_unit": "image"}
+        self.assertEqual(assets._image_estimate(Market({"offers": odd + ["x", good]}), "m"), 16000)
+        self.assertEqual(assets._image_estimate(Market({"offers": odd}), "m"), 0)
+        self.assertEqual(assets._image_estimate(Market([]), "m"), 0)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
