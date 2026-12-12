@@ -145,10 +145,12 @@ def leads(surface: str = "moltbook") -> Json:
         raise hand.Refused(f"a lead is for one of {', '.join(LEAD_SURFACES)}")
     conn = _db()
     try:
+        now = hand.now()
         rows = conn.execute(
-            "SELECT id, text, created_at FROM briefs WHERE status = 'open' AND surface = ? AND created_at >= ?"
+            "SELECT id, text, created_at FROM briefs WHERE status = 'open' AND surface = ?"
+            " AND created_at >= ? AND created_at <= ?"
             " ORDER BY created_at DESC, id DESC LIMIT ?",
-            (surface, hand.now() - LEAD_HOURS * 3600, MAX_LEADS),
+            (surface, now - LEAD_HOURS * 3600, now, MAX_LEADS),
         ).fetchall()
         return {"leads": [{"id": r["id"], "text": r["text"], "created_at": r["created_at"]} for r in rows]}
     finally:
