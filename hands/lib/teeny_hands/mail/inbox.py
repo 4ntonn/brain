@@ -118,7 +118,7 @@ def ingest(max_results: int = 20, offer: bool = True, api: RestApi | None = None
         newest = after
         for item in page:
             mid = item.get("message_id")
-            stamp = item.get("timestamp")
+            stamp = item.get("timestamp") if isinstance(item.get("timestamp"), str) else None
             if isinstance(stamp, str) and (newest is None or stamp > newest):
                 newest = stamp
             if not isinstance(mid, str) or conn.execute("SELECT 1 FROM mail_messages WHERE message_id = ?", (mid,)).fetchone():
@@ -131,8 +131,8 @@ def ingest(max_results: int = 20, offer: bool = True, api: RestApi | None = None
                 message = reads.fetch(mid, api)
                 if client.is_automated(message):
                     status, note = "skipped", "automated sender"
-            sender = message.get("from")
-            subject = message.get("subject") or ""
+            sender = message.get("from") if isinstance(message.get("from"), str) else None
+            subject = message.get("subject") if isinstance(message.get("subject"), str) else ""
             body = client.body_text(message)
             text = f"From: {sender}\nSubject: {subject}\n\n{body}"[:_OFFER_CHARS]
             if status == "pending":
@@ -147,7 +147,7 @@ def ingest(max_results: int = 20, offer: bool = True, api: RestApi | None = None
                 conn.execute(
                     "INSERT OR IGNORE INTO mail_messages (message_id, thread_id, sender, subject, received_at, text,"
                     " status, note, hold_id, seen_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                    (mid, message.get("thread_id"), sender, subject, stamp, text, status, note, hold_id, hand.now(), hand.now()),
+                    (mid, message.get("thread_id") if isinstance(message.get("thread_id"), str) else None, sender, subject, stamp, text, status, note, hold_id, hand.now(), hand.now()),
                 )
                 if status == "pending" and build_requests.looks_like_build_request(f"{subject}\n{body}"):
                     if build_requests.record(SOURCE, mid, client.address_of(sender) or sender, f"{subject}\n\n{body}", conn):
