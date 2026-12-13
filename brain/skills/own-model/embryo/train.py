@@ -173,6 +173,17 @@ for r in chat_train:
 for r in chat_hold:
     hold_by.setdefault(r["task"], []).append(encode(r))
 hold_by = {t: rows[:40] for t, rows in hold_by.items()}
+# Stage 2 samples its tasks from by_task. If the content filter drops
+# every training row, by_task is empty and chat_batch fails sampling
+# it in stage 2, after stage 1 has run and saved state, so every
+# rerun resumes into the same failure. Refuse the dataset here,
+# before the model is built, instead. The filter stays on: a
+# nonempty clean training set trains exactly as before.
+if not by_task:
+    sys.exit("no chat training rows survive filtering "
+             f"(training rows dropped by the filter: {d1}); stage 2 "
+             "would sample an empty task list — fix the training "
+             "data or the filter")
 # Stage 2 keeps the snapshot with the best voice loss. With no voice
 # holdout rows that loss is NaN, every improvement comparison fails,
 # and the pre-chat snapshot is restored and exported as if the chat
