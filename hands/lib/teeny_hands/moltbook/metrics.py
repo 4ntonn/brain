@@ -250,6 +250,7 @@ def _comments_by_target(conn, since: float, until: float) -> tuple[int, int]:
         f" WHERE c.status IN ({accepted}) AND c.at > ? AND c.at <= ?",
         (*rules.ACCEPTED, since, until),
     ).fetchall()
+    rows = [row for row in rows if not _hidden(conn, "comment", row["comment_id"])]
     own = 0
     for row in rows:
         try:
