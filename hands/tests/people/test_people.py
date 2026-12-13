@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -135,6 +136,26 @@ class PromiseTest(Scratch):
         for hours in (0, -1, 91 * 24, True):
             with self.assertRaises(hand.HandError):
                 records.promise({"surface": "x", "who": "ann", "what": "x", "due_in_hours": hours})
+
+    def test_a_promise_whose_follow_up_cannot_be_written_is_not_left_behind(self):
+        self.regulars()
+        conn = hand.db()
+        try:
+            conn.execute("CREATE TRIGGER no_follow_up BEFORE INSERT ON follow_ups"
+                         " BEGIN SELECT RAISE(ABORT, 'the inbox is locked'); END")
+        finally:
+            conn.close()
+        with self.assertRaises(sqlite3.Error):
+            records.promise({"surface": "x", "who": "ann", "what": "ship it", "due_in_hours": 24})
+        self.assertNotIn("promises", records.record("x", "ann"))
+        conn = hand.db()
+        try:
+            conn.execute("DROP TRIGGER no_follow_up")
+        finally:
+            conn.close()
+        made = records.promise({"surface": "x", "who": "ann", "what": "ship it", "due_in_hours": 24})
+        self.assertEqual([p["id"] for p in records.record("x", "ann")["promises"]], [made["promise"]])
+        self.assertEqual([f["id"] for f in stimuli.follow_ups()["follow_ups"]], [made["follow_up"]])
 
     def test_forget(self):
         self.regulars()
