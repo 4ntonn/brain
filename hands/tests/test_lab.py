@@ -85,6 +85,7 @@ class LabTest(unittest.TestCase):
         self.x_post("4", 0, T0 + 4000, fmt="gm")         # baseline
         self.x_post("5", 50, T0 + 5000, kind="reply")    # another kind: not in the baseline
         self.x_post("6", 40, T0 - 5000, fmt="take")      # before the proposal
+        self.x_post("7", 100, T0 + 6000, fmt="take", experiment=99)  # my format, another experiment's tag: not baseline
         self.at(T0 + 2 * DAY)
         got = ledger.score()["scored"][0]
         self.assertEqual((got["n"], got["avg"], got["baseline_n"], got["baseline_avg"], got["due"]), (2, 7, 2, 1, True))
