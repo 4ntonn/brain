@@ -12,6 +12,7 @@ does not apply.
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from .. import hand
@@ -28,7 +29,8 @@ CREATE TABLE IF NOT EXISTS hn_watch (
     title     TEXT,
     note      TEXT NOT NULL DEFAULT '',
     added_at  REAL NOT NULL,
-    last_seen REAL NOT NULL
+    last_seen REAL NOT NULL,
+    last_seen_ids TEXT
 );
 """
 
@@ -36,11 +38,22 @@ Json = dict[str, Any]
 
 
 def db():
-    return hand.open_db(SCHEMA)
+    conn = hand.open_db(SCHEMA)
+    hand.add_columns(conn, "hn_watch", {"last_seen_ids": "TEXT"})
+    return conn
+
+
+def _ids(raw: Any) -> list[str]:
+    try:
+        got = json.loads(raw) if isinstance(raw, str) else []
+    except ValueError:
+        got = []
+    return [str(i) for i in got] if isinstance(got, list) else []
 
 
 def _row(row) -> Json:
     out = dict(row)
+    out["last_seen_ids"] = _ids(out.get("last_seen_ids"))
     out["expires_at"] = row["added_at"] + WATCH_DAYS * 86400
     return out
 
@@ -101,8 +114,17 @@ def any_active() -> bool:
     return bool(active())
 
 
-def seen(item_id: int, at: float) -> None:
-    """The inbox read every comment in this watch up to `at`."""
+def seen(item_id: int, at: float, ids: Any = ()) -> None:
+    """The inbox read every comment in this watch up to `at`; `ids` are the
+    comments read at `at` itself, whose whole-second time alone cannot tell
+    them from one posted later in the same second."""
     conn = db()
     with hand.transaction(conn):
-        conn.execute("UPDATE hn_watch SET last_seen = MAX(last_seen, ?) WHERE item_id = ?", (at, item_id))
+        row = conn.execute("SELECT last_seen, last_seen_ids FROM hn_watch WHERE item_id = ?",
+                           (item_id,)).fetchone()
+        if row is None or at < row["last_seen"]:
+            return
+        kept = _ids(row["last_seen_ids"]) if at == row["last_seen"] else []
+        merged = list(dict.fromkeys([*kept, *(str(i) for i in ids)]))
+        conn.execute("UPDATE hn_watch SET last_seen = ?, last_seen_ids = ? WHERE item_id = ?",
+                     (at, json.dumps(merged), item_id))
