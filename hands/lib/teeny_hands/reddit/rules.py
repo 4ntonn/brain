@@ -263,12 +263,14 @@ def account() -> Json | None:
     out: Json = {"handle": made["handle"], "created_at": made["created_at"]}
     conn = db()
     try:
-        read = conn.execute("SELECT * FROM reddit_account ORDER BY checked_at DESC LIMIT 1").fetchone()
+        read = conn.execute(
+            "SELECT * FROM reddit_account WHERE handle = ? COLLATE NOCASE ORDER BY checked_at DESC LIMIT 1",
+            (made["handle"],),
+        ).fetchone()
     finally:
         conn.close()
     age = (hand.now() - float(made["created_at"])) / DAY
     if read is not None:
-        out["handle"] = read["handle"]
         for key in ("karma_post", "karma_comment"):
             if read[key] is not None:
                 out[key] = int(read[key])
