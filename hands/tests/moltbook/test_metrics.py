@@ -243,6 +243,8 @@ class DailyTest(Scratch):
         self.comment("c4", "elsewhere", 4 * HOUR, detail='{"own_post": true}')  # its own post, not in this ledger
         self.comment("c5", "theirs3", 5 * HOUR, status="needs_verification")
         self.comment("c6", "theirs4", DAY + 1)
+        self.comment("c7", "theirs5", 6 * HOUR)
+        self.measured("comment", "c7", 1, 0, status="pending")
         got = metrics.daily()
         self.assertEqual((got["comments_on_others_24h"], got["comments_on_own_24h"]), (2.0, 2.0))
 
