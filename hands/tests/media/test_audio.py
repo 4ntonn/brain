@@ -355,6 +355,14 @@ class ExpressionTest(AudioCase):
                                 "character_end_times_seconds": [(i + 1) * 0.1 for i in range(len(chars))]})
         self.assertEqual([w["text"] for w in words], ["welcome", "back"])
 
+    def test_a_tag_of_two_words_in_the_alignment_is_not_words(self):
+        text = "[soft voice] welcome back"
+        chars = list(text)
+        words = audio.words_of({"characters": chars,
+                                "character_start_times_seconds": [i * 0.1 for i in range(len(chars))],
+                                "character_end_times_seconds": [(i + 1) * 0.1 for i in range(len(chars))]})
+        self.assertEqual([w["text"] for w in words], ["welcome", "back"])
+
 
 if __name__ == "__main__":
     unittest.main()
