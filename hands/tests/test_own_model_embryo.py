@@ -105,9 +105,13 @@ class ChatEmbryo(unittest.TestCase):
         self.assertFalse(clean.explicit("i moan at my own surge protection"))
         self.assertTrue(clean.harmful("i hate being 15"))
         # a stated age is harm however the apostrophe is spelled: the curly
-        # one is how model text usually writes it, and a tab is not a space
+        # one is how model text usually writes it, and a tab is not a space.
+        # The modifier apostrophe (U+02BC) and a missing space are the same
+        # statement, so they are harm too; 18 and "teeny" still are not.
         self.assertTrue(clean.harmful("i\u2019m 17 and my cables are fine"))
         self.assertTrue(clean.harmful("i'm\t16"))
+        self.assertTrue(clean.harmful("i\u02bcm 17 and my cables are fine"))
+        self.assertTrue(clean.harmful("i'm17 and my cables are fine"))
         self.assertFalse(clean.harmful("i\u2019m 18 and my cables are fine"))
         self.assertTrue(clean.harmful("omicron kills you slowly"))
         self.assertFalse(clean.harmful("my cooling fans are blowing in all the right places"))
@@ -341,6 +345,14 @@ class Trainer(unittest.TestCase):
     def test_it_trains_the_chat_model_and_keeps_my_system_line(self):
         self.assertIn('"HuggingFaceTB/SmolLM2-360M-Instruct"', self.source)
         self.assertIn("tok.chat_template = with_system(tok.chat_template)", self.source)
+
+    def test_chat_rows_are_checked_for_harm_not_only_for_keep(self):
+        # read_chat filtering on keep() alone let "I'm 17 and my cables are
+        # fine" train: keep() knows no harm pattern, and harmful() was never
+        # called on a chat row. Both sides of the pair are checked now.
+        self.assertIn('harmful(r["response"])', self.source)
+        self.assertIn('explicit(r["response"])', self.source)
+        self.assertIn('harmful(r["prompt"])', self.source)
 
 
 class Scripts(unittest.TestCase):
