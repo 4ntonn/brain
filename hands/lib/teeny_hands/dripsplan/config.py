@@ -22,6 +22,8 @@ import json
 import re
 import sys
 
+from ..giveaway.keccak import keccak256
+
 MAX_ENTRIES = 200
 TOTAL_WEIGHT = 100
 # GitHub's shapes: an owner is 1-39 ASCII letters, digits and inner hyphens; a
@@ -33,6 +35,20 @@ _SLUG = re.compile(
 _ADDR = re.compile(r"^0x[0-9a-fA-F]{40}\Z")
 _INT = re.compile(r"^[+-]?[0-9]+\Z")
 _MAX_YAML_DEPTH = 32
+
+
+def _bad_checksum(label):
+    if not _ADDR.match(label):
+        return False
+    body = label[2:]
+    if body == body.lower() or body == body.upper():
+        return False
+    digest = keccak256(body.lower().encode("ascii")).hex()
+    expected = "".join(
+        ch.upper() if int(digest[i], 16) >= 8 else ch
+        for i, ch in enumerate(body.lower())
+    )
+    return body != expected
 
 
 class ConfigError(Exception):
@@ -321,6 +337,11 @@ def _check_entries(entries):
             issues.append(f"entries[{i}]: duplicate entry {label!r}")
         elif label.lower() == "0x" + "0" * 40:
             issues.append(f"entries[{i}]: the zero address cannot receive a split")
+        elif _bad_checksum(label):
+            issues.append(
+                f"entries[{i}]: {label!r} has a bad EIP-55 checksum; "
+                f"copy the address again or write it all lowercase"
+            )
         elif not (_SLUG.match(label) or _ADDR.match(label)):
             issues.append(
                 f"entries[{i}]: {label!r} is not a repo slug (owner/name) "
