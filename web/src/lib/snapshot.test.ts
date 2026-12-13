@@ -287,6 +287,15 @@ describe("checkSnapshot", () => {
         },
       }),
     ).toBeUndefined()
+    // Completeness with no latest at all is the same contradiction:
+    // the gap check over an empty list is vacuously true, so an empty
+    // latest needs its own refusal while the window claims receipts.
+    expect(
+      checkSnapshot({
+        ...complete,
+        receipts: { ...complete.receipts, latest: [] },
+      }),
+    ).toBeUndefined()
   })
   it("refuses a live snapshot whose window counts more receipts than the head", () => {
     expect(
