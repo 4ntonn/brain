@@ -175,6 +175,21 @@ class RefusedTest(Scratch):
         self.bundle(card=CARD + "\nghp_" + "a" * 36 + "\n")
         self.refused("secret")
 
+    def test_a_secret_in_a_png(self):
+        folder = self.bundle()
+        (folder / "loss.png").write_bytes(b"\x89PNG\r\n\x1a\n" + b"tEXtComment\x00" + SECRET.encode())
+        self.refused("secret")
+
+    def test_a_secret_in_the_weights_metadata(self):
+        folder = self.bundle()
+        (folder / "model.safetensors").write_bytes(
+            safetensors({"wte": [64, 16], "lm_head": [16, 64]}, metadata={"note": SECRET}))
+        self.refused("secret")
+
+    def test_a_secret_in_the_commit_message(self):
+        self.bundle()
+        self.refused("secret", message="embryo " + SECRET)
+
     def test_a_manifest_without_licences(self):
         folder = self.bundle()
         (folder / "data" / "MANIFEST.json").write_text(json.dumps({"sources": [{"name": "x", "files": ["data/x"]}]}))
