@@ -424,9 +424,12 @@ def media(ledger: Ledger, since: float) -> list[Json]:
     out = []
     for r in conn.execute("SELECT * FROM media_assets WHERE created_at >= ? AND status IN ('done', 'failed')"
                           " ORDER BY created_at", (since,)):
-        kind = "picture" if r["kind"] == "image" else "clip"
+        noun = {"image": "picture", "meme": "meme", "comic": "comic", "song": "song",
+                "music": "track", "audio": "audio track", "film": "film"}.get(r["kind"], "clip")
         done = r["status"] == "done"
-        what = f"made a {kind} of itself" if done else f"tried to make a {kind} of itself and it failed"
+        article = "an" if noun[0] in "aeiou" else "a"
+        what = (f"made {article} {noun} of itself" if done
+                else f"tried to make {article} {noun} of itself and it failed")
         out.append(_item("media", r["done_at"] or r["created_at"], "shipped" if done else "broke", what,
                          {"media": r["kind"], "status": r["status"], "prompt": _cut(r["prompt"], PROMPT_CHARS),
                           "path": r["path"], "purpose": r["purpose"], "cost": _usd(r["cost_micro"]),
