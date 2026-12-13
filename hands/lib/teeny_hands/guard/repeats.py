@@ -52,6 +52,10 @@ def similarity(a: str, b: str) -> float:
     """How alike two texts are, 0 to 1."""
     wa, wb = words(a), words(b)
     if not wa or not wb:
+        short_a = _WORD.findall(_LINK.sub(" ", a.lower()))
+        short_b = _WORD.findall(_LINK.sub(" ", b.lower()))
+        if short_a or short_b:
+            return 1.0 if short_a == short_b else 0.0
         return 1.0 if " ".join(a.lower().split()) == " ".join(b.lower().split()) else 0.0
     return len(wa & wb) / len(wa | wb)
 
