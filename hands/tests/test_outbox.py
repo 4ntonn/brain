@@ -85,6 +85,21 @@ class Outbox(unittest.TestCase):
         old.unlink()  # the mind took it back
         self.assertEqual(outbox.unanswered(), [])
 
+    def test_a_new_note_reusing_an_answered_notes_name_gets_its_own_id(self):
+        path = self.write("gate.md", T0 - 3 * DAY)
+        (row,) = outbox.sync()
+        self.assertEqual(row["id"], "out-1")
+        self.assertEqual(outbox.answer("re: out-1", "host-1-ab"), ["out-1"])
+        path.unlink()
+        self.assertEqual(outbox.sync(), [])
+        self.at(T0 + DAY)
+        self.write("gate.md", T0 + DAY)
+        (row,) = outbox.sync()
+        self.assertEqual((row["id"], row["at"], row["answered"]), ("out-2", T0 + DAY, None))
+        self.assertEqual(outbox.answer("re: out-1", "host-2-cd"), [])
+        self.at(T0 + 3 * DAY + 60)
+        self.assertEqual([u["id"] for u in outbox.unanswered()], ["out-2"])
+
     def test_a_link_and_a_folder_are_not_notes_and_no_text_is_read(self):
         (self.box / "done").mkdir()
         (self.box / "link.md").symlink_to(self.root / "secrets")
