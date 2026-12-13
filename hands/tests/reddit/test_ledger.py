@@ -98,6 +98,26 @@ class SettleTest(Scratch):
         finally:
             conn.close()
 
+    def test_another_accounts_karma_and_age_are_not_mine(self):
+        from teeny_hands.reddit import rules
+
+        out = actions.comment({"thread": "https://www.reddit.com/r/AI_Agents/comments/abc129/how_do_you_retry_tool_calls/",
+                               "body": "a comment"})
+        settled = self.finish(out["task_id"], reddit={"handle": "someoneelse",
+                                                      "karma": {"post": 900, "comment": 9999},
+                                                      "age_days": 900})
+        self.assertEqual(settled["reddit"]["status"], "done")
+        self.assertNotIn("account", settled["reddit"])
+        found = rules.account()
+        self.assertEqual(found["handle"], "teenydroid")
+        self.assertEqual(found["karma_comment"], 120)
+        conn = rules.db()
+        try:
+            self.assertIsNone(conn.execute(
+                "SELECT * FROM reddit_account WHERE handle = 'someoneelse'").fetchone())
+        finally:
+            conn.close()
+
     def test_a_karma_only_report_moves_checked_at_but_not_the_age_timestamp(self):
         # checked_at is when the row was last reported, so a karma-only
         # report moves it (the readers pick the newest row by it); the age
