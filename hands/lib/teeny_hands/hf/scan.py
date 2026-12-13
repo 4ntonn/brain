@@ -102,6 +102,14 @@ def scan_files(opened: Iterable[tuple[str, Any]], limit: int) -> int:
     return total
 
 
+def scan_bytes(data: bytes, what: str) -> None:
+    """One file's bytes (a PNG, a safetensors header): the same shapes and
+    secret values as a text file, read as the bytes that will be published."""
+    why = _hit(data, _shapes(), _values())
+    if why:
+        raise hand.Refused(f"{what} holds {why}; nothing was published", rule="secret")
+
+
 def scan_text(text: str, what: str, emails: bool = False) -> None:
     """One text (a model card, a probe's output). With EMAILS, an address
     that is not one of mine is a hit too."""
