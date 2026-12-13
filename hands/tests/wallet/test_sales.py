@@ -156,6 +156,20 @@ class SalesTest(Scratch):
         self.assertEqual(no.exception.detail["rule"], "off")
         self.assertEqual(self.moved(), [])
 
+    def test_a_refund_whose_payment_is_still_pending_is_in_doubt_not_refunded(self):
+        self.due()
+        conn = store.db()
+        with hand.transaction(conn):
+            payment_id = store.insert_pending(conn, cluster="mainnet", asset="USDC", amount_raw=PRICE,
+                                              usd_micro=PRICE, to_address=STRANGER, purpose="refund",
+                                              ref="request-payment:1")
+        conn.close()
+        out = sales.refund()
+        self.assertEqual(out["refunds"][0]["rule"], "duplicate")
+        row = self.rows()[0]
+        self.assertEqual((row["status"], row["payment_id"]), ("refund_in_doubt", payment_id))
+        self.assertEqual(self.executes(), [])
+
     def test_a_refund_to_anyone_but_the_sender_or_for_another_amount_is_refused(self):
         self.due()
         cases = [
