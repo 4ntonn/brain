@@ -116,6 +116,7 @@ SCREENSHOT_ROOTS = ("state/media", "state/browser")
 #: TEENY_BROWSER_PICTURES, spine/src/browser_pictures.rs), relative to state/.
 CAPTURES = ("browser", "screenshots")
 _KIND = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+_URL = re.compile(r"https?://[^\s\"'<>]+")
 _TEXT_CHARS = 2000
 #: The words a task types exactly as given (a Reddit comment): the guard's
 #: long-form body limit.
@@ -287,14 +288,18 @@ def _reputed(start_url: str) -> bool:
     marks = ",".join("?" for _ in REPUTED_SURFACES)
     conn = stimuli.db()
     try:
-        row = conn.execute(
-            f"SELECT 1 FROM stimuli WHERE surface IN ({marks}) AND at >= ?"
-            " AND (instr(text, ?) > 0 OR instr(payload, ?) > 0) LIMIT 1",
+        rows = conn.execute(
+            f"SELECT text, payload FROM stimuli WHERE surface IN ({marks}) AND at >= ?"
+            " AND (instr(text, ?) > 0 OR instr(payload, ?) > 0)",
             (*REPUTED_SURFACES, since, start_url, json.dumps(start_url)[1:-1]),
-        ).fetchone()
+        ).fetchall()
     finally:
         conn.close()
-    return row is not None
+    for row in rows:
+        for shown in _URL.findall(row["text"] + " " + row["payload"]):
+            if shown == start_url or shown.rstrip(").,;:!?]") == start_url:
+                return True
+    return False
 
 
 def check_start(start_url: str, source: str | None) -> None:
