@@ -190,6 +190,13 @@ class MaterialTest(Scratch):
         self.journal("2026-09-12", "".join(f"## 10:{n:02d} · beat\n\nbeat {n}\n\n" for n in range(60)))
         self.assertEqual(len(material.material()["journal"]), material.JOURNAL_LINES)
 
+    def test_the_journal_cap_keeps_the_newest_beats_of_a_busy_day(self):
+        self.journal("2026-09-14", "".join(f"## 10:{n:02d} · beat\n\nbeat {n}\n\n" for n in range(60)))
+        lines = material.material()["journal"]
+        self.assertEqual(len(lines), material.JOURNAL_LINES)
+        self.assertEqual(lines[0], "2026-09-14 10:20: beat 20")
+        self.assertEqual(lines[-1], "2026-09-14 10:59: beat 59")
+
     def test_cli(self):
         from .test_cli import CliTest
 
