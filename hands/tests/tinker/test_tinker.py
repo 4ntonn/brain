@@ -192,6 +192,22 @@ class TrainTest(Scratch):
         self.configure(TINKER_RUNS_PER_DAY="1")
         self.assertEqual(self.train()[1]["rule"], "cap")
 
+    def test_a_run_still_checking_counts_as_busy(self):
+        self.data()
+        conn = jobs._db()
+        conn.execute(
+            "INSERT INTO tinker_runs (at, name, data, base, params, status) VALUES (?, ?, ?, ?, ?, ?)",
+            (T0, "voice", "voice", jobs.FREE_BASE, "{}", "checking"),
+        )
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.train()[1]["rule"], "busy")
+        conn = jobs._db()
+        conn.execute("UPDATE tinker_runs SET at = ? WHERE status = 'checking'", (T0 - jobs.STALE_SECS - 1,))
+        conn.commit()
+        conn.close()
+        self.assertEqual(self.train()[0], 0)
+
     def test_dry_run_checks_and_queues_nothing(self):
         self.data()
         self.configure(DRY_RUN=None)
