@@ -70,8 +70,10 @@ def tokens(text: Any) -> list[str]:
 
 def joined(beats: list[Json]) -> str:
     """The one text read aloud for the whole film: each spoken beat's
-    narration, in order, a paragraph apart."""
-    return "\n\n".join(" ".join(tokens(b.get("narration"))) for b in beats if tokens(b.get("narration")))
+    narration, in order, a paragraph apart, its [tags] kept for the voice
+    (`tokens` and the clock leave them out of the word count)."""
+    return "\n\n".join(" ".join(str(b.get("narration")).split())
+                        for b in beats if tokens(b.get("narration")))
 
 
 def _hold(beat: Json) -> float:
