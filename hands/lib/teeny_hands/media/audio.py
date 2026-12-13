@@ -133,12 +133,21 @@ def words_of(alignment: Any) -> list[Json]:
         return []
     if not (len(chars) == len(starts) == len(ends)):
         return []
+    text = "".join(char if isinstance(char, str) else "\0" for char in chars)
+    offsets, at = [], 0
+    for char in chars:
+        offsets.append(at)
+        at += len(char) if isinstance(char, str) else 1
+    tagged = {index for index, (char, offset) in enumerate(zip(chars, offsets))
+              if isinstance(char, str)
+              and any(begin <= offset and offset + len(char) <= finish
+                      for begin, finish in (m.span() for m in _TAG.finditer(text)))}
     words: list[Json] = []
     current: Json | None = None
-    for char, start, end in zip(chars, starts, ends):
+    for index, (char, start, end) in enumerate(zip(chars, starts, ends)):
         if not isinstance(char, str) or not _span(start, end):
             return []
-        if char.isspace() or not char:
+        if index in tagged or char.isspace() or not char:
             current = None
             continue
         if current is None:
