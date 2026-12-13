@@ -663,6 +663,16 @@ class ReuseTest(SuggestBase):
         self.assertTrue(out["reused"])
         self.assertEqual([p["id"] for p in out["posts"]], ["204", "203"])
 
+    def test_a_reused_read_leaves_out_a_peer_taken_off_the_file(self):
+        self.peers_file("alice\n")
+        searched = len(self.searched())
+        self.at(T0 + 3 * HOUR)
+        out = peers.read(skip_quoted=True, reuse_hours=4)
+        self.assertTrue(out["reused"])
+        self.assertEqual(out["peers"], ["alice"])
+        self.assertEqual([p["id"] for p in out["posts"]], ["201"])
+        self.assertEqual(len(self.searched()), searched)
+
 
 class TouchTest(PeersBase):
     """publish writes x_peer_touches for any quote of a peer, take's too."""
