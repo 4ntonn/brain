@@ -23,6 +23,11 @@ class ClockTest(unittest.TestCase):
         beats = [{"narration": "  i  have news "}, {"narration": ""}, {"narration": "it is a toilet"}]
         self.assertEqual(narration.joined(beats), "i have news\n\nit is a toilet")
 
+    def test_the_text_read_aloud_keeps_the_tags_the_clock_leaves_out(self):
+        beats = [{"narration": "[soft voice] i have news"}, {"narration": "[laughs] it is a toilet"}]
+        self.assertEqual(narration.joined(beats), "[soft voice] i have news\n\n[laughs] it is a toilet")
+        self.assertEqual([len(narration.tokens(b["narration"])) for b in beats], [3, 4])
+
     def test_beats_are_cut_halfway_through_the_silence_between_them(self):
         beats = [{"id": "b1", "narration": "one two"}, {"id": "b2", "narration": "three"}]
         got = narration.clock(beats, timed((0.1, 0.5), (0.6, 1.0), (2.0, 2.6)))
