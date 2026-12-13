@@ -123,6 +123,20 @@ def default_queue_path():
     return os.path.join(base, "post-queue.jsonl")
 
 
+def _unique_object(pairs):
+    """A JSON object that names a key twice has no one meaning: keeping
+    the last would silently drop the first value with no sign it was
+    there. A torn queue line naming `status` twice could close an entry its first status left queued."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("a key appears twice")
+    return out
+
+
+def _loads(text):
+    return json.loads(text, object_pairs_hook=_unique_object)
+
+
 def _is_entry(row):
     """A queue row the commands can run without crashing: an object whose
     typed fields have the types the tool itself writes. A hand edit, a
@@ -163,7 +177,7 @@ def load_queue(path):
         if not line.strip():
             continue
         try:
-            row = json.loads(line)
+            row = _loads(line)
         except (ValueError, RecursionError):
             # A line nested deeper than this interpreter can parse (json
             # recurses per level) or carrying an integer past int_max_str_digits

@@ -556,6 +556,22 @@ class PostQueueTest(unittest.TestCase):
         for bad in (123, True, 1.5, ["2026-01-01"]):
             self.assertIsNone(post_queue.parse_time(bad))
 
+    def test_a_queue_line_that_names_a_key_twice_is_unreadable(self):
+        # A plain json load keeps the last duplicate, so a line naming
+        # status twice (queued, then sent) loaded as a sent entry: the
+        # post was closed by a value its first status never said. The
+        # writer never names a key twice, so the line is unreadable.
+        Path(self.queue).write_text(
+            '{"id": "a1", "ref": "r", "kind": "thought",'
+            ' "status": "queued", "status": "sent"}\n', encoding="utf-8")
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(err):
+            with self.assertRaises(SystemExit) as caught:
+                post_queue.main(["--queue", self.queue, "next", "--now", T1])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("unreadable line", err.getvalue())
+
     def test_a_queue_line_nested_too_deeply_is_an_unreadable_line_not_a_traceback(self):
         # A queue line nested deeper than this interpreter can parse (json
         # recurses per level) must read like an unreadable line — exit 2 —
