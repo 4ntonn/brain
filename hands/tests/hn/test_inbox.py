@@ -295,6 +295,18 @@ class WatchedThreadTest(Inbox):
         self.assertEqual(inbox.scan()["added"], 1)
         self.assertEqual(sorted(self.batch()), ["54"])
 
+    def test_a_comment_in_the_same_second_as_the_newest_seen_is_not_lost(self):
+        self.at(T0 + 30 * MINUTE)
+        inbox.scan()
+        self.assertEqual(sorted(self.batch()), ["52", "53"])
+        self.items(story(50, "a thread worth following", kids=[51, 52, 54]),
+                   comment(54, 50, "same second, later", by="cy", at=T0 + 20 * MINUTE))
+        self.at(T0 + 45 * MINUTE)
+        self.assertEqual(inbox.scan()["added"], 1)
+        self.assertEqual(sorted(self.batch()), ["54"])
+        self.at(T0 + 50 * MINUTE)
+        self.assertEqual(inbox.scan()["added"], 0)
+
     def test_watching_needs_no_name_and_a_dead_end_watch_expires(self):
         self.at(T0 + watch.WATCH_DAYS * DAY + 1)
         with self.assertRaises(hand.HandError):
