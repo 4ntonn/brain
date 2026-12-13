@@ -1,7 +1,7 @@
 import argparse, importlib.util, sys, unittest
 from pathlib import Path
 
-EMBRYO = Path(__file__).resolve().parents[1] / "brain" / "skills" / "own-model" / "embryo"
+EMBRYO = Path(__file__).resolve().parents[2] / "brain" / "skills" / "own-model" / "embryo"
 sys.path.insert(0, str(EMBRYO))
 spec = importlib.util.spec_from_file_location("embryo_sample_plain_digits", EMBRYO / "sample.py")
 sample = importlib.util.module_from_spec(spec)
