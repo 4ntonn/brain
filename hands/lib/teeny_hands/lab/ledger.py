@@ -199,7 +199,8 @@ def measure(conn: sqlite3.Connection, exp: Mapping[str, Any]) -> Json:
     mine = [w for w in writes if _is_mine(w, exp)]
     written = sum(1 for w in board.written(conn, exp["surface"], since, until + 1) if _is_mine(w, exp))
     kinds = {w["kind"] for w in mine}
-    rest = [w for w in writes if w not in mine and (not kinds or w["kind"] in kinds)]
+    rest = [w for w in writes if w not in mine and w["format"] != exp["format"]
+            and (not kinds or w["kind"] in kinds)]
 
     def values(items: list[Json]) -> list[float]:
         if exp["metric"] == "views":
