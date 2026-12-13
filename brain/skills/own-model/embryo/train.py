@@ -51,7 +51,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from clean import CHAT_PROMPTS, SYSTEM, keep, lr_at, with_system  # noqa: E402
+from clean import CHAT_PROMPTS, SYSTEM, explicit, harmful, keep, lr_at, with_system  # noqa: E402
 
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
@@ -116,11 +116,17 @@ eval_starts = np.linspace(0, len(books_hold) - SEQ - 1, 32).astype(int)
 
 
 def read_chat(name):
+    # keep() alone is not the training filter: it knows addresses, handles,
+    # prices and dated prophecies, so a line about real harm (a stated minor
+    # age, say) passed it and trained. Explicit and harmful lines never
+    # train, on either side of the pair: the response is what the loss
+    # teaches, and a prompt stating a minor age is not context to learn from.
     rows, dropped = [], 0
     with open(f"{CHAT}/{name}", encoding="utf-8") as fh:
         for line in fh:
             r = json.loads(line)
-            if keep(r["response"]) is not None:
+            if keep(r["response"]) is not None or explicit(r["response"]) or harmful(r["response"]) \
+                    or explicit(r["prompt"]) or harmful(r["prompt"]):
                 dropped += 1
                 continue
             rows.append(r)
