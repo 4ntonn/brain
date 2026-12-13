@@ -360,6 +360,16 @@ class Trainer(unittest.TestCase):
         # exported as if chat had trained. The run refuses instead.
         self.assertIn("no voice holdout rows survive filtering", self.source)
 
+    def test_an_empty_filtered_training_split_is_refused_before_training(self):
+        # If the content filter drops the only training row, by_task
+        # is empty: stage 1 completes, stage 2 fails sampling the
+        # empty task list, and reruns resume into the same failure.
+        # The run refuses the dataset before the model is built,
+        # with the filter left enabled.
+        self.assertIn("no chat training rows survive filtering", self.source)
+        self.assertLess(self.source.index("if not by_task:"),
+                        self.source.index("model = AutoModelForCausalLM"))
+
     def test_chat_rows_are_checked_for_harm_not_only_for_keep(self):
         # read_chat filtering on keep() alone let "I'm 17 and my cables are
         # fine" train: keep() knows no harm pattern, and harmful() was never
