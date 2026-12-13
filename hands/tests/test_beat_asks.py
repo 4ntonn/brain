@@ -10,6 +10,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -133,6 +134,20 @@ class BeatAsks(unittest.TestCase):
         self.assertTrue(said["text"].startswith("your pitch_x (the crab census"), said["text"])
         self.assertIn("is not recorded, so do not say this one was used", said["text"])
         self.at(T0 + 26 * HOUR)
+        self.assertEqual(beat_asks.refresh(), [])
+        self.assertEqual(len(self.told()), 1)
+
+    def test_a_pitch_whose_word_fails_stays_open_until_the_beat_is_told(self):
+        beat_asks.record("pitch_x", "pitch:abc", "an idea")
+        self.at(T0 + 25 * HOUR)
+        with mock.patch.object(stimuli, "add", side_effect=hand.HandError("the inbox is locked")):
+            self.assertEqual(beat_asks.refresh(), [])
+        self.assertEqual([a["ref"] for a in beat_asks.waiting()], ["pitch:abc"])
+        self.assertEqual(self.told(), [])
+        [closed] = beat_asks.refresh()
+        self.assertEqual(closed["intent"], "pitch_x")
+        self.assertEqual(beat_asks.waiting(), [])
+        self.assertEqual(len(self.told()), 1)
         self.assertEqual(beat_asks.refresh(), [])
         self.assertEqual(len(self.told()), 1)
 
