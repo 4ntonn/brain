@@ -150,6 +150,7 @@ function isConsistentReceipts(receipts: Record<string, unknown>): boolean {
     // runs down from the head with no gap: a complete snapshot whose
     // latest starts below the head, or skips a seq, would print an older
     // receipt as the latest thing I did under "all of them".
+    if (window.complete && window.count > 0 && latest.length === 0) return false
     if (window.complete && latest.some((entry, i) => entry.seq !== head - i)) return false
     return true
 }
