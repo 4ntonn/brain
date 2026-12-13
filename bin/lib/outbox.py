@@ -104,9 +104,18 @@ def sync() -> list[dict[str, Any]]:
     notes = data["notes"]
     changed = False
     for name, mtime in (found or {}).items():
-        if name not in notes:
-            notes[name] = {"id": f"out-{data['next']}", "at": min(mtime, hand.now()), "answered": None}
+        row = notes.get(name)
+        answered = row.get("answered") if isinstance(row, dict) else None
+        answered_at = answered.get("at") if isinstance(answered, dict) else None
+        if (not isinstance(row, dict)
+                or (row.get("gone") and mtime != row.get("mtime", row.get("at")))
+                or (type(answered_at) in (int, float) and mtime > answered_at)):
+            notes[name] = {"id": f"out-{data['next']}", "at": min(mtime, hand.now()),
+                           "mtime": mtime, "answered": None}
             data["next"] += 1
+            changed = True
+        elif row.get("mtime") != mtime:
+            row["mtime"] = mtime
             changed = True
     for name, row in notes.items():
         gone = found is not None and name not in found
