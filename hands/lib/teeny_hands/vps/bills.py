@@ -206,7 +206,7 @@ def pay_due() -> Json:
         except hand.Refused as refused:
             out.append({"invoice": row["invoice"], "refused": refused.reason, **refused.detail})
             if refused.detail.get("rule") == "duplicate":
-                status = "in_doubt" if refused.detail.get("status") == "in_doubt" else "paid"
+                status = "paid" if refused.detail.get("status") == "paid" else "in_doubt"
                 _set(row["id"], status, refused.detail.get("payment_id"))
             continue
         except hand.HandError as error:
