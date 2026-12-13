@@ -184,17 +184,22 @@ def _watched(run: _Run, follow: Json) -> None:
         run.truncated = True
     by_id = {root["id"]: root, **{c["id"]: c for c, _ in found}}
     newest = follow["last_seen"]
+    newest_ids: list[Any] = []
+    read_ids = set(follow.get("last_seen_ids") or [])
     for comment, _ in found:
         at = _time(comment)
         if at is None:
             continue
-        newest = max(newest, at)
-        if at <= follow["last_seen"]:
+        if at > newest:
+            newest, newest_ids = at, [comment.get("id")]
+        elif at == newest:
+            newest_ids.append(comment.get("id"))
+        if at < follow["last_seen"] or (at == follow["last_seen"] and str(comment.get("id")) in read_ids):
             continue
         parent = by_id.get(comment.get("parent"), {"id": comment.get("parent")})
         run.file(comment, parent, story_id, watched=follow["item_id"])
     if not cut:
-        watch.seen(follow["item_id"], newest)
+        watch.seen(follow["item_id"], newest, newest_ids)
 
 
 def scan(days: int = 7, max_items: int = 10, api: RestApi | None = None) -> Json:
