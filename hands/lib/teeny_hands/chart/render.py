@@ -186,6 +186,8 @@ def render(candles: list[tuple], path: Path) -> dict[str, Any]:
     body_w = max(1, int(slot * 0.6))
 
     def y_of(price: float) -> int:
+        if high == low:
+            return HEIGHT // 2
         return MARGIN_T + int((high - price) / span * plot_h)
 
     for index, (_ts, o, h, l, c) in enumerate(parsed):
