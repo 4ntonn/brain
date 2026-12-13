@@ -381,6 +381,17 @@ class DripsplanTest(unittest.TestCase):
             config.validate(doc)
         self.assertIn("zero address", "\n".join(ctx.exception.issues))
 
+    def test_a_mixed_case_address_with_a_bad_checksum_is_refused(self):
+        good = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
+        for entry in (good, good.lower(), good.upper().replace("0X", "0x")):
+            doc = {"entries": [entry], "weights": [100]}
+            self.assertEqual(config.validate(doc)["entries"], [entry])
+        bad = "0x5Aaeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
+        doc = {"entries": [bad], "weights": [100]}
+        with self.assertRaises(config.ConfigError) as ctx:
+            config.validate(doc)
+        self.assertIn("checksum", "\n".join(ctx.exception.issues))
+
     def test_the_same_address_in_two_cases_is_a_duplicate(self):
         # Hex case is not part of an address: the same recipient twice.
         upper = "0xAbCdEf0123456789AbCdEf0123456789AbCdEf01"
