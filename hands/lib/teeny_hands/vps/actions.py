@@ -208,14 +208,21 @@ def topup(usd: int, reason: str, api: RestApi | None = None) -> Json:
                 )  # fmt: skip
             if hand.dry_run():
                 return {"dry_run": True, "would_topup_usd": usd, "reason": reason}
-            answer = client._unwrap((api or client.api("eqvps")).call("POST", "/balance/topup", body={"amount": usd}))
+            row = conn.execute(
+                "INSERT INTO vps_topups (at, provider, usd, reason) VALUES (?, 'eqvps', ?, ?)",
+                (hand.now(), usd, reason),
+            ).lastrowid
+            try:
+                answer = client._unwrap((api or client.api("eqvps")).call("POST", "/balance/topup", body={"amount": usd}))
+            except RestError as exc:
+                if exc.status is not None and exc.status < 500:
+                    conn.execute("DELETE FROM vps_topups WHERE id = ?", (row,))
+                raise
             url = answer.get("checkout_url") if isinstance(answer, Mapping) else None
             if not isinstance(url, str) or not url.startswith("https://"):
-                raise hand.HandError("EQVPS sent no checkout URL")
-            conn.execute(
-                "INSERT INTO vps_topups (at, provider, usd, reason, checkout_url) VALUES (?, 'eqvps', ?, ?, ?)",
-                (hand.now(), usd, reason, url),
-            )
+                raise hand.HandError("EQVPS sent no checkout URL; the top-up counts against the 30-day cap, "
+                                     "since a checkout may have been made")
+            conn.execute("UPDATE vps_topups SET checkout_url = ? WHERE id = ?", (url, row))
         finally:
             conn.close()
     return {
