@@ -224,6 +224,17 @@ class FollowUpTest(Scratch):
         self.assertEqual(sorted(stimuli.drop_follow_up(ref="111")), sorted([a["id"], b["id"]]))
         self.assertEqual([f["ref"] for f in stimuli.follow_ups()["follow_ups"]], ["222"])
 
+    def test_dropping_by_a_surfaced_ref_leaves_the_same_id_on_another_surface(self):
+        mine = stimuli.follow_up(T0 + 3600, "answer ana", ref="x:111")
+        stimuli.follow_up(T0 + 3600, "answer maeongi", ref="moltbook:111")
+        stimuli.follow_up(T0 + 3600, "answer someone", ref="111")
+        self.assertEqual(stimuli.drop_follow_up(ref="x:111"), [mine["id"]])
+        self.assertEqual([f["ref"] for f in stimuli.follow_ups()["follow_ups"]],
+                         ["moltbook:111", "111"])
+        got = stimuli.resolve(["moltbook:111"])
+        self.assertEqual([g["ref"] for g in got], ["moltbook:111"])
+        self.assertEqual([f["ref"] for f in stimuli.follow_ups()["follow_ups"]], ["111"])
+
     def test_dropping_needs_an_id_or_a_ref_and_drops_only_what_waits(self):
         with self.assertRaises(hand.HandError):
             stimuli.drop_follow_up()
