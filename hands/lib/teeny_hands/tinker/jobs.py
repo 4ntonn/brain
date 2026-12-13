@@ -256,10 +256,11 @@ def train(body: Any) -> Json:
     conn = _db()
     try:
         with hand.transaction(conn):
-            busy = conn.execute("SELECT id FROM tinker_runs WHERE status = 'queued' OR (status = 'running' AND started_at >= ?)",
+            busy = conn.execute("SELECT id FROM tinker_runs WHERE status = 'queued' "
+            "OR (status = 'checking' AND at >= ?1) OR (status = 'running' AND started_at >= ?1)",
                                 (hand.now() - STALE_SECS,)).fetchone()
             if busy:
-                raise hand.Refused(f"run #{busy[0]} is queued or running; wait for its note in your inbox", rule="busy")
+                raise hand.Refused(f"run #{busy[0]} is checking, queued or running; wait for its note in your inbox", rule="busy")
             if _spent_today(conn) >= runs_per_day():
                 raise hand.Refused(f"today's {runs_per_day()} runs are spent (TINKER_RUNS_PER_DAY)", rule="cap")
             run_id = conn.execute("INSERT INTO tinker_runs (at, name, data, base, params, status) VALUES (?, ?, ?, ?, ?, ?)",
