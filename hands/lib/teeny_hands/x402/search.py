@@ -124,7 +124,7 @@ def _url(value: Any) -> str:
 def _urls(values: Any) -> list[str]:
     if not isinstance(values, Sequence) or isinstance(values, str) or not 1 <= len(values) <= MAX_URLS:
         raise hand.Refused(f"contents takes 1..{MAX_URLS} URLs", rule="urls")
-    return [_url(v) for v in values]
+    return list(dict.fromkeys(_url(v) for v in values))
 
 
 # --- the paid call ---------------------------------------------------------------------------
