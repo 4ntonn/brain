@@ -132,6 +132,17 @@ class AddTest(Scratch):
         with self.assertRaises(hand.Refused):
             queue.add({"goal": "g", "start_url": link, "done_when": "d"}, source="teeny")
 
+    def test_a_link_inside_another_link_is_not_the_link_a_reputed_source_showed(self):
+        from teeny_hands import stimuli
+
+        shown = "https://blog.example.org/redirect?next=https://elsewhere.example.net/"
+        stimuli.add("world", "idle", "hn-top:2", "Hacker News is open", payload={"stories": [{"url": shown}]})
+        stimuli.add("hand", "found", "search:2", "result: https://blog.example.org/agents-2026-extra", payload={})
+        for link in ("https://elsewhere.example.net/", "https://blog.example.org/agents-2026"):
+            with self.subTest(link=link), self.assertRaises(hand.Refused) as caught:
+                queue.add({"goal": "g", "start_url": link, "done_when": "d"}, source="teeny")
+            self.assertEqual(caught.exception.detail["rule"], "reputed")
+
     def test_bad_bodies(self):
         for bad in (None, {}, {"goal": "g", "start_url": "https://github.com"},
                     {"goal": "", "start_url": "https://github.com", "done_when": "d"},
