@@ -198,7 +198,7 @@ def _pitch_ended(created: float) -> str:
             " Which idea a post came from is not recorded, so do not say this one was used")
 
 
-def _tell_pitch(row: Mapping[str, Any], ended: str) -> None:
+def _tell_pitch(row: Mapping[str, Any], ended: str) -> bool:
     from . import stimuli
 
     try:
@@ -207,6 +207,8 @@ def _tell_pitch(row: Mapping[str, Any], ended: str) -> None:
                     payload={"do": "pitch_x", "status": "closed", "beat_ask": row["id"]})
     except (hand.HandError, sqlite3.Error) as exc:
         print(f"beat_asks: could not tell the beat pitch {row['id']} ended: {exc}", file=sys.stderr)
+        return False
+    return True
 
 
 def _ledger_id(key: str) -> int | None:
@@ -257,13 +259,13 @@ def refresh() -> list[Json]:
             except sqlite3.Error as exc:
                 print(f"beat_asks: could not read where ask {row['id']} stands: {exc}", file=sys.stderr)
                 continue
+            if ended is not None and row["intent"] == "pitch_x" and not _tell_pitch(row, ended):
+                continue
             with hand.transaction(conn):
                 if ended is None:
                     conn.execute("UPDATE beat_asks SET last = ? WHERE id = ?", (last, row["id"]))
                     continue
                 _close(conn, row["id"], ended)
-            if row["intent"] == "pitch_x":
-                _tell_pitch(row, ended)
             closed.append({"id": row["id"], "intent": row["intent"], "ended": ended})
     finally:
         conn.close()
