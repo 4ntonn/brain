@@ -132,7 +132,8 @@ def _account(conn: sqlite3.Connection, report: Mapping[str, Any], found: Json | 
         handle = rules.username(handle) if handle else (found or {}).get("handle")
     except hand.HandError:
         handle = (found or {}).get("handle")
-    if not handle:
+mine = (found or {}).get("handle")
+    if not handle or not mine or handle.lower() != str(mine).lower():
         return False
     now = hand.now()
     conn.execute(
