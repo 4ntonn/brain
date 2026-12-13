@@ -183,6 +183,19 @@ class RentMessageTest(VaultTest):
             actions.message({"job": other, "text": f"Send it to {{{{delivery:{number}}}}}"})
         self.assertEqual(self.rah.made("send_message"), [])
 
+    def test_a_delivery_already_sent_cannot_be_moved_to_another_job(self):
+        number = self.sealed()
+        job, other = self.job(), self.job(conversation="conv-2")
+        vault.link({"delivery": number, "job": job})
+        got = actions.message({"job": job, "text": f"Please deliver it to:\n{{{{delivery:{number}}}}}"})
+        self.assertTrue(got["sent"])
+        with self.assertRaises(hand.Refused) as refused:
+            vault.link({"delivery": number, "job": other})
+        self.assertEqual(refused.exception.detail.get("rule"), "already_sent")
+        with self.assertRaises(hand.Refused):
+            actions.message({"job": other, "text": f"Send it to {{{{delivery:{number}}}}}"})
+        self.assertEqual(len(self.rah.made("send_message")), 1)
+
     def test_a_job_with_nobody_hired_any_more_gets_no_address(self):
         number = self.sealed()
         job = self.job(status="submitted")
