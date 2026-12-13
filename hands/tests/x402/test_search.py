@@ -91,6 +91,14 @@ class SearchTest(Scratch):
         self.assertEqual(self.sent_body(), {"urls": ["https://example.com/a", "http://example.org/b"],
                                             "text": {"maxCharacters": 4000}})
 
+    
+    def test_a_page_named_twice_in_one_contents_read_is_asked_for_once(self):
+        search.contents(["https://example.com/a", "https://example.com/a", "http://example.org/b"])
+        self.assertEqual(self.sent_body()["urls"], ["https://example.com/a", "http://example.org/b"])
+        again = search.contents(["https://example.com/a", "http://example.org/b"])
+        self.assertTrue(again["cached"])
+        self.assertEqual(len(self.fetched()), 1)
+
     def test_firecrawl_posts_its_x402_search_when_switched_on(self):
         self.configure(X402_FIRECRAWL="1")
         self.core.answers[FETCH] = answer({"success": True, "data": [
