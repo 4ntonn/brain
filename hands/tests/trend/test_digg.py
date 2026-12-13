@@ -30,6 +30,12 @@ class FeedTest(Scratch):
         self.assertEqual([r["clusterUrlId"] for r in digg.top("ai", 3)], ["s1", "s2", "s3"])
         self.assertEqual([c["query"].get("cursor") for c in self.calls()], [None, "1"])
 
+    def test_a_story_repeated_across_pages_takes_one_of_the_limit(self):
+        self.pages("ai", (row(1, "ai", 9), row(2, "ai", 8)), (row(2, "ai", 8), row(3, "ai", 7)),
+                   (row(4, "ai", 6),))
+        self.assertEqual([r["clusterUrlId"] for r in digg.top("ai", 3)], ["s1", "s2", "s3"])
+        self.assertEqual([c["query"].get("cursor") for c in self.calls()], [None, "1"])
+
     def test_the_last_page_ends_the_read_and_a_topic_is_a_slug(self):
         self.pages("ai", (row(1, "ai", 9),))
         self.assertEqual(len(digg.top("ai", 30)), 1)
