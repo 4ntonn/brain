@@ -293,19 +293,18 @@ def promise(body: Any) -> Json:
                 (surface, who, what, ref, now, float(due_at)),
             )
             pid = cur.lastrowid
+            # The follow-up names no one: the waiting list rides in every beat, and a
+            # person's promise belongs only in a beat about them. When it is raised,
+            # the beat's people block (prompt_block) brings the record by its ref.
+            follow = conn.execute(
+                "INSERT INTO follow_ups (due_at, about, ref, status, created_at) VALUES (?,?,?, 'pending', ?)",
+                (float(due_at), f"a promise you made comes due (promise #{pid})",
+                 f"promise:{pid}", now),
+            ).lastrowid
+            conn.execute("UPDATE people_promises SET follow_up_id = ? WHERE id = ?", (follow, pid))
     finally:
         conn.close()
-    # The follow-up names no one: the waiting list rides in every beat, and a
-    # person's promise belongs only in a beat about them. When it is raised,
-    # the beat's people block (prompt_block) brings the record by its ref.
-    follow = stimuli.follow_up(float(due_at), f"a promise you made comes due (promise #{pid})", ref=f"promise:{pid}")
-    conn = db()
-    try:
-        with hand.transaction(conn):
-            conn.execute("UPDATE people_promises SET follow_up_id = ? WHERE id = ?", (follow["id"], pid))
-    finally:
-        conn.close()
-    return {"promise": pid, "who": who, "surface": surface, "due": _day(float(due_at)), "follow_up": follow["id"]}
+    return {"promise": pid, "who": who, "surface": surface, "due": _day(float(due_at)), "follow_up": follow}
 
 
 def close(body: Any, status: str) -> Json:
