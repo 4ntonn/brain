@@ -326,6 +326,15 @@ def shipped(conn: sqlite3.Connection, date: str) -> tuple[float, Json]:
 
 
 _DONE = re.compile(r"\b(done|complete|completed|reached|achieved)\b")
+_NEGATION = re.compile(r"\b(?:not|never|no longer|isn['’]t|wasn['’]t|hasn['’]t|haven['’]t)\b")
+
+
+def _is_done(status: str) -> bool:
+    for match in _DONE.finditer(status):
+        clause = re.split(r"[.;,]", status[:match.start()])[-1]
+        if not _NEGATION.search(clause):
+            return True
+    return False
 
 
 def arc_points(text: str) -> dict[str, int]:
@@ -341,7 +350,7 @@ def arc_points(text: str) -> dict[str, int]:
         match = re.match(r"\s*[-*]\s*status:\s*(.*)", line, re.IGNORECASE)
         if current is not None and match:
             status = match.group(1).strip().lower()
-            arcs[current] = 0 if status.startswith("not started") or not status else (2 if _DONE.search(status) else 1)
+            arcs[current] = 0 if status.startswith("not started") or not status else (2 if _is_done(status) else 1)
     return arcs
 
 
