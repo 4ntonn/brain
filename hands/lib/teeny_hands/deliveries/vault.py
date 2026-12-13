@@ -212,6 +212,9 @@ def link(body: Any) -> Json:
         row = _row(conn, number)
         if row["status"] in ("cancelled", "purged"):
             raise hand.Refused(f"delivery #{number} is {row['status']}")
+        if row["sent_at"] is not None and row["job_id"] != job["id"]:
+            raise hand.Refused(f"delivery #{number}'s address was already sent to rent job #{row['job_id']}'s "
+                               "hired person; it is not moved to another job", rule="already_sent")
         other = conn.execute("SELECT id FROM deliveries WHERE job_id = ? AND id != ?", (job["id"], number)).fetchone()
         if other:
             raise hand.Refused(f"rent job #{job['id']} is linked to delivery #{other['id']} already")
