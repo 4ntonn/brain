@@ -173,6 +173,13 @@ class ReadTest(unittest.TestCase):
         self.assertEqual((got["width"], got["height"], got["audio"], got["seconds"]), (1080, 1920, True, 12.48))
         self.assertAlmostEqual(got["fps"], 29.97, places=2)
 
+    def test_a_clip_at_exactly_30_fps_keeps_its_average_rate(self):
+        for avg, r, want in (("30/1", "60/1", 30.0), ("30/1", "25/1", 30.0), ("0/0", "25/1", 25.0)):
+            text = ('{"streams":[{"codec_type":"video","width":1080,"height":1920,'
+                    f'"avg_frame_rate":"{avg}","r_frame_rate":"{r}"}}],"format":{{"duration":"12.0"}}}}')
+            with self.subTest(avg=avg, r=r):
+                self.assertEqual(shots.parse_probe(text)["fps"], want)
+
     def test_a_clip_with_no_picture_or_length_is_not_a_clip(self):
         for text in ('{"streams":[{"codec_type":"audio"}],"format":{"duration":"3"}}',
                      '{"streams":[{"codec_type":"video","width":10,"height":10}],"format":{}}',
