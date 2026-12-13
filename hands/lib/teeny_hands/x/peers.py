@@ -217,12 +217,13 @@ def quoted() -> Json:
 
 
 def _reused(conn: sqlite3.Connection, reuse_hours: float, max_age_hours: float, skip_quoted: bool,
-            per_peer: int) -> list[Json] | None:
+            per_peer: int, names: Sequence[str]) -> list[Json] | None:
     """The posts of a peers search younger than `reuse_hours`, from the kept
     reads, or None when there is none (then `read` searches). X bills a search
     per post it returns, so the third run of the day draws on the second's
     read instead of paying again. Held to what a fresh read is: the age, the
-    per-peer cap, and with `skip_quoted` the authors quoted since."""
+    per-peer cap, the peers file as it now reads, and with `skip_quoted` the
+    authors quoted since."""
     if reuse_hours <= 0:
         return None
     now = hand.now()
@@ -230,6 +231,7 @@ def _reused(conn: sqlite3.Connection, reuse_hours: float, max_age_hours: float, 
     if last is None or last < now - reuse_hours * 3600.0:
         return None
     quoted_ids, quoted_handles = _quoted_recently(conn) if skip_quoted else (set(), set())
+    wanted = {name.lower() for name in names}
     since = now - max_age_hours * 3600.0
     posts: list[Json] = []
     for row in conn.execute("SELECT post FROM x_peer_reads WHERE source = 'peer' AND read_at >= ? AND post IS NOT NULL",
@@ -237,6 +239,8 @@ def _reused(conn: sqlite3.Connection, reuse_hours: float, max_age_hours: float, 
         try:
             post = json.loads(row[0])
         except ValueError:
+            continue
+        if str(post.get("authorUsername") or "").lower() not in wanted:
             continue
         created = _created(post)
         if created is not None and created < since:
@@ -279,7 +283,7 @@ def read(max_age_hours: float = 8.0, per_peer: int = 2, skip_quoted: bool = Fals
         _remember_read(conn, [])
         out["posts"] = []
         return out
-    again = _reused(conn, reuse_hours, max_age_hours, skip_quoted, per_peer)
+    again = _reused(conn, reuse_hours, max_age_hours, skip_quoted, per_peer, names)
     if again is not None:
         out["posts"] = again
         out["reused"] = True
