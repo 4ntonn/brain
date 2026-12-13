@@ -56,6 +56,25 @@ class EqvpsTest(Scratch):
         os.environ["TEENY_NOW"] = str(T0 + 31 * 86400)
         self.assertEqual(self.cli("topup", "--usd", "20", "--reason", "next month")[0], 0)
 
+    def test_a_topup_whose_answer_has_no_checkout_url_still_counts_against_the_cap(self):
+        self.configure(**OPEN)
+        self.eq.route("POST", "/balance/topup", {"data": {}})
+        code, out = self.cli("topup", "--usd", "40", "--reason", "a server to move to")
+        self.assertEqual(code, 1)
+        self.assertIn("no checkout URL", out["error"])
+        code, out = self.cli("topup", "--usd", "40", "--reason", "retry the top-up")
+        self.assertEqual((code, out["rule"], out["spent_usd"]), (2, "topup_month", 40))
+        self.assertEqual(len(self.eq.requests("POST", "/balance/topup")), 1)
+
+    def test_a_topup_eqvps_refuses_outright_does_not_count_against_the_cap(self):
+        self.configure(**OPEN)
+        self.eq.route("POST", "/balance/topup", {"error": "no"}, status=400)
+        code, out = self.cli("topup", "--usd", "40", "--reason", "a server to move to")
+        self.assertEqual(code, 1)
+        self.eq.route("POST", "/balance/topup", {"checkout_url": "https://payram.eqvps.com/c/2"})
+        code, out = self.cli("topup", "--usd", "40", "--reason", "retry the top-up")
+        self.assertEqual((code, out["checkout_url"]), (0, "https://payram.eqvps.com/c/2"))
+
     def test_dry_run_tops_up_nothing(self):
         self.configure(**OPEN, DRY_RUN="1")
         code, out = self.cli("topup", "--usd", "10", "--reason", "a server to move to")
