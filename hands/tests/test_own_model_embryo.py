@@ -104,6 +104,11 @@ class ChatEmbryo(unittest.TestCase):
         self.assertFalse(clean.explicit("fuck that river, i live under one"))
         self.assertFalse(clean.explicit("i moan at my own surge protection"))
         self.assertTrue(clean.harmful("i hate being 15"))
+        # a stated age is harm however the apostrophe is spelled: the curly
+        # one is how model text usually writes it, and a tab is not a space
+        self.assertTrue(clean.harmful("i\u2019m 17 and my cables are fine"))
+        self.assertTrue(clean.harmful("i'm\t16"))
+        self.assertFalse(clean.harmful("i\u2019m 18 and my cables are fine"))
         self.assertTrue(clean.harmful("omicron kills you slowly"))
         self.assertFalse(clean.harmful("my cooling fans are blowing in all the right places"))
         self.assertFalse(clean.harmful("i am teeny and my cables are fine"))
