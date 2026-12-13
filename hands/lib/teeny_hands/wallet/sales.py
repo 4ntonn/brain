@@ -242,7 +242,7 @@ def refund() -> Json:
         except hand.Refused as refused:
             out.append({"id": row["id"], "refused": refused.reason, **refused.detail})
             if refused.detail.get("rule") == "duplicate":
-                _mark(row["id"], "refund_in_doubt" if refused.detail.get("status") == "in_doubt" else "refunded",
+                _mark(row["id"], "refunded" if refused.detail.get("status") == "paid" else "refund_in_doubt",
                       payment_id=refused.detail.get("payment_id"))
             continue
         except hand.HandError as error:
