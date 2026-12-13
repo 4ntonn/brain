@@ -346,6 +346,20 @@ class Trainer(unittest.TestCase):
         self.assertIn('"HuggingFaceTB/SmolLM2-360M-Instruct"', self.source)
         self.assertIn("tok.chat_template = with_system(tok.chat_template)", self.source)
 
+    def test_the_fingerprint_covers_the_filtered_chat_rows(self):
+        # Hashing only the raw JSONL let a checkpoint resume across a
+        # filter change: same files, different training rows, stale
+        # weights re-exported. The fingerprint now hashes the rows
+        # read_chat kept, so a filter change refuses the resume.
+        self.assertIn('("train", chat_train)', self.source)
+        self.assertIn('("holdout", chat_hold)', self.source)
+
+    def test_an_empty_voice_holdout_is_refused_before_training(self):
+        # With no voice holdout rows the voice loss is NaN, stage 2's
+        # improvement test never fires, and the pre-chat snapshot is
+        # exported as if chat had trained. The run refuses instead.
+        self.assertIn("no voice holdout rows survive filtering", self.source)
+
     def test_chat_rows_are_checked_for_harm_not_only_for_keep(self):
         # read_chat filtering on keep() alone let "I'm 17 and my cables are
         # fine" train: keep() knows no harm pattern, and harmful() was never
