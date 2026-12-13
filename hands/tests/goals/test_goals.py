@@ -398,6 +398,8 @@ class NearDuplicateTest(Scratch):
     def test_words_and_jaccard(self):
         self.assertEqual(rank.words("Gain the followers on X"), frozenset({"follower", "x"}))
         self.assertAlmostEqual(rank.jaccard({"a", "b"}, {"b", "c"}), 1 / 3)
+        self.assertEqual(rank.words("フォロワーを増やしたい"), frozenset({"フォロワーを増やしたい"}))
+        self.assertEqual(rank.words("earn $TINY"), frozenset({"earn", "$tiny"}))
 
 
 # --- ranking math -------------------------------------------------------------------------------------
@@ -412,6 +414,14 @@ def g(id, family, status, resolved_at=None, component="attention", channel="x", 
 
 
 class RankMathTest(unittest.TestCase):
+    def test_goals_i_cannot_read_are_not_near_duplicates_of_each_other(self):
+        mine = g(1, "f", "open", instruction="フォロワーを増やしたい")
+        other = g(2, "f", "open", instruction="本を出版したい")
+        self.assertFalse(rank.near_duplicate(mine, other))
+        self.assertTrue(rank.near_duplicate(mine, g(3, "f", "open", instruction="フォロワーを増やしたい")))
+        stopwords = g(4, "f", "open", instruction="make it for me")
+        self.assertFalse(rank.near_duplicate(stopwords, g(5, "f", "open", instruction="get me in it for")))
+
     def test_learning_progress_is_the_change_in_rate_between_windows(self):
         now = T0
         recent = [g(i, "f", "solved", now - DAY) for i in range(1, 4)]  # 3/3 recent
