@@ -148,10 +148,20 @@ def encode(r):
 def fingerprint() -> str:
     """What this run trains on and how: a resume with different inputs is refused."""
     h = hashlib.sha256(json.dumps([BASE, UNFROZEN, SEQ, SYSTEM, MIX]).encode())
-    for path in TEXTS + [f"{CHAT}/train.jsonl", f"{CHAT}/holdout.jsonl"]:
+    for path in TEXTS:
         h.update(os.path.basename(path).encode())
         with open(path, "rb") as fh:
             h.update(hashlib.sha256(fh.read()).digest())
+    # The chat rows that actually train, after read_chat's filtering.
+    # Hashing the raw JSONL alone would let a checkpoint resume across
+    # a filter change that alters the rows without touching the files:
+    # a stage-3 state would re-export the old weights, and a stage-2
+    # state would keep a best loss measured on the old holdout set.
+    # The resume check below refuses a mismatched fingerprint, so a
+    # filter change now takes the existing fresh-start path.
+    for name, rows in (("train", chat_train), ("holdout", chat_hold)):
+        h.update(name.encode())
+        h.update(hashlib.sha256(json.dumps(rows, sort_keys=True, ensure_ascii=False).encode()).digest())
     return h.hexdigest()
 
 
@@ -163,6 +173,16 @@ for r in chat_train:
 for r in chat_hold:
     hold_by.setdefault(r["task"], []).append(encode(r))
 hold_by = {t: rows[:40] for t, rows in hold_by.items()}
+# Stage 2 keeps the snapshot with the best voice loss. With no voice
+# holdout rows that loss is NaN, every improvement comparison fails,
+# and the pre-chat snapshot is restored and exported as if the chat
+# stage had trained. Refuse the dataset here, before any training,
+# instead of silently discarding the chat stage.
+if not any(hold_by.get(t) for t in VOICE_TASKS):
+    sys.exit("no voice holdout rows survive filtering "
+             f"(holdout tasks kept: {sorted(hold_by)}); stage 2 would "
+             "train against a NaN voice loss and export the pre-chat "
+             "snapshot — fix the holdout data or the filter")
 tasks = sorted(by_task)
 task_p = np.array([MIX.get(t, 0.02) for t in tasks])
 task_p /= task_p.sum()
