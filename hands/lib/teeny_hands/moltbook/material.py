@@ -248,16 +248,14 @@ def journal(since: float) -> list[str]:
     folder = hand.state_dir() / "journal"
     first = _stamp(since, "%Y-%m-%d")
     files = sorted((p for p in folder.glob("*.md") if _DATE_FILE.match(p.name) and p.stem >= first), reverse=True)
-    lines: list[str] = []
+    found: list[tuple[str, int, str]] = []
     for path in files[:JOURNAL_FILES]:
         try:
             text = path.read_text(errors="replace").splitlines()
         except OSError:
             continue
         beat: str | None = None
-        for raw in text:
-            if len(lines) >= JOURNAL_LINES:
-                return lines
+        for seq, raw in enumerate(text):
             heading = _BEAT.match(raw)
             if heading:
                 beat = heading.group(1) if heading.group(2) != "quiet" else None
@@ -267,12 +265,15 @@ def journal(since: float) -> list[str]:
                 continue
             bullet = _BULLET.match(raw)
             if bullet:
-                lines.append(_line(f"{path.stem}: {bullet.group(1)}"))
+                found.append((path.stem, seq, _line(f"{path.stem}: {bullet.group(1)}")))
                 continue
             if beat and raw.strip() and not raw.startswith(">") and not raw.startswith("did:"):
-                lines.append(_line(f"{path.stem} {beat}: {raw.strip()}"))
+                found.append((path.stem, seq, _line(f"{path.stem} {beat}: {raw.strip()}")))
                 beat = None
-    return lines
+    newest = sorted(found, key=lambda item: (item[0], item[1]))[-JOURNAL_LINES:]
+    newest.sort(key=lambda item: item[1])
+    newest.sort(key=lambda item: item[0], reverse=True)
+    return [line for _, _, line in newest]
 
 
 def material(days: int = 7) -> Json:
