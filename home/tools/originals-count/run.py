@@ -79,6 +79,20 @@ class SourceError(Exception):
     pass
 
 
+def _unique_object(pairs):
+    """A JSON object that names a key twice has no one meaning: keeping
+    the last would let a torn head or receipt line publish a seq (or a
+    kind, or a post id) its first value never said."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("a key appears twice")
+    return out
+
+
+def _loads(text):
+    return json.loads(text, object_pairs_hook=_unique_object)
+
+
 # --- arguments -------------------------------------------------------------------------------------------
 
 
@@ -170,7 +184,7 @@ def read_cli(cli: str, rel: str) -> str | None:
     except OSError as exc:
         raise SourceError(f"{rel}: {exc}") from None
     try:
-        got = json.loads(p.stdout)
+        got = _loads(p.stdout)
     except RecursionError:
         # A broker answer nested deeper than this interpreter can parse
         # (3.11's json scanner recurses per level; 600-deep fails there)
@@ -247,7 +261,7 @@ def read_head(read) -> int:
     if head_text is None:
         raise SourceError("head.json is missing: the receipts are not published")
     try:
-        seq = json.loads(head_text)["seq"]
+        seq = _loads(head_text)["seq"]
     except RecursionError:
         raise SourceError("head.json is nested too deeply") from None
     except (ValueError, TypeError, KeyError):
@@ -271,7 +285,7 @@ def load(read, first: dt.date, last: dt.date, skip: set[str] = frozenset()) -> l
             if not raw.strip():
                 continue
             try:
-                row = json.loads(raw)
+                row = _loads(raw)
             except RecursionError:
                 raise SourceError(f"{rel} line {n} is nested too deeply") from None
             except ValueError:
