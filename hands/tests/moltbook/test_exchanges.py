@@ -43,6 +43,16 @@ class ExchangesTest(Scratch):
         self.assertEqual(self.names(out), ["nyna"])
         self.assertEqual((out["exchanges"][0]["teeny_answered"], out["exchanges"][0]["came_back"]), (1, True))
 
+    def test_came_back_counts_whatever_order_the_comments_were_filed_in(self):
+        self.said("nyna", "c2", T0 - 3 * HOUR)
+        self.said("nyna", "c1", T0 - 2 * HOUR)
+        self.answered("c1", T0 - 4 * HOUR)
+        self.said("rossum", "c3", T0 - 2 * HOUR)
+        self.answered("c3", T0 - 4 * HOUR)
+        out = exchanges.exchanges()
+        self.assertEqual(self.names(out), ["nyna"])
+        self.assertTrue(out["exchanges"][0]["came_back"])
+
     def test_a_failed_answer_does_not_count(self):
         self.said("nyna", "c1", T0 - 5 * HOUR)
         self.answered("c1", T0 - 4 * HOUR, status="failed")
