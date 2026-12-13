@@ -225,6 +225,13 @@ class SimilarityTest(Cli):
         self.assertLess(repeats.similarity("the crab tracker found a hermit crab", "the crab tracker shipped today"),
                         repeats.NEAR_DUPLICATE)
 
+    def test_a_short_post_is_the_same_with_or_without_punctuation_or_a_link(self):
+        from teeny_hands.guard import repeats
+
+        self.assertEqual(repeats.similarity("gm!", "gm"), 1.0)
+        self.assertEqual(repeats.similarity("gm https://a.example/1", "gm https://a.example/2"), 1.0)
+        self.assertEqual(repeats.similarity("gm!", "gn"), 0.0)
+
 
 class ExpireTest(Cli):
     """`hands/guard expire` (issue #924): the stale-hold expiry on the
