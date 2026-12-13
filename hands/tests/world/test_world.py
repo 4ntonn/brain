@@ -96,6 +96,15 @@ class ScoreMathTest(Scratch):
         self.assertEqual(len(set(weights)), len(weights))
 
 
+    def test_an_arc_that_says_not_done_is_started_not_done(self):
+        arcs = collect.arc_points(
+            "# arcs\n\n## a\n\n- status: not done yet.\n\n"
+            "## b\n\n- status: done, minted.\n\n"
+            "## c\n\n- status: not started.\n"
+        )
+        self.assertEqual(arcs, {"a": 1, "b": 2, "c": 0})
+
+
 class ReportTest(Scratch):
     def put(self, date, component, value):
         conn = collect.db()
