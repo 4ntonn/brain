@@ -222,6 +222,33 @@ class PolicyTest(Scratch):
         verdict = self.assess("AI-assisted contributions are welcome, as long as you disclose them.")
         self.assertEqual((verdict["verdict"], verdict["forbids_ai"]), ("allows", False))
 
+    def test_a_negated_ban_allows_and_a_real_ban_still_forbids(self):
+        for text in (
+            "We do not ban AI contributions.",
+            "This project does not forbid AI contributions.",
+            "There is no ban on AI contributions.",
+            "We don't prohibit AI-generated code.",
+            "AI contributions are not banned.",
+            "AI-assisted contributions are not forbidden.",
+            "We never reject a contribution just for being AI-generated.",
+            "There is no prohibition on AI tools here.",
+        ):
+            with self.subTest(text=text):
+                got = self.assess(text)
+                self.assertFalse(got["forbids_ai"], got)
+                self.assertEqual(got["verdict"], "allows", got)
+        for text in (
+            "AI contributions are banned.",
+            "We ban AI-generated pull requests.",
+            "Do not submit AI-generated code.",
+            "AI-generated pull requests will be closed.",
+            "No AI contributions.",
+            "AI contributions are not allowed.",
+            "We do not ban AI contributions, but undisclosed AI-generated code will be closed.",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(self.assess(text)["forbids_ai"], text)
+
     def test_silence_is_not_a_ban(self):
         verdict = self.assess("Run the tests before you open a pull request. Be kind.")
         self.assertEqual((verdict["verdict"], verdict["forbids_ai"]), ("silent", False))
