@@ -243,10 +243,20 @@ def top(topic: str, limit: int) -> list[dict]:
     if not _TOPIC.match(topic):
         raise hand.HandError("a topic is one of Digg's slugs, such as ai")
     found: list[dict] = []
+    seen: set[str] = set()
     cursor: str | None = None
     for _ in range(FEED_PAGES):
         page = _feed(topic, cursor)
-        found += [_row(topic, s) for s in page["posts"] if isinstance(s, dict)]
+        for story in page["posts"]:
+            if not isinstance(story, dict):
+                continue
+            row = _row(topic, story)
+            cluster = row["clusterId"]
+            if isinstance(cluster, str):
+                if cluster in seen:
+                    continue
+                seen.add(cluster)
+            found.append(row)
         cursor = page.get("nextCursor")
         # An empty page with a cursor would otherwise loop for ever.
         if len(found) >= limit or not isinstance(cursor, str) or not cursor or not page["posts"]:
