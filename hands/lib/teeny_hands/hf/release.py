@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -161,6 +162,13 @@ def publish(body: Any) -> Json:
         for name in names:
             if name.endswith((".md", ".txt", ".csv", ".json")):
                 scan.scan_text((dest / name).read_text(encoding="utf-8"), name)
+            elif name.endswith(".png"):
+                scan.scan_bytes((dest / name).read_bytes(), name)
+            elif name.endswith(".safetensors"):
+                with open(dest / name, "rb") as fh:
+                    (length,) = struct.unpack("<Q", fh.read(8))
+                    scan.scan_bytes(fh.read(length), name)
+        scan.scan_text(message, "the commit message")
         _guard((dest / "README.md").read_text(encoding="utf-8"), "the model card", repo)
         _guard(message, "the message", repo)
     except hand.Refused as exc:
