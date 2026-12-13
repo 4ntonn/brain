@@ -68,12 +68,11 @@ def _real(days: int, skip: set[str]) -> list[Json]:
         if key in skip:
             continue
         one = agents.setdefault(key, {"name": name, "replied_to_teeny": 0, "comments": 0, "teeny_answered": 0,
-                                      "first_answer": None, "came_back": False, "last": 0.0})
+                                      "first_answer": None, "came_back": False, "last": 0.0, "said": []})
         one["comments"] += 1
+        one["said"].append((str(ref), float(at)))
         if _payload(raw).get("answering_teeny"):
             one["replied_to_teeny"] += 1
-        if one["first_answer"] is not None and float(at) > one["first_answer"]:
-            one["came_back"] = True
         answer = answered_at.get(str(ref))
         if answer is not None:
             one["teeny_answered"] += 1
@@ -81,6 +80,11 @@ def _real(days: int, skip: set[str]) -> list[Json]:
                 one["first_answer"] = answer
         one["last"] = max(one["last"], float(at))
 
+    for one in agents.values():
+        said_at = one.pop("said")
+        answers = [(ref, answered_at[ref]) for ref, _ in said_at if ref in answered_at]
+        one["came_back"] = any(at > answer for ref, at in said_at
+                               for answered_ref, answer in answers if answered_ref != ref)
     real = [a for a in agents.values() if a["replied_to_teeny"] or (a["teeny_answered"] and a["came_back"])]
     real.sort(key=lambda a: (a["replied_to_teeny"] + a["comments"], a["last"]), reverse=True)
     return real
