@@ -281,6 +281,47 @@ describe("checkSnapshot", () => {
       }),
     ).toBeTruthy()
   })
+  it("refuses a latest list holding more of a kind than the tally counted", () => {
+    const live = {
+      ...HOME,
+      receipts: {
+        ...HOME.receipts,
+        head: 2,
+        latest: [
+          { seq: 2, kind: "x.reply", at: "2026-11-28T11:00:00Z" },
+          { seq: 1, kind: "x.post", at: "2026-11-28T10:00:00Z" },
+        ],
+        tally: [
+          { kind: "x.post", count: 1 },
+          { kind: "x.reply", count: 1 },
+        ],
+        window: { from: "2026-11-28T10:00:00Z", count: 2, complete: true },
+      },
+    }
+    expect(checkSnapshot(live)).toBeTruthy()
+    // Both listed receipts are replies, but the tally counted two posts.
+    expect(
+      checkSnapshot({
+        ...live,
+        receipts: {
+          ...live.receipts,
+          latest: live.receipts.latest.map((entry) => ({ ...entry, kind: "x.reply" })),
+          tally: [{ kind: "x.post", count: 2 }],
+        },
+      }),
+    ).toBeUndefined()
+    // One reply listed over a tally row of one post and one reply is fine;
+    // two replies over that row is not.
+    expect(
+      checkSnapshot({
+        ...live,
+        receipts: {
+          ...live.receipts,
+          latest: live.receipts.latest.map((entry) => ({ ...entry, kind: "x.reply" })),
+        },
+      }),
+    ).toBeUndefined()
+  })
   it("refuses a live snapshot with a tally but no window", () => {
     expect(
       checkSnapshot({
