@@ -78,6 +78,14 @@ _NO = re.compile(
     r"avoid\w*|discourag\w*|unwelcome|frowned upon)\b",
     re.IGNORECASE,
 )
+_NOT_BANNED = re.compile(
+    r"\b(?:(?:do|does|did|will) not|don'?t|doesn'?t|won'?t|never|not|no)\s+"
+    r"(?:ban|bans|banned|forbid\w*|prohibit\w*|disallow\w*|reject\w*|refuse\w*)\b"
+    r"|\bno\s+(?:ban|prohibition|rule|policy)\s+(?:on|against)\b"
+    r"|\bn'?t\s+(?:banned|forbidden|prohibited|disallowed)\b",
+    re.IGNORECASE,
+)
+
 # What a welcome sounds like.
 _YES = re.compile(
     r"\b(?:welcome[sd]?|allowed|permitted|is fine|are fine|ok(?:ay)?|accept(?:ed|s)?|encourage[sd]?|"
@@ -143,6 +151,8 @@ def _sentences(text: str) -> list[str]:
 
 
 def _classify(sentence: str) -> str:
+    if _NOT_BANNED.search(sentence) and not _NO.search(_NOT_BANNED.sub(" ", sentence)):
+        return "allows"
     if _NO.search(sentence):
         return "forbids"
     if _SELF_PROCESS.search(sentence) and not _ADDRESSED.search(sentence):
