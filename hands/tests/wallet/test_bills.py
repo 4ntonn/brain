@@ -73,6 +73,20 @@ class BillsTest(Scratch):
             pay.pay({"to": VENDOR, "amount_usdc": "24", "purpose": "bill", "ref": "vps:eqvps:INV-1"})
         self.assertIn(no.exception.detail["rule"], ("bill", "duplicate"))
 
+    def test_a_bill_whose_payment_is_still_pending_is_in_doubt_not_paid(self):
+        self.invoice()
+        conn = store.db()
+        with hand.transaction(conn):
+            payment_id = store.insert_pending(conn, cluster="mainnet", asset="USDC", amount_raw=24 * 10**6,
+                                              usd_micro=24 * 10**6, to_address=VENDOR, purpose="bill",
+                                              ref="vps:eqvps:INV-1")
+        conn.close()
+        out = bills.pay_due()
+        self.assertEqual(out["bills"][0]["rule"], "duplicate")
+        (row,) = self.rows()
+        self.assertEqual((row["status"], row["payment_id"]), ("in_doubt", payment_id))
+        self.assertEqual(self.executes(), [])
+
     def test_an_unknown_recipient_cannot_be_put_on_an_invoice(self):
         with self.assertRaises(hand.Refused) as no:
             self.invoice(pay_to=STRANGER)
