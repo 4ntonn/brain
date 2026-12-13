@@ -432,6 +432,22 @@ class DeskTest(StoryScratch):
         self.assertEqual((by["media_assets:2"]["what"], by["media_assets:2"]["stake"]),
                          ("tried to make a picture of itself and it failed", "broke"))
 
+    def test_a_meme_and_a_song_are_not_clips_on_the_desk(self):
+        conn = self.conn(assets.SCHEMA)
+        for kind in ("meme", "comic", "song", "music", "film", "reel"):
+            conn.execute("INSERT INTO media_assets (kind, status, prompt, created_at, done_at)"
+                         " VALUES (?, 'done', 'a thing it made', ?, ?)", (kind, T0 - 3 * HOUR, T0 - 3 * HOUR))
+        conn.close()
+        items, _ = self.items("media")
+        self.assertEqual({i["facts"]["media"]: i["what"] for i in items}, {
+            "meme": "made a meme of itself",
+            "comic": "made a comic of itself",
+            "song": "made a song of itself",
+            "music": "made a track of itself",
+            "film": "made a film of itself",
+            "reel": "made a clip of itself",
+        })
+
     def test_a_mention_answered_keeps_the_strangers_words_as_untrusted_data(self):
         conn = self.conn(x_mentions.SCHEMA)
         hand.add_columns(conn, "x_mentions", x_mentions.AUTHOR_COLUMNS)
