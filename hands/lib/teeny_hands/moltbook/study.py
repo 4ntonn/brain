@@ -34,6 +34,7 @@ from datetime import datetime, timezone
 from typing import Any, Mapping
 
 from .. import hand
+from ..guard.links import find_links
 from ..rest import RestApi, RestError
 from . import reads, rules
 
@@ -173,7 +174,7 @@ def _own_posts() -> list[Json]:
             (*rules.COUNTED, OWN_POSTS),
         ).fetchall()
         return [{"id": r["post_id"], "title": r["title"], "submolt": r["submolt"], "format": r["format"],
-                 "linked": "://" in (r["body"] or ""), "at": _iso(r["at"]), "status": r["status"],
+                 "linked": bool(find_links(r["body"] or "")), "at": _iso(r["at"]), "status": r["status"],
                  "metrics": _latest(conn, "post", r["post_id"])}
                 for r in rows]
     finally:
