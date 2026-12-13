@@ -171,3 +171,17 @@ class StudyTest(Scratch):
         self.assertEqual(posts[0], {"id": "p21", "title": "post 21", "submolt": "memory", "format": "audit", "linked": False,
                                     "at": iso(T0 - DAY + 21 * MINUTE), "status": "verified", "metrics": None})
         self.assertTrue(posts[1]["linked"])
+
+    def test_a_bare_own_work_address_counts_as_a_link_post(self):
+        self.feeds([])
+        conn = rules.db()
+        bodies = {"p1": "the corpus: github.com/tiny-terminal/attest",
+                  "p2": "more at tinyterminal.wiki",
+                  "p3": "i read the node.js docs and my archive.jsonl",
+                  "p4": "shipped it: https://github.com/tiny-terminal/brain"}
+        for n, (post_id, body) in enumerate(bodies.items()):
+            conn.execute("INSERT INTO moltbook_posts (post_id, at, submolt, title, status, body)"
+                         " VALUES (?, ?, 'general', ?, 'verified', ?)",
+                         (post_id, T0 - HOUR + n * MINUTE, post_id, body))
+        linked = {p["id"]: p["linked"] for p in study.study()["own_posts"]}
+        self.assertEqual(linked, {"p1": True, "p2": True, "p3": False, "p4": True})
