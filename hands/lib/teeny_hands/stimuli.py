@@ -335,12 +335,18 @@ def recent(max_items: int = 50, chars: int | None = None) -> Json:
 # --- follow-ups -------------------------------------------------------------------------
 
 
+def _ref_parts(ref: str) -> tuple[str | None, str]:
+    ref = ref.strip()
+    head, sep, rest = ref.partition(":")
+    if sep and head.strip().lower() in _REF_SURFACES and rest.strip():
+        return head.strip().lower(), rest.strip()
+    return None, ref
+
+
 def bare_ref(ref: str) -> str:
     """A ref as the thing itself: trimmed, any `surface:` prefix gone, so
     "x:111" and "111" are the same post."""
-    ref = ref.strip()
-    head, sep, rest = ref.partition(":")
-    return rest.strip() if sep and head.strip().lower() in _REF_SURFACES and rest.strip() else ref
+    return _ref_parts(ref)[1]
 
 
 def follow_up(due_at: float, about: str, ref: str | None = None) -> Json:
@@ -386,11 +392,17 @@ def raise_due() -> int:
 
 
 def _waiting_on(conn, refs: Iterable[str]) -> list:
-    wanted = {bare_ref(r) for r in refs if isinstance(r, str) and r.strip()}
+    wanted = [_ref_parts(r) for r in refs if isinstance(r, str) and r.strip()]
     if not wanted:
         return []
     rows = conn.execute("SELECT id, about, ref FROM follow_ups WHERE status = 'pending' AND ref IS NOT NULL").fetchall()
-    return [r for r in rows if bare_ref(r["ref"]) in wanted]
+    out = []
+    for row in rows:
+        surface, bare = _ref_parts(row["ref"])
+        if any(bare == want_bare and (want_surface is None or surface == want_surface)
+               for want_surface, want_bare in wanted):
+            out.append(row)
+    return out
 
 
 def _close(conn, rows: list, status: str) -> None:
