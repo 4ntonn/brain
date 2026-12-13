@@ -57,7 +57,7 @@ _STOP = frozenset(
 
 def words(text: str) -> frozenset[str]:
     out = set()
-    for word in re.findall(r"[a-z0-9$]+", text.lower()):
+    for word in re.findall(r"\$?[^\W_]+", text.lower()):
         if word in _STOP:
             continue
         if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
@@ -108,7 +108,8 @@ def near_duplicate(goal: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
     """The same goal in other words, or the same check at about the same bar."""
     if same_check(goal, other) and goal.get("channel") == other.get("channel"):
         return True
-    return jaccard(words(goal["instruction"]), words(other["instruction"])) >= DUPLICATE_JACCARD
+    mine, theirs = words(goal["instruction"]), words(other["instruction"])
+    return bool(mine and theirs) and jaccard(mine, theirs) >= DUPLICATE_JACCARD
 
 
 # --- families ------------------------------------------------------------------------------------
