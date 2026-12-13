@@ -93,18 +93,23 @@ def frame_time(shot: dict[str, Any]) -> float:
 # --- what ffprobe and ffmpeg say ------------------------------------------------------------
 
 
-def parse_fps(rate: Any) -> float:
-    """A frame rate as ffprobe writes it ("30000/1001", "25"), or DEFAULT_FPS
-    for anything unreadable or outside FPS_RANGE."""
+def _fps(rate: Any) -> float | None:
     try:
         text = str(rate).strip()
         top, _, bottom = text.partition("/")
         value = float(top) / float(bottom) if bottom else float(top)
     except (ValueError, ZeroDivisionError):
-        return DEFAULT_FPS
+        return None
     if not math.isfinite(value) or not FPS_RANGE[0] <= value <= FPS_RANGE[1]:
-        return DEFAULT_FPS
+        return None
     return value
+
+
+def parse_fps(rate: Any) -> float:
+    """A frame rate as ffprobe writes it ("30000/1001", "25"), or DEFAULT_FPS
+    for anything unreadable or outside FPS_RANGE."""
+    value = _fps(rate)
+    return DEFAULT_FPS if value is None else value
 
 
 def fps_text(fps: float) -> str:
@@ -146,8 +151,8 @@ def parse_probe(text: str) -> dict[str, Any]:
         raise ValueError("the clip has no length") from None
     if not math.isfinite(seconds) or seconds <= 0:
         raise ValueError("the clip has no length")
-    fps = parse_fps(video.get("avg_frame_rate"))
-    if fps == DEFAULT_FPS:
+    fps = _fps(video.get("avg_frame_rate"))
+    if fps is None:
         fps = parse_fps(video.get("r_frame_rate"))
     return {"width": width, "height": height, "fps": fps, "seconds": seconds,
             "audio": any(s.get("codec_type") == "audio" for s in streams)}
