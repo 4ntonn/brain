@@ -99,7 +99,10 @@ def add(provider: str, invoice: str, usd: str, chain: str, pay_to: str, due: str
         raise hand.Refused(f"--chain is one of {', '.join(chains.CHAINS)}", rule="chain")
     try:
         micro = caps.dollars_to_micro(usd, "--usd")
-        when = _dt.datetime.fromisoformat(due).replace(tzinfo=_dt.timezone.utc).timestamp()
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", due if isinstance(due, str) else ""):
+            raise ValueError("--due is a date (YYYY-MM-DD)")
+        when = _dt.datetime.combine(_dt.date.fromisoformat(due), _dt.time.min,
+                                    tzinfo=_dt.timezone.utc).timestamp()
     except (caps.CapsError, ValueError):
         raise hand.Refused("--usd is dollars and --due a date (YYYY-MM-DD)", rule="invoice") from None
     if micro <= 0:
