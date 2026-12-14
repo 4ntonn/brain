@@ -160,6 +160,24 @@ class BoardTest(unittest.TestCase):
         self.assertEqual([(w["id"], w["kind"], w["result"]) for w in out["best"]], [("p1", "post", 42), ("c1", "comment", 1)])
         self.assertEqual([g["format"] for g in out["formats"]], ["confession", "(comment)"])
 
+    def test_tomorrow_is_not_on_the_board_yet(self):
+        self.stat("2026-09-14", "x", "followers", 334)
+        self.stat("2026-09-15", "x", "followers", 999)
+        self.stat("2026-09-14", "moltbook_ledger", "live_posts_24h", 3)
+        self.stat("2026-09-15", "moltbook_ledger", "live_posts_24h", 99)
+        self.x_post("1", 4, at=T0 - DAY)
+        self.x_post("2", 50, at=T0 + 3600)
+        post = {"action": "post", "status": "done", "result": {"id": "1"}}
+        self.act_runs("take", (T0 - DAY, {"ok": True, "playbook": "take", "actions": [post]}),
+                      (T0 + DAY, {"ok": True, "playbook": "take", "actions": [post]}))
+        out = board.board(7)
+        self.assertEqual(out["audience"], [{"metric": "x.followers", "value": 334, "date": "2026-09-14"}])
+        self.assertEqual(out["moltbook_daily"], {"date": "2026-09-14", "live_posts_24h": 3})
+        self.assertEqual([w["id"] for w in out["x"]["best"]], ["1"])
+        self.assertEqual(out["x"]["measured"], 1)
+        self.assertEqual(out["playbooks"], [
+            {"playbook": "take", "runs": 1, "posts": 1, "skips": 0, "not_anchored": 0}])
+
     def test_an_old_ledger_without_tag_columns_still_reads(self):
         conn = hand.db()
         conn.executescript(
