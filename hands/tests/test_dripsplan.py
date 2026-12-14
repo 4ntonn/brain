@@ -419,6 +419,15 @@ class DripsplanTest(unittest.TestCase):
         got = config.validate(config.read(path), path)
         self.assertEqual(got["weights"], [70, 30])
 
+    def test_a_flow_list_may_end_in_a_trailing_comma(self):
+        # YAML allows "[70, 30,]"; the comma ends the list, it is not a
+        # third, empty entry the weights then fail to match.
+        path = self.write("trailing.yaml",
+                          "entries: [a/one, c/two,]\nweights: [70, 30,]\n")
+        got = config.validate(config.read(path), path)
+        self.assertEqual(got["entries"], ["a/one", "c/two"])
+        self.assertEqual(got["weights"], [70, 30])
+
     def test_a_list_item_after_a_top_level_key_is_refused(self):
         # `- c/two` belongs to no list once `note:` has begun a new key;
         # it must not be silently appended to `entries`.

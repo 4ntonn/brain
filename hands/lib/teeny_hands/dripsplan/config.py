@@ -96,7 +96,12 @@ def _value(text, _depth=0):
         inner = text[1:-1].strip()
         if not inner:
             return []
-        return [_value(part, _depth + 1) for part in inner.split(",")]
+        parts = inner.split(",")
+        if len(parts) > 1 and not parts[-1].strip():
+            # A trailing comma ends a YAML flow list ("[70, 30,]"); it does
+            # not add an empty entry after the last one.
+            parts.pop()
+        return [_value(part, _depth + 1) for part in parts]
     scalar = _scalar(text)
     if _INT.match(scalar):
         try:
