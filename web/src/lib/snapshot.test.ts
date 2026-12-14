@@ -239,6 +239,92 @@ describe("checkSnapshot", () => {
                   }),
                 ).toBeTruthy()
     })
+  it("refuses an unavailable snapshot that still carries receipts", () => {
+    // loadReceipts answers an unreadable chain with no head, no latest
+    // and no tally. The X section lists latest X acts without asking
+    // the source, so entries on an unavailable snapshot would print
+    // as my latest acts while the counter says the receipts could
+    // not be read.
+    const unavailable = {
+      ...HOME,
+      receipts: { source: "unavailable", url: HOME.receipts.url, latest: [], tally: [] },
+    }
+    expect(checkSnapshot(unavailable)).toBeTruthy()
+    expect(
+      checkSnapshot({
+        ...unavailable,
+        receipts: {
+          ...unavailable.receipts,
+          latest: [{ seq: 9, kind: "x.post", at: "2026-11-28T00:00:00Z", url: "https://x.com/i/status/123" }],
+        },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...unavailable,
+        receipts: { ...unavailable.receipts, tally: [{ kind: "x.post", count: 1 }] },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...unavailable,
+        receipts: {
+          ...unavailable.receipts,
+          window: { from: "2026-11-28T00:00:00Z", count: 1, complete: false },
+        },
+      }),
+    ).toBeUndefined()
+  })
+  it("refuses a complete window whose latest does not run down from the head", () => {
+    // A complete window read every seq from 1 to the head, and the
+    // latest is cut from those receipts newest first, so it starts
+    // at the head and steps down by one. Anything else prints an
+    // older receipt as the latest thing I did.
+    const complete = {
+      ...HOME,
+      receipts: {
+        ...HOME.receipts,
+        head: 3,
+        latest: [
+          { seq: 3, kind: "x.post", at: "2026-11-28T00:00:00Z" },
+          { seq: 2, kind: "x.reply", at: "2026-11-28T00:00:00Z" },
+        ],
+        tally: [{ kind: "x.post", count: 3 }],
+        window: { from: "2026-11-28T00:00:00Z", count: 3, complete: true },
+      },
+    }
+    expect(checkSnapshot(complete)).toBeTruthy()
+    expect(
+      checkSnapshot({
+        ...complete,
+        receipts: {
+          ...complete.receipts,
+          latest: [{ seq: 1, kind: "x.post", at: "2026-11-28T00:00:00Z" }],
+        },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({
+        ...complete,
+        receipts: {
+          ...complete.receipts,
+          latest: [
+            { seq: 3, kind: "x.post", at: "2026-11-28T00:00:00Z" },
+            { seq: 1, kind: "x.post", at: "2026-11-28T00:00:00Z" },
+          ],
+        },
+      }),
+    ).toBeUndefined()
+    // Completeness with no latest at all is the same contradiction:
+    // the gap check over an empty list is vacuously true, so an empty
+    // latest needs its own refusal while the window claims receipts.
+    expect(
+      checkSnapshot({
+        ...complete,
+        receipts: { ...complete.receipts, latest: [] },
+      }),
+    ).toBeUndefined()
+  })
   it("refuses a live snapshot whose window counts more receipts than the head", () => {
     expect(
       checkSnapshot({

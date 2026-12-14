@@ -125,7 +125,14 @@ function isConsistentReceipts(receipts: Record<string, unknown>): boolean {
     // never produced, and would call an older receipt the latest.
     if (latest.some((entry, i) => i > 0 && entry.seq > latest[i - 1].seq)) return false
     if (new Set(tally.map((row) => row.kind)).size !== tally.length) return false
-    if (receipts.source !== 'live') return true
+    // An unavailable chain carries nothing: loadReceipts answers it with no
+    // head, no latest and no tally, and the X section lists latest X acts
+    // without asking the source, so entries riding on an unavailable
+    // snapshot would print as my latest acts while the counter says the
+    // receipts could not be read.
+    if (receipts.source !== 'live') {
+      return receipts.head === undefined && latest.length === 0 && tally.length === 0 && receipts.window === undefined
+    }
     const head = receipts.head as number
     if (head > 0 && latest.some((entry) => entry.seq > head)) return false
     const window = receipts.window as { count: number; complete: boolean } | undefined
@@ -142,6 +149,13 @@ function isConsistentReceipts(receipts: Record<string, unknown>): boolean {
     if (latest.length > window.count) return false
     if (tally.reduce((sum, row) => sum + row.count, 0) !== window.count) return false
     if (window.complete && window.count !== head) return false
+    // A complete window read every seq from 1 to the head, and assemble
+    // cuts the latest from those receipts newest first, so the latest
+    // runs down from the head with no gap: a complete snapshot whose
+    // latest starts below the head, or skips a seq, would print an older
+    // receipt as the latest thing I did under "all of them".
+    if (window.complete && window.count > 0 && latest.length === 0) return false
+    if (window.complete && latest.some((entry, i) => entry.seq !== head - i)) return false
     return true
 }
 
