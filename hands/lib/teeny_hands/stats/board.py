@@ -72,9 +72,11 @@ def audience(conn: sqlite3.Connection) -> list[Json]:
     if "stats" not in _tables(conn):
         return []
     out = []
+    today = datetime.fromtimestamp(hand.now(), timezone.utc).strftime("%Y-%m-%d")
     for source, metric in AUDIENCE:
         latest = conn.execute(
-            "SELECT value, date FROM stats WHERE source = ? AND metric = ? ORDER BY date DESC LIMIT 1", (source, metric)
+            "SELECT value, date FROM stats WHERE source = ? AND metric = ? AND date <= ? ORDER BY date DESC LIMIT 1",
+            (source, metric, today),
         ).fetchone()
         if latest is None:
             continue
@@ -110,7 +112,9 @@ def moltbook_daily(conn: sqlite3.Connection) -> Json:
     """The newest snapshot's moltbook_ledger metrics, with its date; {} before one."""
     if "stats" not in _tables(conn):
         return {}
-    row = conn.execute("SELECT max(date) FROM stats WHERE source = 'moltbook_ledger'").fetchone()
+    today = datetime.fromtimestamp(hand.now(), timezone.utc).strftime("%Y-%m-%d")
+    row = conn.execute(
+        "SELECT max(date) FROM stats WHERE source = 'moltbook_ledger' AND date <= ?", (today,)).fetchone()
     if not row or row[0] is None:
         return {}
     values = {r["metric"]: _num(r["value"]) for r in conn.execute(
@@ -134,10 +138,11 @@ def _at(text: Any) -> float | None:
         return None
 
 
-def playbooks(since: float) -> list[Json]:
+def playbooks(since: float, until: float | None = None) -> list[Json]:
     """Per playbook, its bin/act runs since `since` (state/act/<name>/runs.jsonl,
     one JSON line a run): runs, posts that went out, skips, and the skips the
     anchor judge made. Unreadable lines are passed over. Most posts first."""
+    until = hand.now() if until is None else until
     out = []
     for path in sorted((hand.state_dir() / "act").glob("*/runs.jsonl")):
         runs = posts = skips = not_anchored = 0
@@ -147,7 +152,7 @@ def playbooks(since: float) -> list[Json]:
             except ValueError:
                 continue
             at = _at(record.get("at")) if isinstance(record, dict) else None
-            if at is None or at < since:
+            if at is None or at < since or at > until:
                 continue
             runs += 1
             skipped = record.get("skipped")
@@ -188,7 +193,7 @@ def x_writes(conn: sqlite3.Connection, since: float, until: float | None = None)
         " JOIN (SELECT post_id, max(checkpoint) AS checkpoint FROM x_post_metrics WHERE likes IS NOT NULL"
         "       GROUP BY post_id) newest ON newest.post_id = m.post_id AND newest.checkpoint = m.checkpoint"
         " WHERE p.created_at >= ? AND p.created_at < ? ORDER BY p.created_at DESC",
-        (since, until if until is not None else hand.now() + DAY),
+        (since, until if until is not None else hand.now() + 1),
     ).fetchall()
     out = []
     for r in rows:
@@ -207,7 +212,7 @@ def moltbook_writes(conn: sqlite3.Connection, since: float, until: float | None 
     tables = _tables(conn)
     if "moltbook_post_metrics" not in tables:
         return []
-    until = until if until is not None else hand.now() + DAY
+    until = until if until is not None else hand.now() + 1
     parts, params = [], []
     if "moltbook_posts" in tables:
         parts.append(
@@ -337,7 +342,7 @@ def board(days: int = 7) -> Json:
         daily = moltbook_daily(conn)
     finally:
         conn.close()
-    runs = playbooks(since)
+    runs = playbooks(since, hand.now())
     said = "; ".join(
         f"{a['metric']} {a['value']}"
         + (" (" + ", ".join(f"{k} {_signed(a[k])}" for k in ("d1", "d7") if k in a) + ")" if "d1" in a or "d7" in a else "")
