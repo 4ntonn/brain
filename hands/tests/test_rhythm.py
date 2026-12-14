@@ -98,12 +98,18 @@ class WanderTest(unittest.TestCase):
         self.assertIn("sent the browser", look["text"])
 
     def test_a_story_whose_score_is_not_a_number_does_not_lose_the_look(self):
-        self.answers[("hn", "top")] = (0, hn("top", "a story with a string score", "the best ranked story"))
-        self.answers[("hn", "top")][1]["stories"][0]["score"] = "999"
-        self.look(0)
-        self.assertTrue(self.look(1))
-        [(argv, body)] = self.queued()
-        self.assertEqual(body["start_url"], "https://example.com/top/1")
+        for score in ("999", float("nan"), float("inf")):
+            with self.subTest(score=score):
+                self.setUp()
+                try:
+                    self.answers[("hn", "top")] = (0, hn("top", "a story with a bad score", "the best ranked story"))
+                    self.answers[("hn", "top")][1]["stories"][0]["score"] = score
+                    self.look(0)
+                    self.assertTrue(self.look(1))
+                    [(argv, body)] = self.queued()
+                    self.assertEqual(body["start_url"], "https://example.com/top/1")
+                finally:
+                    self.tearDown()
 
     def test_no_browse_task_while_two_wait_or_when_the_hand_refuses(self):
         self.answers[("tasks", "list")] = (0, {"tasks": [{"kind": "browse"}, {"kind": "browse"}]})
