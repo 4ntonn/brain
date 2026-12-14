@@ -29,6 +29,12 @@ _IPV6_QUAD = re.compile(r"(?<![0-9A-Za-z_:])(?:(?:[0-9A-Fa-f]{1,4}:){6}"
                         r"|(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::(?:[0-9A-Fa-f]{1,4}:)*)"
                         r"(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
 _KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
+#: A JWT is a key too; chan already took these out locally, but
+#: every other scrub consumer left them standing, and the dots
+#: keep each segment under the key pattern's length. The eyJ
+#: head (a base64url JSON header) is the gate, so a dotted file
+#: name stands.
+_JWT = re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b")
 
 
 def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
@@ -38,5 +44,6 @@ def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = _IPV6_QUAD.sub("[host]", line)
     line = _IPV6.sub("[host]", line)
     line = _HOST.sub("[host]", line)
+    line = _JWT.sub("[redacted]", line)
     line = _KEYISH.sub("[redacted]", line)
     return line if len(line) <= max_chars else line[:max_chars].rstrip() + "..."
