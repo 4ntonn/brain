@@ -149,6 +149,19 @@ class GateTest(unittest.TestCase):
         asyncio.run(policy.Gate(app)({"type": "lifespan"}, None, None))
         self.assertEqual(seen, ["lifespan"])
 
+    def test_a_websocket_never_reaches_upstream(self):
+        reached, sent = [], []
+
+        async def app(scope, receive, send):
+            reached.append(scope["type"])
+
+        async def send(message):
+            sent.append(message)
+
+        asyncio.run(policy.Gate(app)({"type": "websocket", "path": "/api/v1/scripts"}, None, send))
+        self.assertEqual(reached, [])
+        self.assertEqual(sent, [{"type": "websocket.close", "code": 1008}])
+
 
 class SourceTest(unittest.TestCase):
     def setUp(self):
