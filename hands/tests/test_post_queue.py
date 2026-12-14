@@ -75,6 +75,30 @@ class PostQueueTest(unittest.TestCase):
         self.assertEqual([(e["ref"], e["status"]) for e in entries],
                          [("notes/draft.md", "queued")])
 
+    def test_an_expiry_that_can_never_be_due_is_refused_not_queued(self):
+        # Due means ready has passed and expiry has not. An expiry in the
+        # past, or at/before the ready time, queued happily and then
+        # expired without ever being returned by `next`: a success answer
+        # for a post that was already lost.
+        for argv in (["add", "notes/past.md", "0", "2026-12-03T05:00:00Z", "--now", T0],
+                     ["add", "notes/late.md", "--ready", T3, "--expires", T2, "--now", T0],
+                     ["add", "notes/same.md", "--ready", T3, "--expires", T3, "--now", T0],
+                     # Stored whole seconds: ready .100 and expiry .900
+                     # in one second are one stored instant, never due.
+                     ["add", "notes/fraction.md", "--ready", "2026-12-04T06:00:00.100Z",
+                      "--expires", "2026-12-04T06:00:00.900Z", "--now", T0]):
+            with self.subTest(argv=argv):
+                code, _ = self.run_tool(*argv)
+                self.assertEqual(code, 1)
+        # A sub-1000 year must roundtrip through the stored format:
+        # a clean refusal, not a traceback from comparing against None.
+        code, _ = self.run_tool("add", "notes/old.md", "--expires",
+                                "0999-06-01T00:00:00Z", "--now", T0)
+        self.assertEqual(code, 1)
+        self.assertEqual(post_queue.load_queue(self.queue), [])
+        entry = self.add("notes/ok.md", expiry=T3, ready=T1)
+        self.assertEqual(entry["status"], "queued")
+
     def test_a_value_named_twice_is_refused_not_discarded(self):
         # The plain-word form and the flag form name the same value, so
         # giving both used to discard one silently: `refused <id> voice
@@ -366,7 +390,7 @@ class PostQueueTest(unittest.TestCase):
         parked = self.add("notes/draft-parked.md", "10")
         for _ in range(3):
             self.run_tool("refused", parked["id"], "--reason", "other", "--now", T0)
-        expired = self.add("notes/draft-old.md", "8", "2026-12-03T05:00:00Z")
+        expired = self.add("notes/draft-old.md", "8", "2026-12-03T05:00:00Z", now="2026-12-03T04:00:00Z")
         self.assertEqual(expired["expires"], "2026-12-03T05:00:00Z")
         code, data = self.run_tool("next", "--now", T1)
         self.assertEqual(code, 0)
@@ -376,7 +400,7 @@ class PostQueueTest(unittest.TestCase):
         self.assertNotEqual(data["entry"]["id"], parked["id"])
 
     def test_next_never_returns_expired_parked_or_needs_rewrite(self):
-        expired = self.add("notes/draft-old.md", "9", "2026-12-03T05:00:00Z")
+        expired = self.add("notes/draft-old.md", "9", "2026-12-03T05:00:00Z", now="2026-12-03T04:00:00Z")
         rewrite = self.add("notes/draft-voice.md", "9")
         self.run_tool("refused", rewrite["id"], "--reason", "voice", "--now", T0)
         code, data = self.run_tool("next", "--now", T1)

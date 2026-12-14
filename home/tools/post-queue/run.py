@@ -102,7 +102,11 @@ def parse_time(text):
 def fmt_time(dt):
     if dt is None:
         return None
-    return dt.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    utc = dt.astimezone(datetime.timezone.utc)
+    # strftime %Y does not zero-pad years below 1000 on every platform,
+    # which would store a time parse_time cannot read back.
+    return (f"{utc.year:04d}-{utc.month:02d}-{utc.day:02d}"
+            f"T{utc.hour:02d}:{utc.minute:02d}:{utc.second:02d}Z")
 
 
 def now_utc():
@@ -329,6 +333,17 @@ def cmd_add(flags, pos, at):
     ready = parse_time(flags["ready"]) if "ready" in flags else at
     if ready is None:
         return fail(f"ready must be an ISO 8601 time, got {flags['ready']!r}")
+    if expires is not None:
+        # Due means ready has passed and expiry has not: an expiry at or
+        # before now, or at or before the ready time, can never be due,
+        # so queueing it would only report success for a post that is
+        # already lost. Refuse it where the times are named. The queue
+        # stores whole seconds (fmt_time), so compare the stored times:
+        # ready .100 and expiry .900 in the same second store as one
+        # instant, which is likewise never due.
+        stored_expires = parse_time(fmt_time(expires))
+        if stored_expires <= parse_time(fmt_time(at)) or stored_expires <= parse_time(fmt_time(ready)):
+            return fail("expiry must be after now and after the ready time")
     path = flags.get("queue") or os.environ.get("POST_QUEUE_FILE") or default_queue_path()
     entries = load_queue(path)
     expired_changed = close_expired(entries, at)
