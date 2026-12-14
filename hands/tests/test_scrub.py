@@ -34,3 +34,12 @@ class ScrubTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScrubIbanTest(unittest.TestCase):
+    def test_an_iban_is_taken_out(self):
+        self.assertEqual(scrub("pay DE89 3704 0044 0532 0130 00 please"), "pay [address] please")
+        self.assertEqual(scrub("pay GB29 NWBK 6016 1331 9268 19 please"), "pay [address] please")
+
+    def test_a_lookalike_that_fails_mod_97_survives(self):
+        self.assertEqual(scrub("pay DE89 3704 0044 0532 0130 01 please"), "pay DE89 3704 0044 0532 0130 01 please")
