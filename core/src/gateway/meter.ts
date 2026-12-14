@@ -500,7 +500,7 @@ export async function startMeter(opts: MeterOptions): Promise<{ url: string; por
         res.writeHead(charge.status, outHeaders);
         up.pipe(res);
         await once(up, "end");
-        return;
+        if (!isChat) return;
       }
       charge.endMs = Date.now();
       settleSoon(charge);
