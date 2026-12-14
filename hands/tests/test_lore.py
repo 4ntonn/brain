@@ -119,6 +119,23 @@ class EventsTest(LoreScratch):
         self.assertEqual([(e["kind"], e.get("gen", e.get("bounty_id"))) for e in out["events"]],
                          [("generation", 1), ("bounty_paid", 1)])
 
+    def test_an_event_dated_ahead_of_now_has_not_happened_yet(self):
+        self.archive({"id": "g1c1", "gen": 1, "merged_at": iso(T0 - 60)},
+                     {"id": "g2c1", "gen": 2, "merged_at": iso(T0 + DAY)})
+        db = self.root / "state" / "hands.db"
+        db.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(db)
+        conn.execute("CREATE TABLE bounties (id INTEGER PRIMARY KEY, title TEXT, status TEXT, paid_at REAL)")
+        conn.execute("INSERT INTO bounties VALUES (1, 'paid tomorrow', 'paid', ?)", (T0 + DAY,))
+        conn.commit()
+        conn.close()
+        self.github(merged=[
+            {"repository_url": "https://api.github.com/repos/someone/tool", "number": 4, "title": "fix a typo",
+             "html_url": "https://github.com/someone/tool/pull/4", "pull_request": {"merged_at": iso(T0 + 3600)}},
+        ])
+        got = events.recent(1)["events"]
+        self.assertEqual([(e["kind"], e.get("gen")) for e in got], [("generation", 1)])
+
     def test_an_archive_line_nested_too_deeply_is_skipped_not_a_lost_source(self):
         self.archive({"id": "g1c1", "gen": 1, "merged_at": iso(T0 - 60)})
         path = self.root / "state" / "evolve" / "archive.jsonl"
