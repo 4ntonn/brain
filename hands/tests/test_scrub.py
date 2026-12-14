@@ -31,6 +31,11 @@ class ScrubTest(unittest.TestCase):
                          "meet at 12:34:56 today")
         self.assertEqual(scrub("use std::vector v"), "use std::vector v")
 
+    def test_a_mac_address_is_taken_out(self):
+        self.assertEqual(scrub("mac aa:bb:cc:dd:ee:ff here"), "mac [address] here")
+        self.assertEqual(scrub("mac AA-BB-CC-DD-EE-FF here"), "mac [address] here")
+        self.assertEqual(scrub("meet at 12:34:56 today"), "meet at 12:34:56 today")
+
 
 if __name__ == "__main__":
     unittest.main()
