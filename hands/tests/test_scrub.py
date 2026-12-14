@@ -26,6 +26,13 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("[::ffff:10.0.0.1]:80"), "[[host]]:80")
         self.assertEqual(scrub("plain 192.0.2.1:8080 stays one host"), "plain [host] stays one host")
 
+    def test_an_aws_secret_access_key_is_taken_out(self):
+        self.assertEqual(
+            scrub("aws secret wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY end"),
+            "aws secret [redacted] end")
+        self.assertEqual(scrub("see path/to/file.txt here"),
+                         "see path/to/file.txt here")
+
     def test_clock_times_and_scope_separators_survive(self):
         self.assertEqual(scrub("meet at 12:34:56 today"),
                          "meet at 12:34:56 today")
