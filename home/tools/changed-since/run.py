@@ -72,7 +72,17 @@ def load_state(path, at):
         raw = path.read_text(encoding="utf-8")
         if len(raw) > 65536:
             raise ValueError("oversize state")
-        value = json.loads(raw)
+        # A key named twice has no one meaning, and a plain load keeps
+        # only the last value: a state naming next_at twice could keep
+        # a due check silent on the second value alone. The writer
+        # never does that, so such a state is corrupt, and corrupt is due.
+        def unique(pairs):
+            out = dict(pairs)
+            if len(out) != len(pairs):
+                raise ValueError("a key appears twice")
+            return out
+
+        value = json.loads(raw, object_pairs_hook=unique)
         if not isinstance(value, dict):
             raise ValueError("state is not an object")
         digest = value.get("hash")

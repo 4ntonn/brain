@@ -164,6 +164,24 @@ class ChangedSinceTest(unittest.TestCase):
         self.assertEqual(result["reason"], "missing_or_corrupt_state")
         self.assertTrue(self.read(T0)["changed"])
 
+    def test_state_that_names_a_key_twice_is_corrupt(self):
+        # JSON lets a key appear twice and a plain load keeps only the
+        # last value, so a state naming next_at twice -- first the look
+        # already due, then a later one -- was trusted as not due. The
+        # writer never names a key twice: such a state is corrupt, and
+        # corrupt is due.
+        self.read(T0)
+        path = Path(self.directory, "queue.json")
+        original = json.loads(path.read_text())
+        raw = json.dumps(original)
+        path.write_text(
+            raw[:-1] + f', "next_at": "{original["next_at"]}"}}',
+            encoding="utf-8")
+        result = self.due("2026-12-03T06:01:00Z")
+        self.assertTrue(result["due"])
+        self.assertEqual(result["reason"], "missing_or_corrupt_state")
+        self.assertTrue(self.read(T0)["changed"])
+
     def test_out_of_range_offset_time_is_unusable_not_a_crash(self):
         for bad in ("9999-12-31T23:59:59-14:00", "0001-01-01T00:00:00+14:00"):
             self.assertIsNone(changed_since.parse_time(bad))
