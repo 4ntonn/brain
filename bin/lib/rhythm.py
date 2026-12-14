@@ -367,7 +367,8 @@ def _browse_best(run_hand: RunHand, stories: list[Json]) -> Json | None:
     if sum(1 for t in tasks if isinstance(t, Mapping) and t.get("kind") == "browse") >= BROWSE_WAITING_MAX:
         return None
     linked = [s for s in stories if isinstance(s.get("url"), str) and s["url"].startswith("https://")]
-    for story in sorted(linked, key=lambda s: -(s.get("score") or 0)):
+    for story in sorted(linked, key=lambda s: -(s["score"] if isinstance(s.get("score"), (int, float))
+                                                and not isinstance(s.get("score"), bool) else 0)):
         body = {
             "kind": "browse",
             "start_url": story["url"],
