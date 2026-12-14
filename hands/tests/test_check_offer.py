@@ -45,6 +45,14 @@ class CheckOfferTest(unittest.TestCase):
             self.assertFalse(ok)
             self.assertTrue(any("Sample report" in m for m in missing), missing)
 
+    def test_a_heading_with_a_closing_hash_run_is_the_required_section(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            page, readme = self._copy_page(tmp, "## Price")
+            page.write_text(page.read_text(encoding="utf-8").replace(
+                "REMOVED", "## Price ##"), encoding="utf-8")
+            ok, missing = check_offer.check_offer(page, readme)
+            self.assertTrue(ok, missing)
+
     def test_a_demoted_or_renamed_heading_is_not_the_required_section(self):
         # "## Price" as a substring matches "### Price" and "## Prices";
         # neither is the required level-2 Price section.
