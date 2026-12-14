@@ -74,6 +74,12 @@ class EnsureTest(unittest.TestCase):
                                             "context_window": 1000000, "vision": True})
         self.assertEqual(len(core.registry), 2)
 
+    def test_a_boolean_window_is_not_a_window(self):
+        core = FakeCore([GLM, {"id": "claude-fable-5.2", "provider": "local-openai", "context_window": True}])
+        out = model_window.ensure(["claude-fable-5.2"], core, self.listing)
+        self.assertEqual(out, {"added": {"claude-fable-5.2": 1000000}, "unknown": []})
+        self.assertEqual(core.registry[1]["context_window"], 1000000)
+
     def test_an_alias_is_found(self):
         core = FakeCore([])
         self.assertEqual(model_window.ensure(["short"], core, self.listing)["added"], {"short": 200000})
