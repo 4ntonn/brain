@@ -38,5 +38,19 @@ def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = _IPV6_QUAD.sub("[host]", line)
     line = _IPV6.sub("[host]", line)
     line = _HOST.sub("[host]", line)
-    line = _KEYISH.sub("[redacted]", line)
+    line = _KEYISH.sub("[redacted]", _CARD.sub(_card, line))
     return line if len(line) <= max_chars else line[:max_chars].rstrip() + "..."
+
+
+_CARD = re.compile(r"(?<!\d)(?<!\d[ -])(?:\d[ -]?){12,18}\d(?!\d)(?![ -]\d)")
+
+
+def _card(match: re.Match) -> str:
+    digits = re.sub(r"\D", "", match.group())
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2:
+            d = d * 2 - 9 if d > 4 else d * 2
+        total += d
+    return "[redacted]" if total % 10 == 0 else match.group()
