@@ -227,6 +227,16 @@ class ChartTest(unittest.TestCase):
             render.render([(int(T0 * 1000), 0.0, 1.0, 0.0, 1.0)], path)
         self.assertFalse(path.exists())
 
+    def test_i_never_quote_negative_zero_as_a_chart_number(self) -> None:
+        # -0.0 == 0.0, so equality alone would let the sign through: I
+        # check the quoted form itself.
+        self.assertEqual(repr(render._sig(-0.0)), "0.0")
+        out = render.render(
+            [(int(T0 * 1000), 100.0, 100.0, 99.999, 99.999)],
+            render.path_for("tiny", 7),
+        )
+        self.assertEqual(repr(out["change_pct"]), "0.0")
+
     def test_path_for_is_unique_per_read_even_within_one_second(self) -> None:
         paths = {render.path_for("tiny", 7) for _ in range(20)}
         self.assertEqual(len(paths), 20)
