@@ -443,6 +443,25 @@ class FollowersTrueTest(unittest.TestCase):
             code, _ = self.run_tool("stats", "--days", bad)
             self.assertEqual(code, 2, bad)
 
+    def test_only_a_rejected_pending_reading_can_confirm(self):
+        self.series(333, 334, 333, 333, 335, 240)
+        lines = self.lines()
+        lines[-1]["pending"] = 1
+        self.state.write_text("".join(json.dumps(l) + "\n" for l in lines))
+        out = self.record(241)
+        self.assertEqual((out["verdict"], out["accepted"]), ("rejected", 335))
+        out = self.record(241)
+        self.assertEqual((out["verdict"], out["accepted"]), ("confirmed", 241))
+
+    def test_a_confirmed_line_must_agree_with_its_pending_reading(self):
+        self.series(333, 334, 333, 333, 335, 240)
+        with self.state.open("a") as fh:
+            fh.write(json.dumps({"at": "2026-12-07T00:00:00Z", "raw": 999,
+                                 "accepted": 999, "verdict": "confirmed",
+                                 "pending_raw": 240}) + "\n")
+        out = self.record(336)
+        self.assertEqual((out["verdict"], out["accepted"]), ("accepted", 336))
+
 
 if __name__ == "__main__":
     unittest.main()
