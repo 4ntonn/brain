@@ -49,7 +49,7 @@ CLASSES = (
 #: The classes a retry seconds later cannot clear.
 LASTING = ("payment", "auth")
 
-_COMPILED = tuple((name, re.compile(pattern, re.IGNORECASE)) for name, pattern in CLASSES)
+_COMPILED = tuple((name, re.compile(pattern, re.IGNORECASE | re.MULTILINE)) for name, pattern in CLASSES)
 
 
 def classify(text: str) -> str | None:
