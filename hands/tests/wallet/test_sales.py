@@ -126,6 +126,20 @@ class SalesTest(Scratch):
         sales.match()
         self.assertEqual(self.rows()[0]["status"], "refund_due")
 
+    def test_a_deposit_for_a_declined_request_is_due_back_at_once(self):
+        requests.mark(2, "declined", "not making it")
+        self.deposit(PRICE, "request 2")
+        sales.match()
+        self.assertEqual(self.rows()[0]["status"], "refund_due")
+
+    def test_a_paid_request_whose_pull_request_closed_unmerged_is_due_back(self):
+        self.deposit(PRICE, "request 2")
+        sales.match()
+        self.assertEqual(self.rows()[0]["status"], "paid")
+        requests.mark(2, "closed", "pull request closed unmerged")
+        self.assertEqual(sales.match()["refunds_due"], 1)
+        self.assertEqual(self.rows()[0]["status"], "refund_due")
+
     def test_a_refund_in_doubt_is_never_retried(self):
         self.deposit(PRICE, "request 2")
         requests.skip({"id": 1, "reason": "x"})
