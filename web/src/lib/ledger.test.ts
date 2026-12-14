@@ -113,6 +113,9 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 0.5, output: 1, reasoning: 0, cached: 0, total: 2 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 10, output: 5, reasoning: 0, cached: 0, total: 999 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
       { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 10, output: 5, reasoning: 0, cached: 0, total: 3 } }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
+      // A lane dated after the payload was generated counts a call
+      // from the payload's own future.
+      { generatedAt: "2026-12-09T00:00:00Z", entries: [], totals: { lanes: { mascot: { calls: 1, tokens: { input: 10, output: 5, reasoning: 0, cached: 0, total: 15 }, first: "2026-12-08T00:00:00Z", last: "2026-12-10T00:00:00Z" }, brain: { calls: 0, tokens: { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 } } } } },
     ]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json(payload)))
       const totals = await loadTotals()
@@ -234,6 +237,20 @@ describe("malformed upstream API payloads and blank env fallback", () => {
         },
         sources: {},
       }
+      vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", totals, entries: [] })))
+      expect((await loadTotals()).source).toBe("unavailable")
+      expect((await loadLedger()).source).toBe("unavailable")
+    }
+
+    // The oldest call counted cannot sit after the newest, and a lane with
+    // no calls counted spent no tokens and has no call to date.
+    const zero = { input: 0, output: 0, reasoning: 0, cached: 0, total: 0 }
+    for (const mascot of [
+      { calls: 2, tokens: { input: 1, output: 1, reasoning: 0, cached: 0, total: 2 }, first: "2026-12-10T00:00:00Z", last: "2026-12-09T00:00:00Z" },
+      { calls: 0, tokens: { input: 1, output: 1, reasoning: 0, cached: 0, total: 2 } },
+      { calls: 0, tokens: zero, first: "2026-12-09T00:00:00Z" },
+    ]) {
+      const totals = { lanes: { mascot, brain: { calls: 0, tokens: zero } }, sources: {} }
       vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", totals, entries: [] })))
       expect((await loadTotals()).source).toBe("unavailable")
       expect((await loadLedger()).source).toBe("unavailable")

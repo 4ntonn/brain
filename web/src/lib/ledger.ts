@@ -156,14 +156,24 @@ function isValidTokens(value: unknown): value is Tokens {
   )
 }
 
-function isValidLaneTotals(value: unknown): value is LaneTotals {
+function isValidLaneTotals(value: unknown, generatedAt?: string): value is LaneTotals {
   if (!isRecord(value)) return false
-  return (
-    isCount(value.calls) &&
-    isValidTokens(value.tokens) &&
-    (value.first === undefined || isTimestamp(value.first)) &&
-    (value.last === undefined || isTimestamp(value.last))
-  )
+  if (
+    !isCount(value.calls) ||
+    !isValidTokens(value.tokens) ||
+    !(value.first === undefined || isTimestamp(value.first)) ||
+    !(value.last === undefined || isTimestamp(value.last))
+  ) {
+    return false
+  }
+  // first/last name the oldest/newest call counted: no calls counted means
+  // no tokens spent and no call to date, and the oldest cannot sit after
+  // the newest. Either shape is a malformed payload, not a figure to show.
+  if (value.calls === 0) return value.tokens.total === 0 && value.first === undefined && value.last === undefined
+  if (value.first !== undefined && value.last !== undefined && Date.parse(value.first) > Date.parse(value.last)) return false
+  // A call counted in this payload cannot be dated after the payload
+  // itself was generated.
+  return generatedAt === undefined || [value.first, value.last].every((at) => at === undefined || Date.parse(at) <= Date.parse(generatedAt))
 }
 
 function isValidInference(value: unknown): value is Inference {
@@ -186,10 +196,10 @@ function isValidInference(value: unknown): value is Inference {
   )
 }
 
-export function isValidTotals(value: unknown): value is Totals {
+export function isValidTotals(value: unknown, generatedAt?: string): value is Totals {
   if (!isRecord(value) || !isRecord(value.lanes)) return false
-  if (value.sources !== undefined && (!isRecord(value.sources) || !Object.values(value.sources).every(isValidLaneTotals))) return false
-  return LANES.every((lane) => Object.hasOwn(value.lanes as Record<string, unknown>, lane) && isValidLaneTotals((value.lanes as Record<string, unknown>)[lane]))
+  if (value.sources !== undefined && (!isRecord(value.sources) || !Object.values(value.sources).every((lane) => isValidLaneTotals(lane, generatedAt)))) return false
+  return LANES.every((lane) => Object.hasOwn(value.lanes as Record<string, unknown>, lane) && isValidLaneTotals((value.lanes as Record<string, unknown>)[lane], generatedAt))
 }
 
 /** The live ledger is GET /ledger on the bot. Unreachable, it is empty and says so. */
@@ -197,7 +207,7 @@ export async function loadLedger(options: { limit?: number; lane?: Lane } = {}):
   const query = new URLSearchParams({ limit: String(options.limit ?? 60) })
   if (options.lane) query.set('lane', options.lane)
   const feed = await readApi<LedgerFeed>(`/ledger?${query}`, {
-    check: (body) => isRecord(body) && isTimestamp(body.generatedAt) && Array.isArray(body.entries) && body.entries.every(isValidInference) && isValidTotals(body.totals),
+    check: (body) => isRecord(body) && isTimestamp(body.generatedAt) && Array.isArray(body.entries) && body.entries.every(isValidInference) && isValidTotals(body.totals, body.generatedAt as string),
   })
   if (!feed) return { source: 'unavailable', generatedAt: new Date().toISOString(), entries: [] }
   return { ...feed, source: 'live' }
@@ -209,7 +219,7 @@ export type TotalsReading = { source: 'live'; totals: Totals } | { source: 'unav
 export async function loadTotals(): Promise<TotalsReading> {
   const feed = await readApi<LedgerFeed>('/ledger?limit=1', {
     revalidate: 0,
-    check: (body) => isRecord(body) && isValidTotals(body.totals),
+    check: (body) => isRecord(body) && isValidTotals(body.totals, isTimestamp(body.generatedAt) ? body.generatedAt : undefined),
   })
   return feed?.totals ? { source: 'live', totals: feed.totals } : { source: 'unavailable' }
 }
