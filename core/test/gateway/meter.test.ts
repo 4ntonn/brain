@@ -330,6 +330,18 @@ describe("the meter between the Gateway and the endpoint", () => {
     expect(attrs).toContain("ERROR");
   });
 
+  it("settles a billed chat call answered in neither JSON nor SSE", async () => {
+    const { meter, charges } = await rig((_req, _sent, res) => {
+      res.writeHead(502, { "content-type": "text/plain", "x-si-buyer-cost-micro": "232" });
+      res.end("upstream said no");
+    });
+    const answer = await post(`${meter.url}/chat/completions`, { model: "glm-5.3-flash", messages: [{ role: "user", content: "hi" }] });
+    expect(answer.status).toBe(502);
+    expect(answer.text).toBe("upstream said no");
+    await until(() => charges.length > 0);
+    expect(charges[0]).toMatchObject({ status: 502, buyerCostMicro: 232 });
+  });
+
   it("waits for a finished call's bill when it closes", async () => {
     const { meter, spans } = await rig((_req, _sent, res) => {
       res.writeHead(200, { "content-type": "application/json" });
