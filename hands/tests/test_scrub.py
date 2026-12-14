@@ -34,3 +34,13 @@ class ScrubTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScrubCardTest(unittest.TestCase):
+    def test_a_payment_card_number_is_taken_out(self):
+        self.assertEqual(scrub("card 4111 1111 1111 1111 here"), "card [redacted] here")
+        self.assertEqual(scrub("card 4111-1111-1111-1111 here"), "card [redacted] here")
+        self.assertEqual(scrub("card 378282246310005 here"), "card [redacted] here")
+
+    def test_a_digit_string_that_is_not_a_card_survives(self):
+        self.assertEqual(scrub("ref 4111 1111 1111 1112 here"), "ref 4111 1111 1111 1112 here")
