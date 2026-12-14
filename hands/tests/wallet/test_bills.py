@@ -54,6 +54,14 @@ class BillsTest(Scratch):
         self.assertEqual(due[0]["purpose"], "bill")
         self.assertEqual(reads.receipt(due[0]["id"])["receipt"]["for"], "Teeny's own server: eqvps invoice INV-1")
 
+    def test_a_due_that_is_not_a_plain_date_is_refused(self):
+        for due in ("2026-09-15T23:00:00+07:00", "2026-09-15 12:00", "20260915", "2026-02-30"):
+            with self.subTest(due=due):
+                with self.assertRaises(hand.Refused) as no:
+                    self.invoice(due=due)
+                self.assertEqual(no.exception.detail["rule"], "invoice")
+        self.assertEqual(self.rows(), [])
+
     def test_an_invoice_not_yet_due_waits(self):
         self.invoice(due="2026-09-30")
         self.assertEqual(bills.pay_due()["bills"], [])
