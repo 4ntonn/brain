@@ -1263,6 +1263,18 @@ class DiaryDaysTest(ReceiptsCase):
         code, out = self.run_receipts()
         self.assertEqual(out["days"]["withheld"], [])  # not asked again
 
+    def test_withheld_pages_count_toward_the_per_run_cap(self):
+        bare = self.remote()
+        for day in range(7, 15):
+            self.page(f"2026-09-{day:02d}", "# A day\n\nwhat a retard.\n")
+        self.on(bare)
+        code, out = self.run_receipts()
+        self.assertEqual(code, 0, out)
+        self.assertEqual([w["date"] for w in out["days"]["withheld"]],
+                         [f"2026-09-{day:02d}" for day in range(7, 14)])
+        code, out = self.run_receipts()
+        self.assertEqual([w["date"] for w in out["days"]["withheld"]], ["2026-09-14"])
+
     def test_a_page_with_a_secret_is_withheld(self):
         bare = self.remote()
         self.page("2026-09-14", "# Monday\n\nthe key is supersecretvalue123 lol\n")
