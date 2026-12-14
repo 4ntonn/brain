@@ -32,5 +32,16 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("use std::vector v"), "use std::vector v")
 
 
+    def test_a_discord_webhook_url_goes_whole_scheme_or_not(self):
+        self.assertEqual(
+            scrub("hook discord.com/api/webhooks/123456789012345678/shorttoken123 end"),
+            "hook [url] end")
+        self.assertEqual(
+            scrub("hook canary.discord.com/api/v10/webhooks/123456789012345678/abc-DEF_123 end"),
+            "hook [url] end")
+        self.assertEqual(scrub("see discord.com/channels/123/456 end"),
+                         "see discord.com/channels/123/456 end")
+
+
 if __name__ == "__main__":
     unittest.main()
