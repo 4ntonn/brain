@@ -153,6 +153,7 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       { generatedAt: "2026-12-09T00:00:00Z", reflections: [], status: { mode: "langgraph", dryRun: false, model: "m", queue: { pending: 0, done: 1.5, failed: 0 } } },
       { generatedAt: "2026-12-09T00:00:00Z", reflections: [], status: { mode: "langgraph", dryRun: false, model: "m", queue: { pending: 0, done: 0, failed: 2 ** 53 } } },
       { generatedAt: "not-a-date", reflections: [], status: { mode: "langgraph", dryRun: false, model: "m", queue: { pending: 0, done: 0, failed: 0 } } },
+      { generatedAt: "2026-02-30T00:00:00Z", reflections: [], status: { mode: "langgraph", dryRun: false, model: "m", queue: { pending: 0, done: 0, failed: 0 } } },
     ]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json(payload)))
       const feed = await loadMind()
@@ -185,6 +186,8 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       [{ ...goodEntry, lane: "other" }],
       [{ ...goodEntry, tokens: { ...goodEntry.tokens, total: -1 } }],
       [{ ...goodEntry, at: "not-a-date" }],
+      [{ ...goodEntry, at: "2026-02-30T00:00:00Z" }],
+      [{ ...goodEntry, at: "Dec 9 2026" }],
       ["not-an-entry"],
     ]) {
       vi.stubGlobal("fetch", vi.fn(async () => Response.json({ generatedAt: "2026-12-09T00:00:00Z", totals: goodTotals, entries })))
@@ -284,6 +287,8 @@ describe("malformed upstream API payloads and blank env fallback", () => {
       [{ ...goodReflection, tools: [{ name: "t" }] }],
       [{ ...goodReflection, outcome: "maybe" }],
       [{ ...goodReflection, at: "not-a-date" }],
+      [{ ...goodReflection, at: "2026-02-30T00:00:00Z" }],
+      [{ ...goodReflection, at: "2026-12-09T24:00:00Z" }],
       // The same turn twice, and a turn dated after the feed itself.
       [goodReflection, goodReflection],
       [{ ...goodReflection, at: "2026-12-10T00:00:00Z" }],

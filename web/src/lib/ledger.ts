@@ -129,8 +129,16 @@ function isNonNegativeNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
 
-function isTimestamp(value: unknown): value is string {
-  return typeof value === 'string' && !Number.isNaN(Date.parse(value))
+const TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$/
+
+export function isTimestamp(value: unknown): value is string {
+  if (typeof value !== 'string') return false
+  const match = TIMESTAMP.exec(value)
+  if (!match) return false
+  const day = new Date(`${match[1]}-${match[2]}-${match[3]}T00:00:00Z`)
+  if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== `${match[1]}-${match[2]}-${match[3]}`) return false
+  if (Number(match[4]) > 23 || Number(match[5]) > 59 || Number(match[6]) > 59) return false
+  return !Number.isNaN(Date.parse(value))
 }
 
 /** Token and call counts are whole numbers; a fractional count is a malformed payload, not a figure to show. */

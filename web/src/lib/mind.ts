@@ -5,7 +5,7 @@
  */
 
 import { readApi } from './api'
-import { isValidTotals, type Totals } from './ledger'
+import { isTimestamp, isValidTotals, type Totals } from './ledger'
 
 export type Trigger = 'mention' | 'chart' | 'morning' | 'moon' | 'calendar' | 'task' | 'narrative' | 'article' | 'quote' | 'lore'
 export type Tone = 'friendly' | 'neutral' | 'negative' | 'hostile' | 'confused'
@@ -58,10 +58,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === 'string' && !Number.isNaN(Date.parse(value))
 }
 
 function isValidStatus(value: unknown): value is MindFeed['status'] {
