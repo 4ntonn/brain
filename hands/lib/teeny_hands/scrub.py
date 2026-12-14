@@ -34,9 +34,21 @@ _KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9
 def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = " ".join(str(text).split())
     line = _URL.sub("[url]", line)
-    line = _EMAIL.sub("[address]", line)
+    line = _EMAIL.sub("[address]", _IBAN.sub(_iban, line))
     line = _IPV6_QUAD.sub("[host]", line)
     line = _IPV6.sub("[host]", line)
     line = _HOST.sub("[host]", line)
     line = _KEYISH.sub("[redacted]", line)
     return line if len(line) <= max_chars else line[:max_chars].rstrip() + "..."
+
+
+_IBAN = re.compile(r"(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}(?: ?[A-Za-z0-9]{4}){2,7}(?: ?[A-Za-z0-9]{1,3})?(?![A-Za-z0-9])")
+
+
+def _iban(match: re.Match) -> str:
+    compact = match.group().replace(" ", "").upper()
+    if not 15 <= len(compact) <= 34:
+        return match.group()
+    rearranged = compact[4:] + compact[:4]
+    numeric = "".join(str(int(ch, 36)) for ch in rearranged)
+    return "[address]" if int(numeric) % 97 == 1 else match.group()
