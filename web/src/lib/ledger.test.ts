@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { apiUrl } from "./api"
-import { grandTotal, loadLedger, loadTotals } from "./ledger"
+import { compactTokens, grandTotal, loadLedger, loadTotals } from "./ledger"
 import { loadMind } from "./mind"
 
 const saved = { api: process.env.MIND_API_URL, feed: process.env.MIND_FEED_URL }
@@ -280,6 +280,21 @@ describe("malformed upstream API payloads and blank env fallback", () => {
     const ok = await loadMind()
     expect(ok.source).toBe("live")
     expect(ok.reflections).toEqual([goodReflection])
+  })
+
+  it("compactTokens promotes a count that would round to a thousand of its unit", () => {
+    expect(compactTokens(9_999)).toBe("9,999")
+    expect(compactTokens(412_000)).toBe("412k")
+    expect(compactTokens(999_499)).toBe("999k")
+    // 999,500 rounds to 1000k and 999,999,999 to 1000.0M: the next
+    // unit up is where those counts belong.
+    expect(compactTokens(999_500)).toBe("1.0M")
+    expect(compactTokens(999_999)).toBe("1.0M")
+    expect(compactTokens(38_900_000)).toBe("38.9M")
+    expect(compactTokens(999_949_999)).toBe("999.9M")
+    expect(compactTokens(999_950_000)).toBe("1.00B")
+    expect(compactTokens(999_999_999)).toBe("1.00B")
+    expect(compactTokens(1_200_000_000)).toBe("1.20B")
   })
 })
 
