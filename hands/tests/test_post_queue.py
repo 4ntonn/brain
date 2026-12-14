@@ -260,6 +260,22 @@ class PostQueueTest(unittest.TestCase):
         self.assertEqual(data["entry"]["id"], "early0100")
 
 
+    def test_an_entry_with_no_id_is_unreadable_not_unclosable(self):
+        # next would hand an id-less entry out, but refused/sent name an
+        # entry by id, so it could never be closed and would block
+        # re-adding its ref as already queued. The load refuses it
+        # (exit 2), empty id included; a legacy row with an id still
+        # loads (below).
+        for row in ({"ref": "notes/a.md", "kind": "thought",
+                     "status": "queued", "added": T0, "ready": T0},
+                    {"id": "", "ref": "notes/a.md", "kind": "thought",
+                     "status": "queued", "added": T0, "ready": T0}):
+            Path(self.queue).write_text(json.dumps(row) + "\n", encoding="utf-8")
+            with contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as caught:
+                    post_queue.load_queue(self.queue)
+            self.assertEqual(caught.exception.code, 2)
+
     def test_legacy_entry_without_new_fields_still_loads_and_runs(self):
         legacy = {"id": "legacy01", "ref": "notes/legacy.md", "priority": 4,
                   "added": T0, "expires": None, "status": "queued",

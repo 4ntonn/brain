@@ -134,7 +134,14 @@ def _is_entry(row):
     load below reports it instead of a command crashing on it later."""
     if not isinstance(row, dict):
         return False
-    for key in ("id", "ref", "kind", "status"):
+    # Every entry the tool writes carries an id, and refused/sent name
+    # an entry by it: a row with no id (or an empty one) could be handed
+    # out by next and then never closed or refused, and would block
+    # re-adding its ref as already queued. It is unreadable, like any
+    # other row the commands cannot run safely.
+    if not isinstance(row.get("id"), str) or not row["id"]:
+        return False
+    for key in ("ref", "kind", "status"):
         if key in row and not isinstance(row[key], str):
             return False
     for key in ("added", "ready", "expires", "next_try"):
