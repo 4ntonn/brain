@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ensureOtelPlugin, otelFromEnv, safeOtelEndpoint, trustedInstallAt, type OpenclawRun } from "../../src/gateway/otel.js";
+import { ensureOtelPlugin, otelFromEnv, safeOtelEndpoint, spawnOpenclaw, trustedInstallAt, type OpenclawRun } from "../../src/gateway/otel.js";
 
 describe("the OTLP endpoint the Gateway may send spans to", () => {
   it.each(["http://otel-collector:4318", "http://127.0.0.1:4318", "http://localhost:4318", "http://[::1]:4318", "https://otel.example.com"])(
@@ -110,6 +110,17 @@ describe("the official diagnostics-otel install", () => {
     expect(result).toMatchObject({ ok: false, why: expect.stringMatching(/took longer than 60s/) });
     expect(clock).toBeLessThanOrEqual(60_000);
     expect(timeouts).toEqual([60_000, 57_500]);
+  });
+
+  it("kills a CLI that ignores SIGTERM, so the boot budget still ends the run", async () => {
+    const run = spawnOpenclaw(
+      { cmd: process.execPath, args: ["-e", "process.on('SIGTERM', () => {}); setInterval(() => {}, 1_000)"] },
+      {},
+    );
+    const started = Date.now();
+    const result = await run([], 1_500);
+    expect(result.code).toBe(1);
+    expect(Date.now() - started).toBeLessThan(2_500);
   });
 
   it("does not start the next step once the budget is spent", async () => {
