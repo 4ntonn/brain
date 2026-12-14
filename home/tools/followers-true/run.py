@@ -171,7 +171,8 @@ def load(path):
             if (not rows or rows[-1]["verdict"] != "rejected"
                     or rows[-1].get("pending") is not True
                     or not is_count(row.get("pending_raw"))
-                    or row["pending_raw"] != rows[-1]["raw"]):
+                    or row["pending_raw"] != rows[-1]["raw"]
+                    or not agree(row["raw"], row["pending_raw"])):
                 continue
         rows.append(row)
     return rows
@@ -227,7 +228,7 @@ def judge(rows, raw):
     gap = abs(raw - median)
     if not (gap > Fraction(str(MAX_SHARE)) * median and gap > MAX_ABS):
         line.update(accepted=raw, verdict="accepted")
-    elif last is not None and last.get("pending") and agree(raw, last["raw"]):
+    elif last is not None and last["verdict"] == "rejected" and last.get("pending") is True and agree(raw, last["raw"]):
         line.update(accepted=raw, verdict="confirmed", pending_raw=last["raw"])
     else:
         # Implausible: kept as rejected, and pending until the next run
