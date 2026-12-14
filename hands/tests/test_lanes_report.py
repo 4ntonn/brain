@@ -103,6 +103,16 @@ class LanesReportTest(unittest.TestCase):
         top = {t["lane"]: t for t in out["top_threads"]}
         self.assertEqual(top["zero"]["days_over"], ["2026-11-28"])
 
+    def test_a_ledger_line_that_is_not_utf8_is_skipped_not_fatal(self):
+        (self.ledger / "usage-2026-11-28.jsonl").write_bytes(
+            (row("wake", "agent:x-reply:x:1", 10) + "\n").encode()
+            + b'{"lane": "wake", "session": "s", "total": \xff}\n')
+        out = lanes_report.report(self.toml, self.ledger, 1, today=TODAY)
+        self.assertEqual(out["lanes"]["wake"]["tokens"], 10)
+        self.toml.write_bytes(b"\xff")
+        out = lanes_report.report(self.toml, self.ledger, 1, today=TODAY)
+        self.assertEqual(out["lanes"]["wake"]["daily_cap"], None)
+
     def test_the_cli_prints_json_and_refuses_a_bad_day_count(self):
         script = REPO / "bin" / "lib" / "lanes_report.py"
         proc = subprocess.run([sys.executable, "-I", str(script), str(self.toml), str(self.ledger), "2"], capture_output=True, text=True)
