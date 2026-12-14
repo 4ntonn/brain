@@ -89,6 +89,19 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("error::here fails"),
                          "error::here fails")
 
+    def test_a_mac_address_is_taken_out(self):
+        # Six hex pairs are a hardware address, on either separator; scrub
+        # and the IPv6 pattern both miss it, so it left the hand verbatim.
+        self.assertEqual(reads.plain("my mac is aa:bb:cc:dd:ee:ff ok"),
+                         "my mac is [address] ok")
+        self.assertEqual(reads.plain("mac AA-BB-CC-DD-EE-FF here"),
+                         "mac [address] here")
+        # A clock and a mixed-separator run are not a MAC address.
+        self.assertEqual(reads.plain("meet at 12:34:56 today"),
+                         "meet at 12:34:56 today")
+        self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
+                         "aa:bb-cc:dd-ee:ff")
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):
