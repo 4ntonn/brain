@@ -23,6 +23,7 @@ export interface LanesPluginConfig {
 }
 
 const ID = /^[a-z][a-z0-9-]{0,31}$/;
+const LANE_KEYS = new Set(["id", "model", "fallbacks", "match", "daily_tokens", "thread_daily_tokens"]);
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,127}$/;
 
 function count(v: unknown, what: string): number | undefined {
@@ -34,12 +35,17 @@ function count(v: unknown, what: string): number | undefined {
 /** The lanes in a lanes.toml text, in file order (the first match wins). Throws on anything it cannot read. */
 export function parseLanesToml(text: string): LaneSpec[] {
   const doc = parseToml(text) as { lane?: unknown };
+  const unknownTop = Object.keys(doc).filter((k) => k !== "lane");
+  if (unknownTop.length > 0) throw new Error(`lanes.toml: unknown key "${unknownTop[0]}" (lanes are [[lane]] tables)`);
   if (doc.lane === undefined) return [];
   if (!Array.isArray(doc.lane)) throw new Error("lanes.toml: `lane` must be an array of tables ([[lane]])");
   const seen = new Set<string>();
   return doc.lane.map((raw, i) => {
     const l = raw as Record<string, unknown>;
     const where = `lanes.toml: lane ${i + 1}`;
+    if (!l || typeof l !== "object" || Array.isArray(l)) throw new Error(`${where}: lane must be a table`);
+    const unknown = Object.keys(l).filter((k) => !LANE_KEYS.has(k));
+    if (unknown.length > 0) throw new Error(`${where}: unknown key "${unknown[0]}"`);
     if (typeof l.id !== "string" || !ID.test(l.id) || l.id === "other") throw new Error(`${where}: id must be a short lowercase name other than "other"`);
     if (seen.has(l.id)) throw new Error(`${where}: id "${l.id}" is used twice`);
     seen.add(l.id);
