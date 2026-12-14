@@ -216,6 +216,9 @@ describe("parsing", () => {
     expect(parseLanes(lanesPluginConfig(lanes, "local-openai", "/srv/state")).ledgerDir).toBe("/srv/state/lanes");
     expect(() => parseLanesToml('lane = "x"')).toThrow(/array of tables/);
     expect(parseLanesToml("")).toEqual([]);
+    expect(() => parseLanesToml('[lanes]\nid = "locked"\nmatch = ["agent:x-reply:*"]\n')).toThrow(/unknown key "lanes"/);
+    expect(() => parseLanesToml('[[lane]]\nid = "locked"\nmodle = "glm-5.3-flash"\nmatch = ["agent:x-reply:*"]\n')).toThrow(/unknown key "modle"/);
+    expect(() => parseLanesToml('[[lane]]\nid = "locked"\nmatch = ["agent:x-reply:*"]\ndaily_token = 1000\n')).toThrow(/unknown key "daily_token"/);
   });
 
   it("brain/lanes.toml parses, the plugin accepts it, and it routes the sessions it is meant to", () => {
