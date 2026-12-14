@@ -120,6 +120,10 @@ function isConsistentReceipts(receipts: Record<string, unknown>): boolean {
     // repeated seq or kind is a snapshot it never produced: the page would
     // list the same receipt twice and split one kind over two tally rows.
     if (new Set(latest.map((entry) => entry.seq)).size !== latest.length) return false
+    // assemble sorts the latest newest first, and the counter prints
+    // latest[0] as the newest receipt: an ascending list is a snapshot it
+    // never produced, and would call an older receipt the latest.
+    if (latest.some((entry, i) => i > 0 && entry.seq > latest[i - 1].seq)) return false
     if (new Set(tally.map((row) => row.kind)).size !== tally.length) return false
     if (receipts.source !== 'live') return true
     const head = receipts.head as number
@@ -178,6 +182,10 @@ export function checkSnapshot(body: unknown): HomeSnapshot | undefined {
   if (
     stats.source === 'live' &&
     (!realDate(stats.date) ||
+      // parseStats refuses a future-dated snapshot (the date is the UTC
+      // day the numbers were read), and the page prints it as "as of":
+      // a snapshot carrying one is not one it produced.
+      stats.date > new Date().toISOString().slice(0, 10) ||
       !Array.isArray(stats.stats) ||
       !stats.stats.every(isStatEntry) ||
       // parseStats reads each source's metric once, so a repeated

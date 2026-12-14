@@ -107,8 +107,8 @@ describe("checkSnapshot", () => {
         receipts: {
           ...HOME.receipts,
           latest: [
-            { seq: 1, kind: "x.post", at: "2026-11-28T00:00:00Z", url: "https://x.com/tinyterminal_/status/1" },
             { seq: 2, kind: "x.post", at: "2026-11-28T00:00:00Z" },
+            { seq: 1, kind: "x.post", at: "2026-11-28T00:00:00Z", url: "https://x.com/tinyterminal_/status/1" },
           ],
         },
       }),
@@ -120,6 +120,34 @@ describe("checkSnapshot", () => {
         stats: { ...HOME.stats, stats: [{ source: "x", metric: "followers", value: 120 }] },
       }),
     ).toBeTruthy()
+  })
+  it("refuses a latest list that is not newest first, and stats dated in the future", () => {
+    // assemble sorts the latest newest first and the counter prints
+    // latest[0] as the newest receipt; parseStats refuses a future
+    // stats date and the page prints it as "as of".
+    const live = {
+      ...HOME,
+      receipts: {
+        ...HOME.receipts,
+        head: 17,
+        latest: [
+          { seq: 17, kind: "x.post", at: "2026-11-28T00:00:00Z" },
+          { seq: 16, kind: "x.reply", at: "2026-11-28T00:00:00Z" },
+        ],
+        tally: [{ kind: "x.post", count: 3 }],
+        window: { from: "2026-11-28T00:00:00Z", count: 3, complete: false },
+      },
+    }
+    expect(checkSnapshot(live)).toBeTruthy()
+    expect(
+      checkSnapshot({
+        ...live,
+        receipts: { ...live.receipts, latest: [...live.receipts.latest].reverse() },
+      }),
+    ).toBeUndefined()
+    expect(
+      checkSnapshot({ ...live, stats: { ...HOME.stats, date: "2999-01-01" } }),
+    ).toBeUndefined()
   })
   it("refuses a live snapshot whose head is below its newest latest seq", () => {
         expect(
