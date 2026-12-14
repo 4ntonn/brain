@@ -83,6 +83,11 @@ def _extension(data: bytes) -> str | None:
     return None
 
 
+def _same_name(title: Any, name: str) -> bool:
+    return (isinstance(title, str)
+            and " ".join(title.replace("_", " ").casefold().split()) == " ".join(name.replace("_", " ").casefold().split()))
+
+
 def _is_human(item: str) -> bool:
     entity = json.loads(_get(f"{ENTITY}{urllib.parse.quote(item)}.json", JSON_MAX_BYTES))
     claims = ((entity.get("entities") or {}).get(item) or {}).get("claims") or {}
@@ -104,6 +109,8 @@ def _look_up(name: str) -> Json:
         return {"name": name, "why": f"lookup failed ({type(exc).__name__})", "retry": True}
     if not isinstance(page, dict) or page.get("type") != "standard":
         return {"name": name, "why": "is not one person's Wikipedia article"}
+    if not _same_name(page.get("title"), name):
+        return {"name": name, "why": "is not the article for that exact name"}
     item = page.get("wikibase_item")
     if not (isinstance(item, str) and re.fullmatch(r"Q\d+", item)):
         return {"name": name, "why": "is not one person's Wikipedia article"}
@@ -126,7 +133,7 @@ def _look_up(name: str) -> Json:
             failed = True
             continue
         if _extension(photo):
-            return {"name": name, "title": str(page.get("title") or name)[:120], "photo": photo}
+            return {"name": name, "title": page["title"][:120], "photo": photo}
     if failed:
         return {"name": name, "why": "has a photo that could not be fetched", "retry": True}
     return {"name": name, "why": "has no photo on Wikipedia"}
@@ -148,7 +155,7 @@ def portrait(name: str) -> Json:
         if isinstance(kept, dict) and now - float(kept.get("at") or 0) < CACHE_DAYS * 86400:
             if kept.get("why"):
                 return {"name": name, "why": kept["why"]}
-            if kept.get("file") and (_folder() / kept["file"]).is_file():
+            if kept.get("file") and _same_name(kept.get("title"), name) and (_folder() / kept["file"]).is_file():
                 return {"name": name, "title": kept.get("title") or name, "path": _folder() / kept["file"]}
     found = _look_up(name)
     if found.get("why"):
