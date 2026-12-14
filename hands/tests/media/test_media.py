@@ -144,14 +144,14 @@ class MediaTest(unittest.TestCase):
                 name = urllib.parse.unquote(url[len(figures.SUMMARY):].split("?")[0]).replace("_", " ")
                 if name not in pages:
                     raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
-                item, _, photo = pages[name]
-                page = {"type": "standard", "title": name, "wikibase_item": item}
+                item, _, photo, *title = pages[name]
+                page = {"type": "standard", "title": title[0] if title else name, "wikibase_item": item}
                 if photo:
                     page["originalimage"] = {"source": f"https://upload.wikimedia.org/{item}.png"}
                 return json.dumps(page).encode()
             if url.startswith(figures.ENTITY):
                 item = url[len(figures.ENTITY):].split(".")[0]
-                kinds = next(k for i, k, _ in pages.values() if i == item)
+                kinds = next(page[1] for page in pages.values() if page[0] == item)
                 claims = [{"mainsnak": {"datavalue": {"value": {"id": k}}}} for k in kinds]
                 return json.dumps({"entities": {item: {"claims": {"P31": claims}}}}).encode()
             if url.startswith("https://upload.wikimedia.org/"):
@@ -222,6 +222,14 @@ class MediaTest(unittest.TestCase):
             assets.generate_image({"prompt": "a fan cheers", "figures": ["Sam Altman", "Teeyah"]}, api=self.api)
         self.assertEqual(caught.exception.detail.get("rule"), "figure")
         self.assertIn("Teeyah has no Wikipedia article", str(caught.exception))
+        self.assertEqual(self.api.models("/v1/images/edits"), [])
+
+    def test_a_redirect_to_another_person_is_not_that_name(self):
+        self.wiki({"Sam": ("Q1", ["Q5"], True, "Sam Altman")})
+        with self.assertRaises(hand.Refused) as caught:
+            assets.generate_image({"prompt": "a fan cheers", "figures": ["Sam"]}, api=self.api)
+        self.assertEqual(caught.exception.detail.get("rule"), "figure")
+        self.assertIn("Sam is not the article for that exact name", str(caught.exception))
         self.assertEqual(self.api.models("/v1/images/edits"), [])
 
     def test_a_company_or_a_person_with_no_photo_is_not_a_figure(self):
