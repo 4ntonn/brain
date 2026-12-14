@@ -36,6 +36,7 @@ _LIST_MARKER = re.compile(r"([-+*]|[0-9]{1,9}[.)])([ \t]+|$)")
 _THEMATIC_BREAK = re.compile(r"^(?:(?:\*[ \t]*){3,}|(?:-[ \t]*){3,}|(?:_[ \t]*){3,})$")
 _SETEXT_UNDERLINE = re.compile(r"^(?:=+|-+)[ \t]*$")
 _ATX_HEADING = re.compile(r"^#{1,6}(?:[ \t]|$)")
+_ATX_CLOSING = re.compile(r"[ \t]+#+[ \t]*$")
 
 
 def _indent(line):
@@ -226,7 +227,8 @@ def check_offer(page_path, readme_path):
         return False, [f"cannot read offer page {page_path}: {e}"]
     lines = _visible_lines(page)
     headings = {
-        line.strip()
+        _ATX_CLOSING.sub("", line.strip())
+        if _ATX_HEADING.match(line.strip()) else line.strip()
         for line in lines
         if _indent(line)[0] <= 3
     }
