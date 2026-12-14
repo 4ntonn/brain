@@ -132,8 +132,13 @@ class Gate:
         self.on_delete = on_delete
 
     async def __call__(self, scope: dict, receive, send) -> None:
-        if scope.get("type") != "http":
+        if scope.get("type") == "lifespan":
             return await self.app(scope, receive, send)
+        if scope.get("type") == "websocket":
+            await send({"type": "websocket.close", "code": 1008})
+            return
+        if scope.get("type") != "http":
+            return
         if not is_open(scope.get("method", ""), scope.get("path", "")):
             body = json.dumps({"status": 403, "message": "not served here"}).encode()
             await send({"type": "http.response.start", "status": 403, "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
