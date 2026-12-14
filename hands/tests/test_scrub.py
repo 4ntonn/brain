@@ -32,5 +32,14 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("use std::vector v"), "use std::vector v")
 
 
+    def test_a_social_security_number_is_taken_out(self):
+        self.assertEqual(scrub("ssn 123-45-6789 ok"),
+                         "ssn [redacted] ok")
+        self.assertEqual(scrub("code 666-45-6789 end"),
+                         "code 666-45-6789 end")
+        self.assertEqual(scrub("meet 2026-12-14 ok"),
+                         "meet 2026-12-14 ok")
+
+
 if __name__ == "__main__":
     unittest.main()
