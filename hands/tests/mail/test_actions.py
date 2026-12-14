@@ -181,6 +181,10 @@ class CodesTest(Scratch):
         self.assertEqual(codes.find_codes("Your code arrived in 2026"), [])  # a year
         self.assertEqual(codes.find_codes("CODE: VERIFY now"), [])  # no digit
         self.assertEqual(codes.find_codes("confirm at https://x.example/v?t=AB12CD34"), [])  # inside a URL
+        self.assertEqual(codes.find_codes("Your verification code is K7Q2-PX9"), ["K7Q2PX9"])
+        self.assertEqual(codes.find_codes("Use ABC-1234 to sign in"), ["ABC1234"])
+        self.assertEqual(codes.find_codes("Your verification code is 1234-5678"), [])
+        self.assertEqual(codes.find_codes("Your code expires 2026-12-14"), [])
 
     def test_links_only_on_the_allowlist(self):
         out = codes.extract("Verify your account: https://www.moltbook.com/verify/abc or https://evil.example/verify")
