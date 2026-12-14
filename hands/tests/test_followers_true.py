@@ -126,6 +126,25 @@ class FollowersTrueTest(unittest.TestCase):
             self.assertEqual(out["accepted"], 335)
         self.assertEqual(len(self.lines()), 5)
 
+    def test_a_metric_named_twice_differently_is_a_failed_read(self):
+        # pulse carries one row per metric; two x.followers rows that
+        # disagree have no one meaning, and the first of them used to
+        # win silently, so a torn answer chose the next reading.
+        self.series(333, 334, 333, 333, 335)
+        self.pulse({"status": "ok", "audience": [
+            {"metric": "x.followers", "value": 336, "read_at": "2026-12-06T00:15:00Z"},
+            {"metric": "x.followers", "value": 240, "read_at": "2026-12-06T00:15:00Z"}]})
+        code, out = self.run_tool("record")
+        self.assertEqual(code, 3, out)
+        self.assertEqual(out["accepted"], 335)
+        self.assertEqual(len(self.lines()), 5)
+        # The same reading said twice is still that reading.
+        self.pulse({"status": "ok", "audience": [
+            {"metric": "x.followers", "value": 336, "read_at": "2026-12-06T00:15:00Z"},
+            {"metric": "x.followers", "value": 336, "read_at": "2026-12-06T00:15:00Z"}]})
+        code, out = self.run_tool("record")
+        self.assertEqual((code, out["accepted"]), (0, 336))
+
     # --- stats ------------------------------------------------------------------------
 
     def test_stats_over_a_series(self):
