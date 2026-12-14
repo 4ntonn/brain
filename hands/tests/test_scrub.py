@@ -32,5 +32,13 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("use std::vector v"), "use std::vector v")
 
 
+    def test_a_jwt_is_taken_out_whole(self):
+        self.assertEqual(
+            scrub("token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signaturepart ok"),
+            "token [redacted] ok")
+        self.assertEqual(scrub("file archive.tar.gz ok"),
+                         "file archive.tar.gz ok")
+
+
 if __name__ == "__main__":
     unittest.main()
