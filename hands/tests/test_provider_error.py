@@ -36,6 +36,7 @@ class ProviderErrorTest(unittest.TestCase):
             LIVE_CUT: "server",
             LIVE_BARE: "server",
             LIVE_BARE + "\n": "server",
+            LIVE_BARE + "\n[oh] gateway closing": "server",
             "core unreachable: timed out": "timeout",
             "error sending request: connection refused": "connection",
         }
