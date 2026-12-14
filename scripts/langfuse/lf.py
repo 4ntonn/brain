@@ -79,7 +79,7 @@ def show(sql: str, args) -> None:
 
 
 def since(args, col: str = "c.start_time") -> str:
-    return f"AND {col} >= now() - INTERVAL {round(args.hours * 3600)} SECOND" if args.hours else ""
+    return f"AND {col} >= now() - INTERVAL {max(1, round(args.hours * 3600))} SECOND" if args.hours else ""
 
 
 def runs_cte(agent: str | None = None, width: int = 10) -> str:
