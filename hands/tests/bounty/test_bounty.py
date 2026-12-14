@@ -324,6 +324,20 @@ class BountyTest(Scratch):
             self.assertEqual(caught.exception.detail["rule"], rule)
         self.assertEqual(self.moved(), [])
 
+    def test_the_wallet_pays_only_a_claimed_bounty(self):
+        bounty_id = self.claimed()
+        self.at(DEADLINE + 15 * HOUR)
+        conn = wallet_store.db()
+        try:
+            with hand.transaction(conn):
+                conn.execute("UPDATE bounties SET status = 'picked' WHERE id = ?", (bounty_id,))
+        finally:
+            conn.close()
+        with self.assertRaises(hand.Refused) as caught:
+            pay.pay({"to": WINNER, "amount_usdc": "25", "purpose": "bounty", "ref": str(bounty_id)})
+        self.assertEqual(caught.exception.detail["rule"], "bounty")
+        self.assertEqual(self.moved(), [])
+
     def test_an_unpicked_bounty_cannot_be_paid(self):
         bounty_id = self.open_and_announce()
         self.at(DEADLINE + 30 * DAY)

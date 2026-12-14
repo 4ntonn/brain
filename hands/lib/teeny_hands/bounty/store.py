@@ -96,6 +96,8 @@ def payable(conn: sqlite3.Connection, ref: str, to: str, asset: str, raw: int) -
         raise hand.Refused(f"there is no bounty {ref}", rule="bounty")
     if row["status"] in ("paid", "in_doubt") or row["payment_id"] is not None:
         raise hand.Refused(f"bounty {ref} has already been paid (or may have been)", rule="bounty", status=row["status"])
+    if row["status"] != "claimed":
+        raise hand.Refused(f"bounty {ref} is {row['status']}, not claimed", rule="bounty", status=row["status"])
     if row["winner_entry_id"] is None:
         raise hand.Refused(f"bounty {ref} has no winner yet", rule="bounty")
     if row["public_at"] is None:
