@@ -327,6 +327,11 @@ class ChartTest(unittest.TestCase):
             "http://example.com/api",
             "https:///no-host",
             "http://[::1",
+            # A query or fragment on the base swallows the glued candle
+            # path, and credentials in it would be sent to the host.
+            "https://api.example/v3?key=1",
+            "https://api.example/v3#frag",
+            "https://user:pass@api.example/v3",
         ):
             with self.subTest(base=bad):
                 self.configure(CHART_API_BASE=bad)
