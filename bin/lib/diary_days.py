@@ -172,7 +172,7 @@ def add(root: Path, live: bool, check_secrets: Callable[[str], None], repo: str 
         out["would_screen"] = True
     lines = []
     for date, path in source_pages():
-        if len(out["published"]) >= MAX_PER_RUN:
+        if len(out["published"]) + len(out["withheld"]) >= MAX_PER_RUN:
             break
         if date in published or date in withheld:
             continue
