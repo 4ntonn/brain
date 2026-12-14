@@ -80,4 +80,15 @@ describe("listTree", () => {
       paths: ["2026/12/2026-12-11.jsonl", "2026/12/2026-12-10.jsonl"],
     })
   })
+
+  it("calls a tree answer that names a key twice unavailable, not its last value", async () => {
+    for (const payload of [
+      '{"tree":[{"path":"2026/01/2026-01-01.jsonl","type":"blob","mode":"100644"}],"truncated":true,"truncated":false}',
+      '{"tree":[],"tree":[{"path":"2026/01/2026-01-01.jsonl","type":"blob","mode":"100644"}],"truncated":false}',
+      '{"tree":[{"path":"2026/01/2026-01-01.jsonl","path":"2026/01/2026-01-02.jsonl","type":"blob","mode":"100644"}],"truncated":false}',
+    ]) {
+      vi.stubGlobal("fetch", async () => new Response(payload, { headers: { "content-type": "application/json" } }))
+      expect(await listTree("tiny-terminal/diary", "receipts", 600)).toEqual({ status: "unavailable" })
+    }
+  })
 })
