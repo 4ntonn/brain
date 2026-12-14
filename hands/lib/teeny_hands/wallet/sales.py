@@ -8,8 +8,9 @@ then sends USDC to Teeny's wallet with the request's number in the memo
               the price it is a `sale` of that request (`request_payments`),
               and the request is paid, so `hands/requests pick` takes it
               before any unpaid one (`paid_first`). Under the price it stays
-              a tip. A deposit for a request that was skipped or failed, or
-              a paid request that later fails or is skipped, is due a refund.
+              a tip. A deposit for a request that was not built (skipped,
+              declined, failed, or its pull request closed unmerged), or a
+              paid request that later ends that way, is due a refund.
   refund   J  pays the refunds due, each through `hands/wallet pay` with
               purpose `refund`: back to the address that sent the deposit,
               the deposit's exact amount, once, under the wallet's four caps
@@ -46,7 +47,7 @@ MEMO_REQUEST = re.compile(r"(?:\brequest\s*#?\s*|\breq\s*#?\s*|#)(\d{1,9})\b", r
 #: ones follow a request Teeny could not build.
 STATUSES = ("paid", "under_price", "refund_due", "refunded", "refund_in_doubt")
 #: Request statuses Teeny will not build from: a deposit for one is refunded.
-NOT_BUILT = ("skipped", "failed")
+NOT_BUILT = ("skipped", "failed", "declined", "closed")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS request_payments (
