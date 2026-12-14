@@ -215,6 +215,18 @@ describe("no method, error, log or file ever carries key material", () => {
     });
   });
 
+  it("scrubs three consecutive words of a tracked phrase, not only the whole phrase", async () => {
+    await withSecretScope(async () => {
+      trackSecret(PHRASE);
+      const three = PHRASE.split(" ").slice(0, 3).join(" ");
+      const err = safeError(new Error(`rpc exploded while handling ${three} and more`));
+      expect(err.message).not.toContain(three);
+      expect(err.message).toContain("[redacted]");
+      const whole = safeError(new Error(`rpc exploded while handling ${PHRASE} and more`));
+      expect(whole.message).toBe("wallet: rpc exploded while handling [redacted] and more");
+    });
+  });
+
   it("scrubs a phrase that straddles the 500th character, and forgets it when the call ends", async () => {
     await withSecretScope(async () => {
       trackSecret(PHRASE);

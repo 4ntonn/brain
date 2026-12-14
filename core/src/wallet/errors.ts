@@ -61,12 +61,16 @@ export function withSecretScope<T>(body: () => Promise<T>): Promise<T> {
  * that leaves the module during this call. Outside a call scope nothing is retained.
  */
 export function trackSecret(text: string): void {
-  if (text.length >= 4) scope.getStore()?.add(text);
+  const store = scope.getStore();
+  if (!store || text.length < 4) return;
+  store.add(text);
+  const words = text.split(/\s+/).filter(Boolean);
+  for (let i = 0; i + 3 <= words.length; i++) store.add(words.slice(i, i + 3).join(" "));
 }
 
 export function scrub(text: string): string {
   let out = text;
-  for (const secret of scope.getStore() ?? []) {
+  for (const secret of [...(scope.getStore() ?? [])].sort((a, b) => b.length - a.length)) {
     if (out.includes(secret)) out = out.split(secret).join("[redacted]");
   }
   return out;
