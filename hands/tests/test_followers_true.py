@@ -282,6 +282,15 @@ class FollowersTrueTest(unittest.TestCase):
         out = self.record(19)
         self.assertEqual((out["verdict"], out["accepted"]), ("rejected", 335))
 
+    def test_a_confirmed_line_without_its_pending_reading_is_skipped(self):
+        self.series(333, 334, 333, 333, 335)
+        with self.state.open("a") as fh:
+            fh.write(json.dumps({"at": "2026-12-06T00:00:00Z", "raw": 241,
+                                 "accepted": 241, "verdict": "confirmed",
+                                 "pending_raw": 999999}) + "\n")
+        out = self.record(19)
+        self.assertEqual((out["verdict"], out["accepted"]), ("rejected", 335))
+
     def lines_kept(self):
         out = []
         for line in self.state.read_bytes().splitlines():

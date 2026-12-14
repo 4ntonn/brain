@@ -158,6 +158,12 @@ def load(path):
                 continue
         elif row["accepted"] != row["raw"]:
             continue
+        if row["verdict"] == "confirmed":
+            if (not rows or rows[-1]["verdict"] != "rejected"
+                    or rows[-1].get("pending") is not True
+                    or not is_count(row.get("pending_raw"))
+                    or row["pending_raw"] != rows[-1]["raw"]):
+                continue
         rows.append(row)
     return rows
 
