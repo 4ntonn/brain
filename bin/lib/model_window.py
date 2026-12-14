@@ -70,7 +70,7 @@ def known(registry: list[Json]) -> set[str]:
     out = set()
     for entry in registry:
         window = entry.get("context_window")
-        if isinstance(entry.get("id"), str) and isinstance(window, int) and window > 0:
+        if isinstance(entry.get("id"), str) and isinstance(window, int) and not isinstance(window, bool) and window > 0:
             out.add(entry["id"].strip())
     return out
 
