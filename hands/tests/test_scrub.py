@@ -32,5 +32,14 @@ class ScrubTest(unittest.TestCase):
         self.assertEqual(scrub("use std::vector v"), "use std::vector v")
 
 
+    def test_a_phone_number_is_taken_out(self):
+        self.assertEqual(scrub("call +62 812-3456-7890 now"),
+                         "call [address] now")
+        self.assertEqual(scrub("call +1 (415) 555-0132 now"),
+                         "call [address] now")
+        self.assertEqual(scrub("meet 2026-12-14 at 12:30"),
+                         "meet 2026-12-14 at 12:30")
+
+
 if __name__ == "__main__":
     unittest.main()
