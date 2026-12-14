@@ -29,6 +29,14 @@ _IPV6_QUAD = re.compile(r"(?<![0-9A-Za-z_:])(?:(?:[0-9A-Fa-f]{1,4}:){6}"
                         r"|(?:[0-9A-Fa-f]{1,4}(?::[0-9A-Fa-f]{1,4})*)?::(?:[0-9A-Fa-f]{1,4}:)*)"
                         r"(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)")
 _KEYISH = re.compile(r"\b(?:sk|pk|ghp|gho|github_pat|xox[a-z]?|AKIA)[-_A-Za-z0-9]{6,}|[A-Za-z0-9_-]{32,}")
+#: A Social Security number is key-like too; chan already took
+#: these out locally, but every other scrub consumer left them
+#: standing. The SSA ranges are the gate: an area of 000, 666 or
+#: 900-999, a group of 00 or a serial of 0000 was never issued,
+#: so a lookalike number in the same shape stands.
+_SSN = re.compile(r"(?<!\d)(?:00[1-9]|0[1-9]\d|[1-5]\d\d|6[0-5]\d|66[0-57-9]"
+                  r"|6[7-9]\d|[78]\d\d|89\d)-"
+                  r"(?:0[1-9]|[1-9]\d)-(?:000[1-9]|00[1-9]\d|0[1-9]\d\d|[1-9]\d{3})(?!\d)")
 
 
 def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
@@ -38,5 +46,6 @@ def scrub(text: str, max_chars: int = MAX_CHARS) -> str:
     line = _IPV6_QUAD.sub("[host]", line)
     line = _IPV6.sub("[host]", line)
     line = _HOST.sub("[host]", line)
+    line = _SSN.sub("[redacted]", line)
     line = _KEYISH.sub("[redacted]", line)
     return line if len(line) <= max_chars else line[:max_chars].rstrip() + "..."
