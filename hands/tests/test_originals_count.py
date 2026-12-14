@@ -363,6 +363,20 @@ class FailureTest(Base):
             with self.subTest(seq=seq), self.assertRaises(oc.SourceError):
                 oc.read_head(lambda rel, seq=seq: json.dumps({"seq": seq}))
 
+    def test_a_key_named_twice_fails(self):
+        # Keeping the last value would let a torn head publish seq 9999
+        # over the 0 it first said, and a torn receipt line count under
+        # whichever seq, kind or id came second.
+        with self.assertRaises(oc.SourceError):
+            oc.read_head(lambda rel: '{"seq": 0, "seq": 9999}')
+        self.diary.write(
+            "2026-12-04",
+            ['{"seq": 1, "seq": 9999, "at": "2026-12-03T08:00:00Z", '
+             '"kind": "x.post", "ref": {"id": "1"}}'],
+            head=9999,
+        )
+        self.assert_source_failed(*self.run_tool("days=1")[:2])
+
     def test_malformed_line_fails(self):
         self.diary.write("2026-12-04", ['{"seq": 1, "at": "2026-12-03T08:00:00Z", "kind": "x.po'], head=1)
         self.assert_source_failed(*self.run_tool("days=1")[:2])
