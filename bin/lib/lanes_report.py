@@ -27,7 +27,7 @@ def caps(lanes_toml: Path) -> dict[str, dict[str, int | None]]:
     """Each lane's daily caps from brain/lanes.toml; none when it is missing or broken."""
     try:
         lanes = tomllib.loads(lanes_toml.read_text(encoding="utf-8")).get("lane", [])
-    except (OSError, tomllib.TOMLDecodeError):
+    except (OSError, tomllib.TOMLDecodeError, UnicodeDecodeError):
         return {}
     out: dict[str, dict[str, int | None]] = {}
     for lane in lanes if isinstance(lanes, list) else []:
@@ -41,13 +41,13 @@ def rows(ledger: Path, days: list[str]) -> list[tuple[str, dict[str, Any]]]:
     out = []
     for day in days:
         try:
-            text = (ledger / f"usage-{day}.jsonl").read_text(encoding="utf-8")
+            raw = (ledger / f"usage-{day}.jsonl").read_bytes()
         except OSError:
             continue
-        for line in text.splitlines():
+        for line in raw.splitlines():
             try:
-                row = json.loads(line)
-            except json.JSONDecodeError:
+                row = json.loads(line.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
                 continue
             if isinstance(row, dict) and isinstance(row.get("lane"), str) and isinstance(row.get("session"), str) \
                     and isinstance(row.get("total"), int) and not isinstance(row.get("total"), bool) and row["total"] >= 0:
@@ -97,7 +97,7 @@ def main(argv: list[str]) -> int:
     try:
         days = int(argv[3]) if len(argv) == 4 else 1
         out = report(Path(argv[1]), Path(argv[2]), days)
-    except ValueError as e:
+    except (ValueError, OverflowError) as e:
         print(f"lanes: {e}", file=sys.stderr)
         return 2
     print(json.dumps(out, indent=2))
