@@ -53,7 +53,7 @@ DAYS_DIR = "days"
 CHAIN = f"{DAYS_DIR}/chain.jsonl"
 HEAD = f"{DAYS_DIR}/head.json"
 GENESIS = "0" * 64
-#: The most pages one run publishes (a first run catches up a week at a time).
+#: The most pages one run takes on, published or withheld (a first run catches up a week at a time).
 MAX_PER_RUN = 7
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
