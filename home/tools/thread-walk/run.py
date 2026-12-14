@@ -40,6 +40,20 @@ UUID_RE = re.compile(
 CALL_TIMEOUT = 60
 
 
+def _unique_object(pairs):
+    """A JSON object that names a key twice has no one meaning: keeping
+    the last would silently drop the first value with no sign it was
+    there. A torn broker answer naming `status` twice (error, then ok) would walk a thread the broker refused."""
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("a key appears twice")
+    return out
+
+
+def _loads(text):
+    return json.loads(text, object_pairs_hook=_unique_object)
+
+
 def config_path():
     # Boxed: TEENY_CLI is <state/home>/bin/teeny, so work/ sits beside bin/.
     # Standalone: relative to where you run it.
@@ -79,7 +93,7 @@ def call(path, query=None):
         # nonzero — the same as a timeout, not a traceback.
         return {"status": "error", "raw": f"cannot run {cli}: {exc}"}
     try:
-        return json.loads(p.stdout)
+        return _loads(p.stdout)
     except RecursionError:
         # A broker answer nested deeper than this interpreter can parse
         # (3.11's json scanner recurses per level; 600-deep fails there

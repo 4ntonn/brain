@@ -493,6 +493,21 @@ class ThreadWalkFlagsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1)
         self.assertNotIn("Traceback", proc.stderr)
         self.assertIn("FETCH-FAILED", proc.stdout)
+    def test_a_broker_answer_that_names_a_key_twice_is_a_failed_page(self):
+        # A plain json load keeps the last duplicate, so an answer
+        # naming status twice (error, then ok) walked the thread as if
+        # the broker had answered. It is a malformed answer: the page
+        # failed and the run says so.
+        thread = "aaaaaaaa-1111-2222-3333-444444444444"
+        answer = ('{"status": "error", "status": "ok", "result": {"json":'
+                  ' {"comments": [], "has_more": false, "count": 0}}}')
+        with tempfile.TemporaryDirectory() as tmp:
+            cli = self.fake_cli(tmp, answer)
+            proc = self.run_tool(thread, TEENY_CLI=cli)
+        self.assertEqual(proc.returncode, 1, proc.stderr + proc.stdout)
+        self.assertIn("FETCH-FAILED", proc.stdout)
+        self.assertNotIn("Traceback", proc.stderr)
+
     def test_a_thread_or_find_named_twice_is_walked_and_reported_once(self):
         thread = "aaaaaaaa-1111-2222-3333-444444444444"
         find = "bbbbbbbb-1111-2222-3333-444444444444"
