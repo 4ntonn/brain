@@ -266,7 +266,8 @@ class DripsplanTest(unittest.TestCase):
         self.assertIn("sum is 110", joined)
 
     def test_a_slug_github_cannot_have_is_refused(self):
-        for entry in ("../..", "./.", "a/..", "-/-", "üser/repo"):
+        for entry in ("../..", "./.", "a/..", "-/-", "üser/repo",
+                      "a--b/c", "a---b/c"):
             with self.assertRaises(config.ConfigError) as ctx:
                 config.validate({"entries": [entry], "weights": [100]})
             self.assertIn("not a repo slug", "\n".join(ctx.exception.issues))
@@ -289,7 +290,7 @@ class DripsplanTest(unittest.TestCase):
                 config.validate({"entries": [entry], "weights": [100]})
 
     def test_real_slugs_still_pass(self):
-        for entry in ("owner/.github", "a/b", "a-b/c.d_e", "A/B", "a--b/c",
+        for entry in ("owner/.github", "a/b", "a-b/c.d_e", "A/B", "a-b-c/d",
                       "a" * 39 + "/r", "a/" + "r" * 100, "a/x.git.txt"):
             config.validate({"entries": [entry], "weights": [100]})
 
