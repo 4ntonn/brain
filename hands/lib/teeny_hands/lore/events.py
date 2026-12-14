@@ -91,13 +91,15 @@ def archive() -> dict[str, Json]:
     return entries
 
 
-def generations(since: float) -> list[Json]:
-    """The generations merged since SINCE, from the evolve archive."""
+def generations(since: float, until: float | None = None) -> list[Json]:
+    """The generations merged since SINCE and not after UNTIL, from the
+    evolve archive."""
+    until = hand.now() if until is None else until
     out = []
     for entry in archive().values():
         gen = entry.get("gen")
         merged = _when(entry.get("merged_at"))
-        if not isinstance(gen, int) or merged is None or merged < since:
+        if not isinstance(gen, int) or merged is None or merged < since or merged > until:
             continue
         page = _brain() / "narrative" / "chronicle" / f"gen-{gen}.md"
         try:
@@ -118,7 +120,8 @@ def generations(since: float) -> list[Json]:
     return out
 
 
-def bounties_paid(since: float) -> list[Json]:
+def bounties_paid(since: float, until: float | None = None) -> list[Json]:
+    until = hand.now() if until is None else until
     path = hand.state_dir() / "hands.db"
     if not path.is_file():
         return []
@@ -136,14 +139,17 @@ def bounties_paid(since: float) -> list[Json]:
     out = []
     for r in rows:
         at = _when(r["paid_at"])
-        if at is None or at < since:
+        if at is None or at < since or at > until:
             continue
         out.append({"kind": "bounty_paid", "at": _iso(at), "bounty_id": r["id"], "title": r["title"]})
     return out
 
 
-def merged_prs(days: int) -> list[Json]:
-    """Teeny's pull requests merged into projects it doesn't own."""
+def merged_prs(days: int, since: float | None = None, until: float | None = None) -> list[Json]:
+    """Teeny's pull requests merged into projects it doesn't own, in the
+    window SINCE to UNTIL."""
+    until = hand.now() if until is None else until
+    since = until - days * 86400 if since is None else since
     from ..gh import reads
     from ..gh.client import is_own
 
@@ -151,7 +157,8 @@ def merged_prs(days: int) -> list[Json]:
     out = []
     for item in got.get("merged") or []:
         repo = item.get("repo") or ""
-        if not repo or is_own(repo.split("/", 1)[0]):
+        at = _when(item.get("merged_at"))
+        if not repo or is_own(repo.split("/", 1)[0]) or at is None or at < since or at > until:
             continue
         out.append({"kind": "merged_pr", "at": item.get("merged_at"), "repo": repo, "number": item.get("number"),
                     "title": item.get("title"), "html_url": item.get("html_url")})
@@ -159,11 +166,12 @@ def merged_prs(days: int) -> list[Json]:
 
 
 def recent(days: int = 1) -> Json:
-    since = hand.now() - days * 86400
+    now = hand.now()
+    since = now - days * 86400
     found: list[Json] = []
     unavailable: list[str] = []
-    for name, read in (("evolve", lambda: generations(since)), ("bounty", lambda: bounties_paid(since)),
-                       ("gh", lambda: merged_prs(days))):
+    for name, read in (("evolve", lambda: generations(since, now)), ("bounty", lambda: bounties_paid(since, now)),
+                       ("gh", lambda: merged_prs(days, since, now))):
         try:
             found.extend(read())
         except Exception as exc:  # noqa: BLE001 - one unreadable source never hides the others
