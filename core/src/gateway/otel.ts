@@ -72,14 +72,18 @@ export function spawnOpenclaw(command: { cmd: string; args: string[] }, env: Rec
       let stdout = "";
       child.stdout.on("data", (d: Buffer) => (stdout += d.toString("utf8")));
       child.stderr.resume();
-      const timer = setTimeout(() => child.kill("SIGTERM"), timeoutMs);
+      const graceMs = Math.min(1_000, timeoutMs);
+      const termTimer = setTimeout(() => child.kill("SIGTERM"), Math.max(0, timeoutMs - graceMs));
+      const killTimer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
       child.on("error", () => {
-        clearTimeout(timer);
+        clearTimeout(termTimer);
+        clearTimeout(killTimer);
         resolve({ code: 127, stdout });
       });
       // "close", not "exit": the child can exit with stdout still unread, and inspect's JSON would come up short.
       child.on("close", (code) => {
-        clearTimeout(timer);
+        clearTimeout(termTimer);
+        clearTimeout(killTimer);
         resolve({ code: code ?? 1, stdout });
       });
     });
