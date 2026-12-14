@@ -18,7 +18,7 @@ _KEYWORD = re.compile(
     r"\b(?:codes?|verify|verifying|verification|otp|one[- ]time|passcode|pin|security|confirm\w*|log\s?in|sign[- ]?in|2fa|two[- ]factor|activate|activation)\b",
     re.IGNORECASE,
 )
-_CODE = re.compile(r"(?<![A-Za-z0-9/=._@-])((?=[A-Z0-9-]*\d)(?:[A-Z0-9]{4,8}|\d{3}[- ]\d{3}))(?![A-Za-z0-9/=_@-])(?!\.[A-Za-z0-9])")
+_CODE = re.compile(r"(?<![A-Za-z0-9/=._@-])((?=[A-Z0-9-]*\d)(?:[A-Z0-9]{4,8}|(?=[A-Z0-9-]*[A-Z])[A-Z0-9]{2,4}-[A-Z0-9]{2,4}|\d{3}[- ]\d{3}))(?![A-Za-z0-9/=_@-])(?!\.[A-Za-z0-9])")
 _YEAR = re.compile(r"^(?:19|20)\d\d$")
 CONTEXT = 80
 
@@ -38,7 +38,7 @@ def find_codes(text: str) -> list[str]:
         start, end = match.span(1)
         if not any(k_start - CONTEXT <= end and start <= k_end + CONTEXT for k_start, k_end in keywords):
             continue
-        code = raw.replace(" ", "").replace("-", "") if re.fullmatch(r"\d{3}[- ]\d{3}", raw) else raw
+        code = raw.replace(" ", "").replace("-", "")
         if code not in found:
             found.append(code)
     return found
