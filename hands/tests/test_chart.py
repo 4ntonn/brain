@@ -440,6 +440,32 @@ class ChartTest(unittest.TestCase):
                     render.render(bad, path)  # type: ignore[arg-type]
                 self.assertFalse(path.exists())
 
+    def test_a_flat_window_is_centred_in_the_png(self) -> None:
+        import struct
+        import zlib
+
+        path = render.path_for("tiny", 7)
+        flat = [(int(T0 * 1000) + index, 1.0, 1.0, 1.0, 1.0) for index in range(4)]
+        render.render(flat, path)
+        raw = path.read_bytes()
+        idat = b""
+        offset = 8
+        while offset < len(raw):
+            length = struct.unpack(">I", raw[offset : offset + 4])[0]
+            kind = raw[offset + 4 : offset + 8]
+            if kind == b"IDAT":
+                idat += raw[offset + 8 : offset + 8 + length]
+            offset += 12 + length
+        pixels = zlib.decompress(idat)
+        stride = 1 + render.WIDTH * 3
+        up = bytes(render.UP)
+        rows = {
+            y
+            for y in range(render.HEIGHT)
+            if up in pixels[y * stride + 1 : (y + 1) * stride]
+        }
+        self.assertEqual(rows, {render.HEIGHT // 2})
+
 
 if __name__ == "__main__":
     unittest.main()
