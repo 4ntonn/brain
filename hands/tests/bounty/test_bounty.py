@@ -369,3 +369,23 @@ class BountyTest(Scratch):
         self.assertEqual((owed["winner"]["author"], owed["amount"]), ("alice", "25 USDC"))
         self.assertIn("solscan.io/tx/", owed["url"])
         self.assertEqual(json.loads(json.dumps(owed))["tag"], f"bounty #{bounty_id}")
+
+import unittest as _unittest
+
+
+class TornPublicAtTest(_unittest.TestCase):
+    def test_a_torn_public_at_is_refused_not_a_crash(self):
+        import sqlite3
+
+        conn = sqlite3.connect(":memory:")
+        conn.row_factory = sqlite3.Row
+        conn.executescript(store.SCHEMA)
+        conn.execute(
+            "INSERT INTO bounties (id, created_at, title, rules, prize_raw, deadline, channels,"
+            " status, winner_entry_id, public_at, claim_address)"
+            " VALUES (1, 0, 't', 'r', 25000000, 0, '[]', 'claimed', 1, 'soon', ?)",
+            (WINNER,),
+        )
+        with self.assertRaises(hand.Refused):
+            store.payable(conn, "1", WINNER, "USDC", 25000000)
+
