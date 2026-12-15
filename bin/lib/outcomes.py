@@ -24,7 +24,8 @@ def target(entry: Mapping[str, Any]) -> str:
     intent = entry.get("intent") if isinstance(entry.get("intent"), Mapping) else {}
     if entry.get("do") == "comment_gh" and intent.get("repo"):
         return f"{intent['repo']}#{intent.get('number')}"
-    found = next((intent.get(k) for k in ("to", "post_id", "comment_id", "message_id", "chat_id", "id", "who") if intent.get(k)), "")
+    found = next((intent.get(k) for k in ("to", "post_id", "comment_id", "message_id", "chat_id", "id", "who")
+                  if intent.get(k) not in (None, "") and not isinstance(intent.get(k), bool)), "")
     return str(found)
 
 
