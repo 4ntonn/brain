@@ -162,4 +162,7 @@ def credit(series: Iterable[tuple], component: Component) -> dict[str, Any]:
 
 def j_score(credits: dict[str, float], penalty_events: float) -> float:
     """Σ wᵢ · creditᵢ − PENALTY_WEIGHT · penalty events."""
+    unknown = sorted(name for name in credits if name not in BY_NAME)
+    if unknown:
+        raise ValueError(f"unknown score component: {', '.join(unknown)}")
     return sum(BY_NAME[name].weight * value for name, value in credits.items()) - PENALTY_WEIGHT * penalty_events
