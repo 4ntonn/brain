@@ -33,6 +33,14 @@ class XpostAnswer(unittest.TestCase):
             with self.assertRaises(hand.HandError, msg=(stdout, returncode)):
                 self.post_answering(stdout, returncode)
 
+    def test_a_pretty_printed_answer_is_read_whole(self):
+        stdout = '{\n  "dry_run": true,\n  "id": "1"\n}\n'
+        self.assertEqual(self.post_answering(stdout), {"dry_run": True, "id": "1"})
+
+    def test_a_log_line_before_the_answer_is_still_skipped(self):
+        stdout = 'hands/x: warming up\n{"dry_run": true}\n'
+        self.assertEqual(self.post_answering(stdout), {"dry_run": True})
+
     def test_an_object_answer_is_returned_as_it_is(self):
         self.assertEqual(self.post_answering('{"dry_run": true}\n'), {"dry_run": True})
 
