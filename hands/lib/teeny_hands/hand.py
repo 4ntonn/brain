@@ -107,7 +107,9 @@ def _parse_env_file(text: str) -> dict[str, str]:
         if key.startswith("export "):
             key = key[len("export ") :].strip()
         value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        if len(value) >= 2 and value[0] == "'" and "' #" in value:
+            value = value[1:value.index("' #")]
+        elif len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
         values[key] = value
     return values
