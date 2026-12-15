@@ -25,6 +25,7 @@ _DIR_RULES: tuple[tuple[str, str], ...] = (
     ("secrets", "the secrets folder"),
     ("state", "the state folder"),
     (".ssh", "an SSH folder"),
+    (".aws", "an AWS folder"),
 )
 
 _CONTENT_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -63,7 +64,7 @@ def path_finding(path: str) -> Finding | None:
             # .pub halves of SSH keys are public.
             if fnmatch.fnmatch(leaf, pattern) and not (pattern == "id_*" and leaf.endswith(".pub")):
                 return Finding(path, rule)
-        if leaf in ("teeny.env", "core.token", "openhuman.key"):
+        if leaf in ("teeny.env", "core.token", "openhuman.key", "credentials", "credentials.json"):
             return Finding(path, "a Teeny secret file")
     return None
 
