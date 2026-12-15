@@ -104,8 +104,8 @@ def _parse_env_file(text: str) -> dict[str, str]:
             continue
         key, _, value = line.partition("=")
         key = key.strip()
-        if key.startswith("export "):
-            key = key[len("export ") :].strip()
+        if key.startswith(("export ", "export\t")):
+            key = key[len("export") :].strip()
         value = value.strip()
         if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
             value = value[1:-1]
