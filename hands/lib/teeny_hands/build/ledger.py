@@ -91,6 +91,8 @@ def _row(row: sqlite3.Row) -> Json:
 
 def listing(status: str | None = None, limit: int = 50) -> Json:
     """`hands/build jobs`: the builder's jobs, newest first."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+        raise hand.HandError("limit must be a positive whole number")
     if status is not None and status not in STATUSES:
         raise hand.HandError(f"status must be one of {', '.join(STATUSES)}")
     conn = db()
