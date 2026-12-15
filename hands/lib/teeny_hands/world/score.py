@@ -162,4 +162,9 @@ def credit(series: Iterable[tuple], component: Component) -> dict[str, Any]:
 
 def j_score(credits: dict[str, float], penalty_events: float) -> float:
     """Σ wᵢ · creditᵢ − PENALTY_WEIGHT · penalty events."""
+    for name, value in credits.items():
+        if not math.isfinite(value):
+            raise ValueError(f"credit for {name} must be finite")
+    if not math.isfinite(penalty_events):
+        raise ValueError("penalty_events must be finite")
     return sum(BY_NAME[name].weight * value for name, value in credits.items()) - PENALTY_WEIGHT * penalty_events
