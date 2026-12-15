@@ -175,6 +175,9 @@ class CalendarTest(Scratch):
         self.assertEqual(refused.detail["rule"], "number")
         self.assertEqual(self.x_calls(), [])
 
+    def test_a_leading_decimal_reads_as_the_fraction_it_is(self):
+        self.assertEqual(calendar._numbers("up .5, past 1,000.50"), {0.5, 1000.5})
+
     def test_a_dry_run_or_a_refused_post_is_not_recorded(self):
         self.replies(50)
         self.mode("dry")
