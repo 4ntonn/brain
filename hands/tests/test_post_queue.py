@@ -652,6 +652,19 @@ class PostQueueTest(unittest.TestCase):
         self.assertIn("unreadable line", err.getvalue())
         self.assertNotIn("Traceback", err.getvalue())
 
+    def test_a_queue_that_is_only_an_incomplete_bom_is_unreadable(self):
+        # A truncated BOM is corrupt, not an empty queue: refuse it instead
+        # of reporting no staged posts.
+        for raw in (bytes([0xEF]), bytes([0xEF, 0xBB])):
+            with self.subTest(raw=raw):
+                Path(self.queue).write_bytes(raw)
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    code, data = self.run_tool("stats", "--now", T1)
+                self.assertEqual(code, 2)
+                self.assertIsNone(data)
+                self.assertIn("cannot read", err.getvalue())
+
     def test_a_queue_saved_with_a_bom_is_read_whole(self):
         entry = self.add("notes/draft.md")
         Path(self.queue).write_bytes(
