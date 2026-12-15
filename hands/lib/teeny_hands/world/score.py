@@ -162,4 +162,6 @@ def credit(series: Iterable[tuple], component: Component) -> dict[str, Any]:
 
 def j_score(credits: dict[str, float], penalty_events: float) -> float:
     """Σ wᵢ · creditᵢ − PENALTY_WEIGHT · penalty events."""
+    if penalty_events < 0:
+        raise ValueError("penalty_events is a count and cannot be negative")
     return sum(BY_NAME[name].weight * value for name, value in credits.items()) - PENALTY_WEIGHT * penalty_events
