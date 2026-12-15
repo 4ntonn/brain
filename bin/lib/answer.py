@@ -64,7 +64,7 @@ def items(text: str) -> list[dict]:
         raise ValueError("no JSON in the answer")
     value = _parse(text[min(starts):])
     found = value if isinstance(value, list) else [value]
-    if not all(isinstance(i, dict) and isinstance(i.get("action"), str) for i in found):
+    if not all(isinstance(i, dict) and isinstance(i.get("action"), str) and i["action"].strip() for i in found):
         raise ValueError("every item needs an action")
     return found
 
