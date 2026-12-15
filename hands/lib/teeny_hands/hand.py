@@ -324,7 +324,7 @@ def x_handle(settings: Mapping[str, str] | None = None) -> str:
 
 def require(name: str) -> str:
     value = setting(name)
-    if not value:
+    if not value or not value.strip():
         raise HandError(withheld(name) or f"{name} is not set in secrets/teeny.env")
     return value
 
