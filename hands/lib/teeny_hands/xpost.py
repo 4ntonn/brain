@@ -27,10 +27,14 @@ def post(text: str, anchor: str) -> Json:
                               timeout=180, cwd=hand.root())
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise hand.HandError(f"hands/x post: {type(exc).__name__}") from None
+    text = done.stdout.strip()
     try:
-        answer = json.loads(done.stdout.strip().splitlines()[-1])
-    except (ValueError, IndexError):
-        raise hand.HandError(f"hands/x post answered no JSON (exit {done.returncode})") from None
+        answer = json.loads(text)
+    except ValueError:
+        try:
+            answer = json.loads(text.splitlines()[-1])
+        except (ValueError, IndexError):
+            raise hand.HandError(f"hands/x post answered no JSON (exit {done.returncode})") from None
     if not isinstance(answer, dict):
         raise hand.HandError(f"hands/x post answered no JSON object (exit {done.returncode})")
     if done.returncode == 2:
