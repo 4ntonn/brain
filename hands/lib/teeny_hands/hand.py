@@ -341,9 +341,9 @@ def flag(name: str, default: bool, *, safe: bool | None = None) -> bool:
     if value is None:
         return default
     text = value.strip().lower()
-    if text in ("1", "true", "yes", "on"):
+    if text in ("1", "true", "yes", "on", "urban"):
         return True
-    if text in ("0", "false", "no", "off"):
+    if text in ("0", "false", "no", "off", "rural"):
         return False
     return default if safe is None else safe
 
