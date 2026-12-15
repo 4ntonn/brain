@@ -109,6 +109,7 @@ def encode(image: Any, ext: str, limit: int = X_IMAGE_MAX_BYTES) -> tuple[bytes,
     they are: PNG kept when it fits, else JPEG (no transparency), else scaled
     down. Deterministic: the same picture gives the same bytes."""
     Image = pillow()[0]
+    ext = ext.lower().lstrip(".") if isinstance(ext, str) else ext
     image = normalise(image)
     alpha = _has_alpha(image)
     if ext == "png" or alpha:
