@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import unicodedata
 from typing import Any, Iterable, Mapping
 
 from .. import hand
@@ -40,12 +41,13 @@ CREATE TABLE IF NOT EXISTS guard_repeats (
 );
 """
 
-_WORD = re.compile(r"[a-z0-9$#@']+")
+_WORD = re.compile(r"[$#@]?[^\W_]+(?:'[^\W_]+)?")
 _LINK = re.compile(r"https?://\S+")
 
 
 def words(text: str) -> set[str]:
-    return {w for w in _WORD.findall(_LINK.sub(" ", text.lower())) if len(w) >= MIN_WORD}
+    folded = "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+    return {w for w in _WORD.findall(_LINK.sub(" ", folded)) if len(w) >= MIN_WORD}
 
 
 def similarity(a: str, b: str) -> float:
