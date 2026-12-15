@@ -97,7 +97,7 @@ def body_text(message: Mapping[str, Any]) -> str:
     return preview if isinstance(preview, str) else ""
 
 
-_AUTOMATED_LOCAL = re.compile(r"^(no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounces?)([+._-].*)?$")
+_AUTOMATED_LOCAL = re.compile(r"^(no[-_]?reply|do[-_]not[-_]reply|mailer-daemon|postmaster|bounces?)([+._-].*)?$")
 
 
 def is_automated(message: Mapping[str, Any]) -> bool:
@@ -112,7 +112,7 @@ def is_automated(message: Mapping[str, Any]) -> bool:
         named = {str(k).lower(): str(v).strip().lower() for k, v in headers.items()}
         if named.get("auto-submitted", "no") != "no":
             return True
-        if named.get("precedence") in ("bulk", "junk", "auto_reply"):
+        if named.get("precedence") in ("bulk", "junk", "auto_reply", "auto-reply"):
             return True
     return False
 
