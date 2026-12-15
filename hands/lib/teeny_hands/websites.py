@@ -40,6 +40,8 @@ def parse(text: str) -> list[str]:
     hosts: list[str] = []
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.split("#", 1)[0].strip().lower()
+        if line.startswith("//"):
+            continue
         if not line:
             continue
         if not _HOST.match(line):
