@@ -63,6 +63,7 @@ def disclosure(description: str, operator: str | None) -> tuple[bool, str]:
     if not _AUTOMATED.search(description or ""):
         return False, "the bio does not say the account is automated (a bot, an AI agent)"
     if operator:
+        operator = operator.lstrip("@")
         named = re.search(rf"(?<![A-Za-z0-9_])@{re.escape(operator)}(?![A-Za-z0-9_])", description, re.IGNORECASE)
         if not named:
             return False, f"the bio does not name the operator @{operator}"
