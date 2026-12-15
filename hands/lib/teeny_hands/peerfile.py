@@ -36,7 +36,7 @@ def names(relative: str, parse: Callable[[str], str]) -> tuple[list[str], list[s
         except hand.HandError:
             skipped.append(text[:60])
             continue
-        if name.lower() not in seen:
-            seen.add(name.lower())
+        if name.casefold() not in seen:
+            seen.add(name.casefold())
             kept.append(name)
     return kept, skipped
