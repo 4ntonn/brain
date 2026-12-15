@@ -43,7 +43,8 @@ class AnswerControlCharacters(unittest.TestCase):
                 self.assertEqual(self.refused(text).strip(), str(strict.exception))
 
     def test_a_missing_action_is_refused(self):
-        for text in ('{"body": "one\ntwo"}', '{"action": 1, "body": "one\ntwo"}'):
+        for text in ('{"body": "one\ntwo"}', '{"action": 1, "body": "one\ntwo"}',
+                     '{"action": ""}', '{"action": "  "}'):
             with self.subTest(text=text):
                 self.assertIn("every item needs an action", self.refused(text))
 
