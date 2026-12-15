@@ -147,3 +147,17 @@ class BuildRequestsTest(Scratch):
         self.assertEqual(build_requests.listing("picked")["requests"][0]["note"], "doing it")
         with self.assertRaises(hand.HandError):
             build_requests.mark(rid, "maybe")
+
+import unittest as _unittest
+
+
+class AutomatedSpellingsTest(_unittest.TestCase):
+    def test_no_reply_underscore_and_auto_reply_precedence_are_automated(self):
+        from teeny_hands.mail import client
+
+        self.assertTrue(client.is_automated({"from": "no_reply@example.com"}))
+        self.assertTrue(client.is_automated({"from": "do_not_reply@example.com"}))
+        self.assertTrue(client.is_automated(
+            {"from": "ana@example.com", "headers": {"Precedence": "auto-reply"}}))
+        self.assertFalse(client.is_automated({"from": "ana@example.com"}))
+
