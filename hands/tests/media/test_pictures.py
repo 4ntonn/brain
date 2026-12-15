@@ -143,6 +143,15 @@ class EncodeModesTest(unittest.TestCase):
         decoded.load()
         return decoded, out_ext
 
+    def test_a_png_extension_in_any_spelling_stays_png(self):
+        from PIL import Image
+
+        image = Image.new("RGB", (64, 64), (255, 0, 0))
+        for ext in ("png", "PNG", ".png"):
+            data, out_ext = fit.encode(image.copy(), ext)
+            self.assertEqual(out_ext, "png", ext)
+            self.assertEqual(Image.open(io.BytesIO(data)).format, "PNG", ext)
+
     def test_a_cmyk_picture_encodes_as_png_and_as_jpeg(self):
         from PIL import Image
 
