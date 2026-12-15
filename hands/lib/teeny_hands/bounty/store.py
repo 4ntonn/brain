@@ -17,6 +17,7 @@ not take the bounty hand's word for anything.
 
 from __future__ import annotations
 
+import math
 import re
 import sqlite3
 from typing import Any
@@ -98,9 +99,10 @@ def payable(conn: sqlite3.Connection, ref: str, to: str, asset: str, raw: int) -
         raise hand.Refused(f"bounty {ref} has already been paid (or may have been)", rule="bounty", status=row["status"])
     if row["winner_entry_id"] is None:
         raise hand.Refused(f"bounty {ref} has no winner yet", rule="bounty")
-    if row["public_at"] is None:
+    public_at = row["public_at"]
+    if isinstance(public_at, bool) or not isinstance(public_at, (int, float)) or not math.isfinite(public_at):
         raise hand.Refused(f"the winner of bounty {ref} has not been announced in public yet", rule="bounty")
-    due = row["public_at"] + challenge_hours() * HOUR
+    due = public_at + challenge_hours() * HOUR
     if hand.now() < due:
         raise hand.Refused(
             f"bounty {ref}'s winner has been public for less than {challenge_hours()} hours",
