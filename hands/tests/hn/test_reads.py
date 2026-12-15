@@ -210,3 +210,17 @@ class UserAndSearchTest(Scratch):
         self.hn.route("GET", "/api/v1/search", {"hits": [{"objectID": "²", "_tags": ["story"], "title": "x"}]})
         got = reads.search("superscript", None, 5)
         self.assertEqual([r["id"] for r in got["results"]], ["²"])
+
+import unittest as _unittest
+
+
+class ItemIdTest(_unittest.TestCase):
+    def test_an_item_id_is_plain_digits_only(self):
+        from teeny_hands.hn import client
+
+        self.assertEqual(client.item_id(123), 123)
+        self.assertEqual(client.item_id(" 123 "), 123)
+        for value in ("1_000", "+123", "12.0", True, None):
+            with self.assertRaises(hand.HandError, msg=repr(value)):
+                client.item_id(value)
+
