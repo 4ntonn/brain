@@ -61,7 +61,7 @@ LISTED = 12
 
 #: A number: digits with thousands commas or a decimal point, not part of a
 #: clock time (03:45), a word (200k, gpt4) or a longer number.
-_NUMBER = re.compile(r"(?<![\w.:,])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(?![\w:]|[.,]\d)")
+_NUMBER = re.compile(r"(?<![\w.:,])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?![\w:]|[.,]\d)")
 
 RULE = ("Your own posts there, seen by everyone: a story already told there is not told again, in new words or "
         "with a new angle. A new post needs a new fact or a new subject; the hand refuses a retelling.")
@@ -69,7 +69,13 @@ RULE = ("Your own posts there, seen by everyone: a story already told there is n
 
 def counts(title: str) -> set[str]:
     """The numbers in a title that read as a count."""
-    return {n for n in _NUMBER.findall(title or "") if "," in n or "." in n or len(n) >= 2}
+    found = set()
+    for n in _NUMBER.findall(title or ""):
+        if "," in n or "." in n or len(n) >= 2:
+            whole, _, frac = n.replace(",", "").partition(".")
+            whole, frac = whole.lstrip("0") or "0", frac.rstrip("0")
+            found.add(f"{whole}.{frac}" if frac else whole)
+    return found
 
 
 def compare(title: str, body: str | None, old_title: str, old_body: str | None) -> dict[str, Any]:
