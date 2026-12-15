@@ -31,6 +31,17 @@ class Peerfile(unittest.TestCase):
             self.assertEqual(kept, ["alice", "bob"])
             self.assertEqual(len(skipped), 1)
 
+    def test_names_that_differ_only_in_casefold_are_one_peer(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "brain").mkdir()
+            (root / "brain" / "peers.txt").write_text(
+                "STRASSE\nstraße\nAlice\nALICE\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {"TEENY_ROOT": str(root)}):
+                kept, skipped = peerfile.names("brain/peers.txt", parse)
+            self.assertEqual(kept, ["STRASSE", "Alice"])
+            self.assertEqual(skipped, [])
+
     def test_a_bom_is_not_part_of_the_first_name(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
