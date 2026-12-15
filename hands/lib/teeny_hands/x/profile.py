@@ -99,6 +99,8 @@ def check(state_db: Path, settings: Mapping[str, str], now: float | None = None)
         return "warn", f"no cached profile for @{handle} yet (bin/stats-snapshot keeps it daily); the bio is unchecked"
     description, read_at = row
     age_days = ((now if now is not None else time.time()) - float(read_at)) / 86400
+    if age_days < 0:
+        return "warn", f"@{handle}: the cached profile was read in the future ({-age_days:.0f} days from now): its bio check cannot be trusted yet"
     ok, why = disclosure(description or "", operator)
     label = "; the Automated label is not in the API: confirm it in X's settings"
     stale = f" (read {age_days:.0f} days ago: stale)" if age_days > STALE_DAYS else ""
