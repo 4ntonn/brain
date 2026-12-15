@@ -102,6 +102,8 @@ CLASS_RULES = {
 
 def engaged_weight(kind: str, first_contact_theirs: bool) -> float:
     """What one engaged account adds to attention (version 2)."""
+    if kind not in ENGAGED_WEIGHTS:
+        raise ValueError(f"unknown engaged kind: {kind}")
     return ENGAGED_WEIGHTS[kind] * (FIRST_CONTACT_FACTOR if first_contact_theirs else 1.0)
 
 
