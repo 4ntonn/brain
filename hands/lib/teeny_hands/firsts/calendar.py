@@ -44,7 +44,7 @@ ROUND_METRICS = (("x", "followers"), ("moltbook", "karma"), ("github", "stars"),
 ROUNDS = tuple(sorted({m * 10**e for e in range(2, 8) for m in (1, 2.5, 5) if (m * 10**e) >= 100}))
 ROUND_WINDOW_DAYS = 7
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
-_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_NUMBER = re.compile(r"(?:\d[\d,]*(?:\.\d+)?|\.\d+)")
 TEXT_MAX = 1000
 
 
