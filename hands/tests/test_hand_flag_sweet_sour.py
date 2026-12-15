@@ -1,0 +1,21 @@
+"""Switch settings spelled sweet/sour (teeny_hands.hand)."""
+
+from __future__ import annotations
+
+import unittest
+from unittest import mock
+
+from teeny_hands import hand
+
+
+class FlagSweetSourTest(unittest.TestCase):
+    def test_sweet_and_sour_read_as_named(self):
+        with mock.patch.object(hand, "setting", return_value="sweet"):
+            self.assertTrue(hand.flag("SWITCH", False))
+        with mock.patch.object(hand, "setting", return_value=" SOUR "):
+            self.assertFalse(hand.flag("SWITCH", True))
+
+    def test_an_unrecognised_value_still_keeps_the_default(self):
+        with mock.patch.object(hand, "setting", return_value="maybe"):
+            self.assertTrue(hand.flag("SWITCH", True))
+            self.assertFalse(hand.flag("SWITCH", False))
