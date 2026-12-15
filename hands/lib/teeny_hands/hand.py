@@ -303,7 +303,7 @@ def setting(name: str, default: str | None = None) -> str | None:
     a model that can set variables must not be able to change a rule. A key
     this hand is not granted reads as unset (`withheld` says why)."""
     value = secrets().get(name)
-    return value if value not in (None, "") else default
+    return value if value is not None and value.strip() else default
 
 
 #: My X handle when X_BOT_USERNAME is unset. The account was renamed from
