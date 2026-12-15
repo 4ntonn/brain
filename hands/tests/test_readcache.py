@@ -58,6 +58,14 @@ class ReadCacheTest(unittest.TestCase):
         self.assertIs(self.cache.cached("item", (), fetch), value)
         self.assertEqual(len(calls), 2)
 
+    def test_a_ttl_that_can_never_cache_is_refused_at_setup(self):
+        for seconds in (float("nan"), float("inf"), -60, True, "60"):
+            with self.assertRaises(ValueError, msg=repr(seconds)):
+                ReadCache("probe_cache", "PROBE_KEY", {"item": seconds},
+                          "PROBE_CACHE_ENABLED")
+        ReadCache("probe_cache", "PROBE_KEY", {"item": 0}, "PROBE_CACHE_ENABLED")
+        ReadCache("probe_cache", "PROBE_KEY", {"item": 60.5}, "PROBE_CACHE_ENABLED")
+
     def test_a_kind_with_no_ttl_is_still_returned(self):
         self.assertEqual(self.cache.cached("other", (), lambda: {"ok": True}), {"ok": True})
 
