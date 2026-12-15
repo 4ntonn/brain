@@ -658,11 +658,13 @@ class PostQueueTest(unittest.TestCase):
         for raw in (bytes([0xEF]), bytes([0xEF, 0xBB])):
             with self.subTest(raw=raw):
                 Path(self.queue).write_bytes(raw)
+                out = io.StringIO()
                 err = io.StringIO()
-                with contextlib.redirect_stderr(err):
-                    code, data = self.run_tool("stats", "--now", T1)
-                self.assertEqual(code, 2)
-                self.assertIsNone(data)
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    with self.assertRaises(SystemExit) as caught:
+                        post_queue.main(["--queue", self.queue, "stats", "--now", T1])
+                self.assertEqual(caught.exception.code, 2)
+                self.assertEqual(out.getvalue(), "")
                 self.assertIn("cannot read", err.getvalue())
 
     def test_a_queue_saved_with_a_bom_is_read_whole(self):
@@ -718,16 +720,8 @@ class PostQueueTest(unittest.TestCase):
                 self.assertIsNone(data)
                 self.assertNotIn("Traceback", err.getvalue())
                 # Queue entry stays intact and active when the refusal overflows.
-                out = io.StringIO()
-                err = io.StringIO()
-                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                    with self.assertRaises(SystemExit) as caught:
-                        post_queue.main(["--queue", self.queue, "stats", "--now", T1])
-                self.assertEqual(caught.exception.code, 2)
-                self.assertEqual(out.getvalue(), "")
-                self.assertIn("cannot read", err.getvalue())
         stored = post_queue.load_queue(self.queue)[0]
-                self.assertEqual(stored["status"], "queued")
+        self.assertEqual(stored["status"], "queued")
                 self.assertEqual(stored["refusal_count"], 0)
 
     def test_non_ascii_digits_and_empty_flags_are_rejected_cleanly(self):
