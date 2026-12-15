@@ -117,6 +117,8 @@ PENALTY_COUNTS = (
 
 def curve(value: float, offset: float) -> float:
     """log(W + c) for W ≥ 0, mirrored below zero (see the module doc)."""
+    if not math.isfinite(value):
+        raise ValueError("curve value must be finite")
     if value >= 0:
         return math.log(value + offset)
     return 2 * math.log(offset) - math.log(offset - value)
