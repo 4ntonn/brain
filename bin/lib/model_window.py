@@ -100,11 +100,12 @@ def merged(registry: list[Json], windows: dict[str, int], provider: str = "local
     in place (every other field kept), a new one appended. Nothing dropped."""
     out = [dict(e) for e in registry]
     for model, window in windows.items():
+        found = False
         for entry in out:
             if isinstance(entry.get("id"), str) and entry["id"].strip() == model:
                 entry["context_window"] = window
-                break
-        else:
+                found = True
+        if not found:
             out.append({"id": model, "provider": provider, "context_window": window})
     return out
 
