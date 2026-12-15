@@ -294,7 +294,8 @@ def configured(name: str) -> bool:
     """Whether setting `name` is set at all, without its value: for code
     that only asks whether a channel is wired up (hands/world), so it needs
     no grant to ask."""
-    return _env_file().get(name) not in (None, "")
+    value = _env_file().get(name)
+    return value is not None and bool(value.strip())
 
 
 def setting(name: str, default: str | None = None) -> str | None:
