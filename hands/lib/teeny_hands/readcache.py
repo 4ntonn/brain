@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import sqlite3
 import sys
@@ -26,6 +27,10 @@ class ReadCache:
     def __init__(self, table: str, key_setting: str, ttl: Mapping[str, float], enabled_setting: str) -> None:
         if not _TABLE.match(table):
             raise ValueError(f"bad cache table name {table!r}")
+        for kind, seconds in ttl.items():
+            if isinstance(seconds, bool) or not isinstance(seconds, (int, float)) \
+                    or not math.isfinite(seconds) or seconds < 0:
+                raise ValueError(f"bad cache ttl for {kind!r}: {seconds!r}")
         self.table = table
         self.key_setting = key_setting
         self.ttl = dict(ttl)
