@@ -69,6 +69,12 @@ class LoadTest(unittest.TestCase):
                           ("https://api.example.com/v1/../x", "path"), ("https://api.example.com/v 1", "path")):
             self.refused(GOOD.replace("https://api.example.com/v1", base), why)
 
+    def test_a_base_with_port_zero_or_a_malformed_host_is_refused(self):
+        for base in ("https://api.example.com:0/v1",):
+            self.refused(GOOD.replace("https://api.example.com/v1", base), "port")
+        for base in ("https://a..com/v1", "https://-bad-.com/v1", "https://example.com./v1"):
+            self.refused(GOOD.replace("https://api.example.com/v1", base), "host")
+
     def test_a_bare_ip_or_localhost_is_refused(self):
         for base in ("https://127.0.0.1/v1", "https://10.0.0.1", "https://[::1]/v1", "https://localhost/v1",
                      "https://api.localhost/v1", "https://intranet/v1"):
