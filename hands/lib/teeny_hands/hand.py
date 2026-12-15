@@ -103,7 +103,7 @@ def _parse_env_file(text: str) -> dict[str, str]:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        key = key.strip()
+        key = key.strip().strip("\"'")
         if key.startswith("export "):
             key = key[len("export ") :].strip()
         value = value.strip()
