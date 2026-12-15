@@ -47,10 +47,12 @@ def search_api() -> RestApi:
 def item_id(value: object, what: str = "ID") -> int:
     if isinstance(value, bool):
         raise hand.HandError(f'"{what}" must be a Hacker News item id')
-    try:
-        number = int(str(value).strip())
-    except ValueError:
-        raise hand.HandError(f'"{what}" must be a Hacker News item id') from None
+    if isinstance(value, int):
+        number = value
+    elif isinstance(value, str) and re.fullmatch(r"[0-9]+", value.strip()):
+        number = int(value.strip())
+    else:
+        raise hand.HandError(f'"{what}" must be a Hacker News item id')
     if not 0 < number < _MAX_ID:
         raise hand.HandError(f'"{what}" must be a Hacker News item id')
     return number
