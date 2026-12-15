@@ -415,10 +415,14 @@ def number(name: str, default: int, low: int, high: int) -> int:
     """A whole-number setting, clamped to [low, high]; the default when it is
     unset or unreadable, so a typo cannot lift a cap."""
     raw = setting(name)
-    try:
-        value = int(raw) if raw is not None else default
-    except ValueError:
-        return default
+    if raw is None:
+        value = default
+    else:
+        text = raw.strip()
+        digits = text[1:] if text.startswith("-") else text
+        if not digits or not digits.isascii() or not digits.isdigit():
+            return default
+        value = int(text)
     return max(low, min(value, high))
 
 
