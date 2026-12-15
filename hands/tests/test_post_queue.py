@@ -718,7 +718,15 @@ class PostQueueTest(unittest.TestCase):
                 self.assertIsNone(data)
                 self.assertNotIn("Traceback", err.getvalue())
                 # Queue entry stays intact and active when the refusal overflows.
-                stored = post_queue.load_queue(self.queue)[0]
+                out = io.StringIO()
+                err = io.StringIO()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    with self.assertRaises(SystemExit) as caught:
+                        post_queue.main(["--queue", self.queue, "stats", "--now", T1])
+                self.assertEqual(caught.exception.code, 2)
+                self.assertEqual(out.getvalue(), "")
+                self.assertIn("cannot read", err.getvalue())
+        stored = post_queue.load_queue(self.queue)[0]
                 self.assertEqual(stored["status"], "queued")
                 self.assertEqual(stored["refusal_count"], 0)
 
