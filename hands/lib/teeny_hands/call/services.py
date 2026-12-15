@@ -93,9 +93,11 @@ def _base(name: str, value: object, loopback: bool) -> str:
     if not BASE_PATH.fullmatch(parts.path) or any(seg in (".", "..") for seg in parts.path.split("/")):
         raise _bad(name, f"base's path {parts.path!r} is not a plain path")
     try:
-        parts.port
+        port = parts.port
     except ValueError:
         raise _bad(name, "base's port is not a number") from None
+    if port is not None and not 1 <= port <= 65535:
+        raise _bad(name, "base's port is not a usable port")
     if not local:
         try:
             ipaddress.ip_address(host.strip("[]"))
@@ -103,7 +105,7 @@ def _base(name: str, value: object, loopback: bool) -> str:
         except ValueError:
             is_ip = False
         if (is_ip or not host or host == "localhost" or host.endswith(".localhost") or "." not in host
-                or not re.fullmatch(r"[a-z0-9.-]+", host)):
+                or not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+", host)):
             raise _bad(name, f"base's host must be a public name, not {host or 'nothing'!r}")
     return value.rstrip("/")
 
