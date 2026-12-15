@@ -26,7 +26,12 @@ U64_MAX = (1 << 64) - 1
 def leaf_hash(claimant: bytes | str, total_amount: int) -> bytes:
     """One leaf: a claimant (32 bytes, or its base58 address) and its amount
     in the mint's smallest unit."""
-    key = solana.b58decode(claimant) if isinstance(claimant, str) else claimant
+    if isinstance(claimant, str):
+        key = solana.b58decode(claimant)
+    elif isinstance(claimant, (bytes, bytearray, memoryview)):
+        key = bytes(claimant)
+    else:
+        key = None
     if key is None or len(key) != 32:
         raise ValueError("a claimant is a 32-byte Solana public key")
     if isinstance(total_amount, bool) or not isinstance(total_amount, int) or not 0 < total_amount <= U64_MAX:
