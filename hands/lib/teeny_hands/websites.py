@@ -71,7 +71,7 @@ def allowed(url: str, hosts: list[str]) -> bool:
         parts = urlsplit(url)
     except ValueError:
         return False
-    if parts.scheme not in ("https", "http") or parts.username or parts.password or _bad_port(parts):
+    if parts.scheme not in ("https", "http") or parts.username is not None or parts.password is not None or _bad_port(parts):
         return False
     host = (parts.hostname or "").lower().rstrip(".")
     return any(host == h or host.endswith("." + h) for h in hosts)
@@ -129,7 +129,7 @@ def open_web(url: str) -> str | None:
         return "it is not a URL"
     if parts.scheme != "https":
         return "only https pages"
-    if parts.username or parts.password:
+    if parts.username is not None or parts.password is not None:
         return "no credentials in the URL"
     if _bad_port(parts):
         return "it is not a URL"
