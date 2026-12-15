@@ -416,7 +416,7 @@ def number(name: str, default: int, low: int, high: int) -> int:
     unset or unreadable, so a typo cannot lift a cap."""
     raw = setting(name)
     try:
-        value = int(raw) if raw is not None else default
+        value = int(raw) if raw is not None and "_" not in raw else default
     except ValueError:
         return default
     return max(low, min(value, high))
