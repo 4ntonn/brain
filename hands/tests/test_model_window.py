@@ -17,6 +17,16 @@ REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "bin" / "lib"))
 import model_window  # noqa: E402
 
+class MergedTest(unittest.TestCase):
+    def test_every_duplicate_entry_for_a_model_gets_its_window(self):
+        registry = [{"id": "m", "context_window": 0}, {"id": "m", "vision": True}]
+        self.assertEqual(
+            model_window.merged(registry, {"m": 100000}),
+            [{"id": "m", "context_window": 100000},
+             {"id": "m", "vision": True, "context_window": 100000}],
+        )
+
+
 LISTING = {"data": [{"id": "glm-5.3-flash", "context_length": 1048576},
                     {"id": "claude-fable-5.2", "context_length": 1000000},
                     {"id": "claude-opus-5.5", "context_window": 1000000},
