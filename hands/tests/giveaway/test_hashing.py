@@ -66,6 +66,13 @@ class MerkleTest(unittest.TestCase):
 
         self.assertEqual(merkle.leaf_hash(solana.b58encode(bytes([1]) * 32), 1_000_000).hex(), self.LEAVES[0])
 
+    def test_a_bytes_like_claimant_is_the_same_key(self):
+        key = bytes([1]) * 32
+        self.assertEqual(merkle.leaf_hash(bytearray(key), 1_000_000).hex(), self.LEAVES[0])
+        self.assertEqual(merkle.leaf_hash(memoryview(key), 1_000_000).hex(), self.LEAVES[0])
+        with self.assertRaises(ValueError):
+            merkle.leaf_hash(list(key), 1_000_000)
+
     def test_every_leaf_of_any_tree_proves_and_a_wrong_one_does_not(self):
         for size in (1, 2, 3, 5, 8, 13):
             leaves = [merkle.leaf_hash(hashlib.sha256(bytes([size, i])).digest(), i + 1) for i in range(size)]
