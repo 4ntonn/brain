@@ -71,8 +71,8 @@ SOURCES = (
 
 
 def _toml_str(value: str) -> str:
-    # A JSON string is a valid TOML basic string for anything json.dumps emits.
-    return json.dumps(value, ensure_ascii=False)
+    escaped = json.dumps(value, ensure_ascii=False)
+    return re.sub(r"[\x7f-\x9f]", lambda m: f"\\u{ord(m.group()):04x}", escaped)
 
 
 def prompt(brain: Path, playbook: str = "mentions", answer: str = ANSWER) -> str:
