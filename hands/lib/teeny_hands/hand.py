@@ -415,8 +415,10 @@ def number(name: str, default: int, low: int, high: int) -> int:
     """A whole-number setting, clamped to [low, high]; the default when it is
     unset or unreadable, so a typo cannot lift a cap."""
     raw = setting(name)
+    words = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
     try:
-        value = int(raw) if raw is not None else default
+        parts = raw.strip().lower().split() if raw is not None else []
+        value = 12 if parts == ["dozen"] else words[parts[0]] * 12 if len(parts) == 2 and parts[0] in words and parts[1] == "dozen" else int(raw) if raw is not None else default
     except ValueError:
         return default
     return max(low, min(value, high))
