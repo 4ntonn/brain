@@ -415,8 +415,11 @@ def number(name: str, default: int, low: int, high: int) -> int:
     """A whole-number setting, clamped to [low, high]; the default when it is
     unset or unreadable, so a typo cannot lift a cap."""
     raw = setting(name)
+    numerals = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000}
     try:
-        value = int(raw) if raw is not None else default
+        text = raw.strip().upper() if raw is not None else ""
+        roman = sum(numerals[ch] if i + 1 == len(text) or numerals[ch] >= numerals[text[i + 1]] else -numerals[ch] for i, ch in enumerate(text)) if text and all(ch in numerals for ch in text) else None
+        value = roman if roman is not None else int(raw) if raw is not None else default
     except ValueError:
         return default
     return max(low, min(value, high))
