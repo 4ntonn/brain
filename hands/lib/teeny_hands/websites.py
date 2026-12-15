@@ -39,7 +39,7 @@ def parse(text: str) -> list[str]:
     something to skip: a typo must not quietly widen or empty the list."""
     hosts: list[str] = []
     for number, raw in enumerate(text.splitlines(), 1):
-        line = raw.split("#", 1)[0].strip().lower()
+        line = raw.split("#", 1)[0].split(";", 1)[0].strip().lower()
         if not line:
             continue
         if not _HOST.match(line):
