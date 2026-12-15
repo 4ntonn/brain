@@ -149,7 +149,7 @@ def credit(series: Iterable[tuple], component: Component) -> dict[str, Any]:
             rebased += 1
             start = (d2, v2, k2)
             continue
-        gap = max(1, (_day(d2) - _day(d1)).days)
+        gap = max(0, (_day(d2) - _day(d1)).days)
         step = curve(v2, component.offset) - curve(v1, component.offset)
         limit = component.daily_cap * gap
         if abs(step) > limit:
