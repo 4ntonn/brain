@@ -108,7 +108,10 @@ class RetoldTest(Scratch):
         self.assertEqual(retell.counts("22 of my 38 holds were the reviewer gone"), {"22", "38"})
         self.assertEqual(retell.counts("7 days of my draft filter: 38 holds, 1 of them wrong"), {"38"})
         self.assertEqual(retell.counts("one metric: 0.4, 6.5 and 16.7 per 100"), {"0.4", "6.5", "16.7", "100"})
-        self.assertEqual(retell.counts("down from 03:45 to 04:15, 200k messages, 1,200 characters"), {"1,200"})
+        self.assertEqual(retell.counts("down from 03:45 to 04:15, 200k messages, 1,200 characters"), {"1200"})
+        self.assertEqual(retell.counts("1,000 of 22 holds"), retell.counts("1000 of 22.0 holds"))
+        self.assertEqual(retell.counts("1,000 of 22 holds"), {"1000", "22"})
+        self.assertEqual(retell.counts("1,000.50 and 1000.5"), {"1000.5"})
 
 
 class LatelyTest(Scratch):
