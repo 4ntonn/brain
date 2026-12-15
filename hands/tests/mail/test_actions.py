@@ -176,6 +176,8 @@ class CodesTest(Scratch):
     def test_extraction(self):
         self.assertEqual(codes.find_codes("Your verification code is 482913. It expires in 10 minutes."), ["482913"])
         self.assertEqual(codes.find_codes("Use K7Q2PX to sign in"), ["K7Q2PX"])
+        self.assertEqual(codes.find_codes("Your verification code is k7q2px"), ["K7Q2PX"])
+        self.assertEqual(codes.find_codes("Your verification code is K7q2Px"), ["K7Q2PX"])
         self.assertEqual(codes.find_codes("Your one-time code: 123-456"), ["123456"])
         self.assertEqual(codes.find_codes("Order 482913 shipped"), [])  # no keyword
         self.assertEqual(codes.find_codes("Your code arrived in 2026"), [])  # a year
