@@ -107,16 +107,24 @@ _KEY_LABEL = (
     r"|licen[cs]eKey|productKey|activationKey|activationCode"
     r"|registrationKey|subscriptionKey|redeemCode)"
 )
-# Hyphen groups, or space groups each holding a digit: a
-# space spelling must not eat the prose after the key. The
-# hyphen spelling takes the whole hyphen-joined run, however
-# many groups it holds, so an overlong candidate is judged
-# whole instead of leaving its last groups standing.
+# Hyphen or underscore groups, or space groups: a space
+# group holds a digit, or is printed in capitals like the
+# letter-only group of a card key ("VK7JG NPHTM C97JM"),
+# so a space spelling must not eat the prose after the
+# key, and the digit the check wants may sit in any group
+# of the whole value. Every spelling takes the whole run,
+# however many groups it holds, so an overlong candidate
+# is judged whole instead of leaving its last groups
+# standing. A token glued to the value with a hyphen or
+# an underscore is part of the same token: I take it with
+# the key, or leave the whole token for scrub, and never
+# split it and leave its tail standing.
+_KEY_GROUP = r"(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}|(?-i:[A-Z]{3,8}))"
 _KEY_GROUPED = (
-    r"(?:[A-Za-z0-9]{3,}(?:-[A-Za-z0-9]{3,}){2,}"
-    r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}"
-    r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}){2,7})"
+    r"(?:[A-Za-z0-9]{3,}(?:[-_][A-Za-z0-9]{3,}){2,}|"
+    + _KEY_GROUP + r"(?: " + _KEY_GROUP + r"){2,})"
 )
+_KEY_TAIL = r"((?:[-_][A-Za-z0-9]+)+)?"
 _KEY_VALUE = r"(?:" + _KEY_GROUPED + r"|[A-Za-z0-9]{8,40})"
 _KEY_SEP = r"(?:\s+(?:is\s+)?|\s*[:=]\s*|\s*-\s*)"
 
@@ -129,11 +137,11 @@ def _key_shape(value: str) -> bool:
     passes for one. An all-digit grouped spelling passes
     behind its label too: some keys are digits alone, and
     the label has already said what they are."""
-    bare = value.replace(" ", "").replace("-", "")
+    bare = value.replace(" ", "").replace("-", "").replace("_", "")
     if not bare.isalnum() or not 8 <= len(bare) <= 48:
         return False
     if bare.isdigit():
-        return "-" in value or " " in value
+        return "-" in value or "_" in value or " " in value
     return any(c.isdigit() for c in bare) and any(
         c.isalpha() for c in bare)
 
@@ -159,11 +167,13 @@ _LICENCE_KEYS = (
     ("labelled",
      re.compile(r"(?i)(?<![A-Za-z0-9_])"
                 r"(\"?\b" + _KEY_LABEL + r"\"?" + _KEY_SEP + r"\"?)" +
-                r"(" + _KEY_VALUE + r")(?![A-Za-z0-9]|-[A-Za-z0-9])"),
+                r"(" + _KEY_VALUE + r")" + _KEY_TAIL +
+                r"(?![A-Za-z0-9])"),
      _key_shape),
     # The key first, its name after it.
     ("key-first",
-     re.compile(r"(?<![A-Za-z0-9-])()(" + _KEY_GROUPED + r")"
+     re.compile(r"(?<![A-Za-z0-9_-])()(" + _KEY_VALUE + r")" +
+                _KEY_TAIL +
                 r"(?=\s+is\s+(?:your|the)\s+"
                 r"(?:licen[cs]e|product|activation|registration"
                 r"|subscription|software|cd|game)\s+(?:key|code)\b)",
@@ -176,16 +186,17 @@ _LICENCE_KEYS = (
                 r"(?:the\s+|this\s+|your\s+)?"
                 r"(?:licen[cs]e\s+|product\s+|activation\s+)?"
                 r"(?:key\s+|code\s+)?)"
-                r"(" + _KEY_GROUPED + r")(?![A-Za-z0-9]|-[A-Za-z0-9])"),
+                r"(" + _KEY_VALUE + r")" + _KEY_TAIL +
+                r"(?![A-Za-z0-9])"),
      _key_shape),
     # The bare grouped shape, no label needed: it is how a
     # key is printed on a card, and nothing ordinary reads
     # as three to six short groups holding letters and
     # digits both.
     ("bare-grouped",
-     re.compile(r"(?<![A-Za-z0-9-])()"
+     re.compile(r"(?<![A-Za-z0-9_-])()"
                 r"([A-Za-z0-9]{4,6}(?:-[A-Za-z0-9]{4,6}){2,5})"
-                r"(?![A-Za-z0-9-])"),
+                + _KEY_TAIL + r"(?![A-Za-z0-9])"),
      _bare_key_shape),
 )
 
@@ -199,13 +210,28 @@ def _take_licence_keys(line: str) -> str:
     split that span. A space-spelled candidate that has
     taken a following group too many gives groups back from
     the end until its value passes its check, so the prose
-    after a key stays; a hyphen-joined candidate that fails
-    its check is left whole for scrub, never partly taken
-    with its last groups restored as trailing prose."""
-    for _name, pattern, check in _LICENCE_KEYS:
-        def out(match: re.Match, check=check) -> str:
-            value, rest = match.group(2), ""
-            if "-" in value and not check(value):
+    after a key stays; a space-spelled candidate too long
+    for its check is taken whole, however many groups it
+    holds, because scrub cannot see across its spaces. A
+    hyphen- or underscore-joined candidate that fails its
+    check is left whole for scrub, never partly taken with
+    its last groups restored as trailing prose, and a token
+    glued to a key with a hyphen or an underscore goes
+    with the key instead of standing as its tail."""
+    for name, pattern, check in _LICENCE_KEYS:
+        def out(match: re.Match, check=check, name=name) -> str:
+            value, tail, rest = match.group(2), match.group(3), ""
+            bare = value.replace(" ", "").replace("-", "")
+            bare = bare.replace("_", "")
+            if (name == "bare-grouped" and tail
+                    and re.fullmatch(r"(?:-[A-Za-z0-9]{4,6})+", tail)):
+                return match.group(0)
+            if check(value) or (" " in value and len(bare) > 48
+                                 and any(c.isdigit() for c in bare)):
+                return match.group(1) + "[key]"
+            if tail or "-" in value or "_" in value:
+                return match.group(0)
+            if not any(c.isdigit() for c in bare):
                 return match.group(0)
             while value and not check(value):
                 cut = value.rfind(" ")
