@@ -193,6 +193,27 @@ class PlainTextTest(Scratch):
             ('subscription key AAAA1 BBBB2 CCCC3 DDDD4 EEEE5 FFFF6 GGGG7 HHHH8 IIII9 JJJJ10 KKKK11 done', 'subscription key [key] done'),
             ('redeem ABC123XYZ9 now', 'redeem [key] now'),
             ('ABC123XYZ9 is your product key', '[key] is your product key'),
+            # A URL is taken whole before the email rule, as
+            # scrub takes it: an email-shaped span running
+            # straight into the scheme delimiter must not have
+            # its scheme replaced by the email placeholder and
+            # leave the destination, path and query standing.
+            # An ordinary email still leaves as an address.
+            ('see x@janedoe.eth://example.com/path?token=abc123 ok', 'see [url] ok'),
+            ('see a@b.co://example.com/path?token=abc123 ok', 'see [url] ok'),
+            ('mail me at jane.doe@example.com please', 'mail me at [address] please'),
+            # A token glued to a key with repeated separators
+            # goes with the key whole, in every row; a lone
+            # trailing hyphen has no token after it and stays.
+            ('license key AAAA1-BBBB2-CCCC3--suffix ok', 'license key [key] ok'),
+            ('license key AAAA1-BBBB2-CCCC3__suffix ok', 'license key [key] ok'),
+            ('license key AAAA1-BBBB2-CCCC3-_suffix ok', 'license key [key] ok'),
+            ('free AAAA1-BBBB2-CCCC3--suffix here', 'free [key] here'),
+            ('redeem AAAA1-BBBB2-CCCC3__suffix now', 'redeem [key] now'),
+            ('AAAA1-BBBB2-CCCC3-_suffix is your product key', '[key] is your product key'),
+            ('subscription key AAAA1 BBBB2 CCCC3--suffix done', 'subscription key [key] done'),
+            ('license key ABC123XYZ9--suffix ok', 'license key [key] ok'),
+            ('free AAAA1-BBBB2-CCCC3- here', 'free [key]- here'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 

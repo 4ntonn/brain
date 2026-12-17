@@ -1396,9 +1396,12 @@ software licence key among them: a licence, product, activation,
 registration, subscription, CD, game or redeem key or code, behind
 the name it goes by, named after itself or bare in its grouped
 spelling, however its groups were spaced when pasted, however
-many groups it holds, and a token glued to it with an
-underscore with it, all leave as `[key]`, from one table in
-`chan/reads.py`;
+many groups it holds, and a token glued to it with a
+hyphen or an underscore, repeated separators included,
+with it, all leave as `[key]`, from one table in
+`chan/reads.py`; a URL leaves whole as `[url]` even when
+an email-shaped span runs straight into its scheme, and
+an ordinary email still leaves as `[address]`;
 the same words with no key after them, a hyphenated phrase, a date
 and a part number are prose and stay. Every
 post is screened by the guard's lexicon at its strictest

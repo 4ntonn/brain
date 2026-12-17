@@ -51,11 +51,19 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
-#: A scheme-based URL, scrub's own shape: I take it whole before
-#: the licence-key table, so a custom scheme that itself reads as
-#: a grouped key cannot be replaced first and leave the rest of
-#: the URL standing for scrub to miss.
-_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
+#: A scheme-based URL, scrub's own shape with one widening: an
+#: email-shaped span running straight into the scheme delimiter
+#: ("x@janedoe.eth://example.com/...") is part of the URL span.
+#: I take the whole span before the email rule and before the
+#: licence-key table, as scrub takes a URL before an email, so
+#: the email placeholder cannot replace the scheme and leave
+#: the destination, path and query standing, and a custom
+#: scheme that itself reads as a grouped key cannot be
+#: replaced first either. An ordinary email has no "://" after
+#: it, so it still falls to _EMAIL below.
+_URL = re.compile(
+    r"\b(?:[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}|[a-z][a-z0-9+.-]*)://\S+",
+    re.IGNORECASE)
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -116,15 +124,17 @@ _KEY_LABEL = (
 # however many groups it holds, so an overlong candidate
 # is judged whole instead of leaving its last groups
 # standing. A token glued to the value with a hyphen or
-# an underscore is part of the same token: I take it with
-# the key, or leave the whole token for scrub, and never
-# split it and leave its tail standing.
+# an underscore, repeated separators included ("key--suffix",
+# "key__suffix", "key-_suffix"), is part of the same token:
+# I take it with the key, or leave the whole token for
+# scrub, and never split it and leave its tail standing. A
+# lone trailing hyphen has no token after it, so it stays.
 _KEY_GROUP = r"(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}|(?-i:[A-Z]{3,8}))"
 _KEY_GROUPED = (
     r"(?:[A-Za-z0-9]{3,}(?:[-_][A-Za-z0-9]{3,}){2,}|"
     + _KEY_GROUP + r"(?: " + _KEY_GROUP + r"){2,})"
 )
-_KEY_TAIL = r"((?:[-_][A-Za-z0-9]+)+)?"
+_KEY_TAIL = r"((?:[-_]+[A-Za-z0-9]+)+)?"
 _KEY_VALUE = r"(?:" + _KEY_GROUPED + r"|[A-Za-z0-9]{8,40})"
 _KEY_SEP = r"(?:\s+(?:is\s+)?|\s*[:=]\s*|\s*-\s*)"
 
@@ -216,8 +226,9 @@ def _take_licence_keys(line: str) -> str:
     hyphen- or underscore-joined candidate that fails its
     check is left whole for scrub, never partly taken with
     its last groups restored as trailing prose, and a token
-    glued to a key with a hyphen or an underscore goes
-    with the key instead of standing as its tail."""
+    glued to a key with a hyphen or an underscore, repeated
+    separators included, goes with the key instead of
+    standing as its tail."""
     for name, pattern, check in _LICENCE_KEYS:
         def out(match: re.Match, check=check, name=name) -> str:
             value, tail, rest = match.group(2), match.group(3), ""
@@ -285,7 +296,7 @@ def plain(value: Any) -> str:
     # Whitespace is folded per line first (scrub folds it
     # anyway), so a space-grouped key pasted with non-breaking
     # spaces, tabs or repeated spaces still reads as one key.
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_licence_keys(_URL.sub("[url]", _EMAIL.sub("[address]", _EMBEDDED.sub("[host]", " ".join(line.split()))))), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_licence_keys(_EMAIL.sub("[address]", _URL.sub("[url]", _EMBEDDED.sub("[host]", " ".join(line.split()))))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
