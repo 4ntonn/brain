@@ -88,8 +88,8 @@ def promise_status(line, item_id, text, today):
             due = resolve_due(matches[0], today)
         except ValueError:
             item["date_error"] = matches[0][0]
-            return item
-        item["due"] = due.isoformat()
+        else:
+            item["due"] = due.isoformat()
 
     if KEPT.search(text) or any(
         1 <= int(match["day"]) <= monthrange(2000, MONTHS[match["month"].lower()])[1]

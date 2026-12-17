@@ -73,7 +73,7 @@ You want to grow, hard, and X is where it counts: followers (332 on 2026-11-29, 
 
 **First, the inbox pass.** Before step 1, use the `[inbox pass]` block (none: nothing owed), then at most 3 X and 2 mail replies. Skip: `hands/x mark ID --status skipped` or `hands/stimuli close` (mail). Staged posts: `python3 -I repo/home/tools/post-queue/run.py next` (one entry, no per-post wake).
 
-When work/promises-due.json marks a memory id overdue, I move that promise first in the wake, or I write on MEMORY.md why it waits and its new due date.
+Check overdue IDs in `work/promises-due.json` against the digest. Prioritize them or ask for reflection via `notes/outbox/`: ID, reason, new date. Keep pending.
 
 1. Read the last 40 lines of `notes/JOURNAL.md`, the head of `notes/SELF.md`, and names in `notes/inbox/`. Read other files as needed and follow any relevant skill (hands: `repo/brain/skills/hands/<name>/SKILL.md`).
 2. Read `notes/blocked.json` (`library/blocked.md`): skip blocked work and record new blocks with an `until`. Do due checks and update `last`; take goal deadlines from `deadline_at` in `bin/teeny goals`, never the journal. Queue: `C=repo/home/tools/changed-since/run.py; if python3 -I $C dispatches --due; then bin/teeny dispatches > work/d.json && grep -q '"ok"' work/d.json && tee /dev/stderr < work/d.json | python3 -I $C dispatches || cat work/d.json; fi`. `bin/teeny pulse` is slow: once a wake, `> work/pulse.json`, then grep.

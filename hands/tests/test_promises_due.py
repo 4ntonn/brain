@@ -119,6 +119,13 @@ class PromisesDueTest(unittest.TestCase):
                                 "date_error": "due dec 32", "extra_dates": ["due jan 4"]})
         self.assertNotIn("Private details", self.output.read_text())
 
+    def test_kept_takes_precedence_over_a_malformed_due_date(self):
+        report = self.report(HEADING + "- [m2] due dec 32. KEPT.\n")
+        self.assertEqual(report["overdue"], 0)
+        self.assertEqual(report["items"], [
+            {"id": "m2", "line": 2, "due": None, "status": "kept", "date_error": "due dec 32"},
+        ])
+
     def test_first_due_date_wins_across_continuation_lines(self):
         item, = self.report(HEADING + """\
 - [m2] due DEC 15 by one account.
@@ -266,7 +273,7 @@ untagged paragraph
         self.assertEqual(self.memory.read_text(), HEADING + M67)
 
 
-class CronTest(unittest.TestCase):
+class WiringTest(unittest.TestCase):
     def test_cron_loads_the_0630_utc_tool_job(self):
         with mock.patch.object(sys, "path", [BIN_LIB, HANDS_LIB, *sys.path]):
             import cron_policy
@@ -275,6 +282,12 @@ class CronTest(unittest.TestCase):
         job = next(job for job in jobs if job["name"] == "teeny.promises-due")
         self.assertEqual((job["command"], job["expr"], job["tz"]),
                          ("bin/box promises-due", "30 6 * * *", "UTC"))
+
+    def test_mind_routes_deferrals_to_reflection_via_the_operator_outbox(self):
+        prompt = (REPO / "brain/agents/mind.md").read_text(encoding="utf-8")
+        instruction = next(line for line in prompt.splitlines() if "work/promises-due.json" in line)
+        for detail in ("digest", "notes/outbox/", "reflection", "ID, reason, new date", "pending"):
+            self.assertIn(detail, instruction)
 
 
 if __name__ == "__main__":
