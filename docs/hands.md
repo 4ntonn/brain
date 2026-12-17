@@ -1395,8 +1395,10 @@ address and key-like string taken out (`teeny_hands/scrub.py`), a
 software licence key among them: a licence, product, activation,
 registration, subscription, CD, game or redeem key or code, behind
 the name it goes by, named after itself or bare in its grouped
-spelling, however its groups were spaced when pasted, all leave
-as `[key]`, from one table in `chan/reads.py`;
+spelling, however its groups were spaced when pasted, however
+many groups it holds, and a token glued to it with an
+underscore with it, all leave as `[key]`, from one table in
+`chan/reads.py`;
 the same words with no key after them, a hyphenated phrase, a date
 and a part number are prose and stay. Every
 post is screened by the guard's lexicon at its strictest
