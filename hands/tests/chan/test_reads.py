@@ -178,6 +178,21 @@ class PlainTextTest(Scratch):
             ('see abcd1-efgh2-ijkl3://example.com/path?token=abc ok', 'see [url] ok'),
             ('license key AAAA1-BBBB2-CCCC3- ok', 'license key [key]- ok'),
             ('license key AAAA1-BBBB2-CCCC3-wellknown', 'license key [key]'),
+            ('my licence key is VK7JG NPHTM C97JM 9MPGT 3V66T ok', 'my licence key is [key] ok'),
+            ('redeem VK7JG NPHTM C97JM 9MPGT 3V66T now', 'redeem [key] now'),
+            ('VK7JG NPHTM C97JM 9MPGT 3V66T is your product key', '[key] is your product key'),
+            ('subscription key AAAA1 BBBB2 CCCC3 DDDD4 EEEE5 FFFF6 GGGG7 HHHH8 IIII9 done', 'subscription key [key] done'),
+            ('redeem AAAA1 BBBB2 CCCC3 DDDD4 EEEE5 FFFF6 GGGG7 HHHH8 IIII9 now', 'redeem [key] now'),
+            ('AAAA1 BBBB2 CCCC3 DDDD4 EEEE5 FFFF6 GGGG7 HHHH8 IIII9 is your product key', '[key] is your product key'),
+            ('license key ABC123XYZ9_DDDD4EEEE5FFFF6GGGG7HHHH8', 'license key [key]'),
+            ('redeem ABC123XYZ9_DDDD4EEEE5FFFF6GGGG7HHHH8 now', 'redeem [key] now'),
+            ('AAAA1-BBBB2-CCCC3_DDDD4EEEE5FFFF6GGGG7HHHH8', '[key]'),
+            ('ABC123XYZ9DDDD4EEEE5_AAAA1-BBBB2-CCCC3 is your product key', '[key] is your product key'),
+            ('ABC123XYZ9DDDD4EEEE5_AAAA1-BBBB2-CCCC3 here', '[redacted] here'),
+            ('license key AAAA1_BBBB2_CCCC3 ok', 'license key [key] ok'),
+            ('subscription key AAAA1 BBBB2 CCCC3 DDDD4 EEEE5 FFFF6 GGGG7 HHHH8 IIII9 JJJJ10 KKKK11 done', 'subscription key [key] done'),
+            ('redeem ABC123XYZ9 now', 'redeem [key] now'),
+            ('ABC123XYZ9 is your product key', '[key] is your product key'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
