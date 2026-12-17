@@ -227,6 +227,37 @@ class PlainTextTest(Scratch):
             # of it, whole, never partly.
             (' '.join(['AAAA1'] * 17) + ' is your product key', '[key] is your product key'),
             (' '.join(['AAAA1'] * 20) + ' is your product key', '[key] is your product key'),
+            # A grouped-key scheme behind punctuation scrub
+            # accepts is a URL whole, destination and all,
+            # never a key replaced first with the rest of
+            # the URL standing behind it.
+            ('see .AAAA1-BBBB2-CCCC3://example.com/path?token=secret9 ok',
+             'see .[url] ok'),
+            ('see +AAAA1-BBBB2-CCCC3://example.com/path ok',
+             'see +[url] ok'),
+            ('see %AAAA1-BBBB2-CCCC3://example.com/path ok',
+             'see %[url] ok'),
+            # The token in front of a spaced label is measured
+            # on its own, not with the label and key after it:
+            # a short token keeps its premise, and only a
+            # token of scrub's key-like length leaves whole.
+            ('abcdefgh-license key AAAA1-BBBB2-CCCC3',
+             'abcdefgh-license key [key]'),
+            # A labelled or redeem-it spelling longer than
+            # the bounded match is taken with the rest of
+            # its run, whole, however many groups it holds,
+            # and a label inside a run that ends past a
+            # group boundary still reads its own value.
+            ('subscription key ' + ' '.join(['AAAA1'] * 20) + ' done',
+             'subscription key [key] done'),
+            ('redeem ' + ' '.join(['AAAA1'] * 20) + ' now',
+             'redeem [key] now'),
+            ('license key ' + '-'.join(['AAAA1'] * 20) + ' ok',
+             'license key [redacted] ok'),
+            ('LICENCE KEY ' + ' '.join(
+                (['AAAA1'] * 20 + ['LICENCE', 'KEY']) * 2)
+             + ' AAAA1BBBB2',
+             'LICENCE KEY [key] LICENCE KEY [key]'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
@@ -329,6 +360,38 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertIn("[key]", got["threads"][0]["premise"])
 
+    def test_a_slur_past_the_screening_clip_never_leaves_the_hand(self):
+        # I screen the whole subject, unclipped: masking a
+        # long key run shortens the displayed premise, so a
+        # slur past the old screening clip would move inside
+        # it unscreened if the screen clipped first.
+        long_subject = ("subscription key " + " ".join(["AAAA1"] * 1700)
+                        + " nazi moon base hiding under the ice")
+        self.catalog("x",
+                     op(1, sub=long_subject,
+                        com="the moon is a hard drive and it is almost full"),
+                     op(2, com="the moon is a hard drive and it is almost full"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertNotIn("nazi", json.dumps(got))
+
+    def test_a_slur_in_a_url_prefix_never_leaves_the_hand(self):
+        # The widened URL span is for the reader; I decide
+        # the drop on scrub's own shape, so a slur in the
+        # email-shaped prefix scrub leaves standing still
+        # drops the whole premise, and the same premise
+        # without it stands, the URL taken whole.
+        self.catalog("x",
+                     op(1, com="the moon base nazi@janedoe.eth://example.com/path "
+                               "is hiding under the ice tonight"),
+                     op(2, com="the moon base x@janedoe.eth://example.com/path "
+                               "is hiding under the ice tonight"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertIn("[url]", got["threads"][0]["premise"])
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -406,6 +469,21 @@ class ThreadTest(Scratch):
         self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertIn("[key]", got["posts"][1]["text"])
+
+    def test_masking_a_url_prefix_never_hides_a_term_from_the_guard(self):
+        # As with a key: I decide the drop on scrub's own
+        # URL shape, so a term in the email-shaped prefix
+        # still drops the whole post.
+        self.thread("x", 7,
+                    op(7, com="my fridge hums in morse code at night"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "com": "what a retard@janedoe.eth://example.com/path theory"},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "what a x@janedoe.eth://example.com/path theory that is"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertIn("[url]", got["posts"][1]["text"])
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;

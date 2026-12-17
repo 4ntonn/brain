@@ -48,9 +48,6 @@ PREMISE_MIN = 24
 #: Of a board's catalog, the liveliest threads a spark is drawn from.
 POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
-#: An email address: scrub takes URLs, IP addresses and key-like strings,
-#: but an email is an address too and must not leave the hand.
-_EMAIL = re.compile(r"(?<![\w.%+-])[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A scheme-based URL, scrub's own shape with one widening: an
 #: email-shaped span running straight into the scheme delimiter
 #: ("x@janedoe.eth://example.com/...") is part of the URL span.
@@ -59,11 +56,163 @@ _EMAIL = re.compile(r"(?<![\w.%+-])[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: the email placeholder cannot replace the scheme and leave
 #: the destination, path and query standing, and a custom
 #: scheme that itself reads as a grouped key cannot be
-#: replaced first either. An ordinary email has no "://" after
-#: it, so it still falls to _EMAIL below.
-_URL = re.compile(
-    r"(?<![\w.%+-])(?:[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}|[a-z][a-z0-9+.-]*)://\S+",
-    re.IGNORECASE)
+#: replaced first either. The scheme itself starts where scrub
+#: starts it, at a word boundary, so a grouped-key scheme
+#: behind punctuation scrub accepts (".AAAA1-BBBB2-CCCC3://...")
+#: is taken whole too instead of being replaced as a key first
+#: and leaving its destination standing. An ordinary email has
+#: no "://" after it, so it still falls to _take_emails below. I
+#: scan for the delimiter and walk left over the scheme
+#: instead of matching the scheme with a pattern: a pattern
+#: retries its scheme scan at every punctuation boundary in
+#: a long joined token, which is quadratic in an untrusted
+#: field, and the walk covers each run once.
+#: The screening reading takes scrub's own shape with no
+#: widening: the widened span is for the reader, and if it
+#: also decided admission, a term in the email-shaped prefix
+#: scrub left standing would be hidden from the screen and
+#: the rest of the item admitted on a reading nobody screened.
+_SCHEME_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-")
+_LOCAL_CHARS = frozenset(".%+-")
+#: One uninterrupted token of scrub's key-like length: I take
+#: it out before scrub, as scrub would, so scrub's own URL
+#: pattern does not rescan the token at every separator.
+_LONG_TOKEN = re.compile(r"[A-Za-z0-9_-]{32,}")
+
+
+def _word_char(char: str) -> bool:
+    return char == "_" or char.isalnum()
+
+
+def _take_urls(line: str, screening: bool = False) -> str:
+    """LINE with every scheme-based URL taken out whole as
+    [url], scrub's shape; the displayed reading also takes
+    an email-shaped span running straight into the scheme
+    delimiter as part of the span."""
+    pieces: list[str] = []
+    pos = search = 0
+    while True:
+        colon = line.find("://", search)
+        if colon < 0:
+            break
+        end = colon + 3
+        while end < len(line) and not line[end].isspace():
+            end += 1
+        start = None
+        if end > colon + 3 and not screening:
+            # An email-shaped span ending at the delimiter:
+            # a letter-only ending of two or more, a dot, a
+            # domain run, "@", a local run, and no local
+            # character in front of that.
+            tld = colon
+            while tld and line[tld - 1].isalpha():
+                tld -= 1
+            if colon - tld >= 2 and tld and line[tld - 1] == ".":
+                domain = tld - 1
+                while domain and (_word_char(line[domain - 1])
+                                  or line[domain - 1] in ".-"):
+                    domain -= 1
+                if domain < tld - 1 and domain \
+                        and line[domain - 1] == "@":
+                    local = domain - 1
+                    while local and (_word_char(line[local - 1])
+                                     or line[local - 1]
+                                     in _LOCAL_CHARS):
+                        local -= 1
+                    if local < domain - 1 and (not local or not (
+                            _word_char(line[local - 1])
+                            or line[local - 1] in _LOCAL_CHARS)):
+                        start = local
+        if end > colon + 3 and start is None:
+            run = colon
+            while run and line[run - 1] in _SCHEME_CHARS:
+                run -= 1
+            for index in range(run, colon):
+                if line[index].isascii() and line[index].isalpha() \
+                        and (not index
+                             or not _word_char(line[index - 1])):
+                    start = index
+                    break
+        if start is None or start < pos:
+            search = colon + 3
+            continue
+        pieces.append(line[pos:start])
+        pieces.append("[url]")
+        pos = search = end
+    pieces.append(line[pos:])
+    return "".join(pieces)
+
+
+def _take_emails(line: str, scrub_shape: bool = False) -> str:
+    """LINE with every email address taken out whole as
+    [address]: an address is an address, and scrub takes
+    URLs, IP addresses and key-like strings but an email
+    must not leave the hand either. I scan for the "@" and
+    walk out over the local and domain runs instead of
+    matching with a pattern, for the same reason as
+    _take_urls: a pattern retries its local scan at every
+    punctuation boundary in a long joined token. The
+    scrub-shaped reading starts the local part at scrub's
+    word boundary, so an address behind punctuation my
+    guard rejects is still taken whole before the
+    long-token pass can split it into a placeholder and a
+    standing domain."""
+    pieces: list[str] = []
+    pos = search = 0
+    while True:
+        at = line.find("@", search)
+        if at < 0:
+            break
+        local = at
+        while local and (_word_char(line[local - 1])
+                         or line[local - 1] in _LOCAL_CHARS):
+            local -= 1
+        start = None
+        if local < at:
+            if scrub_shape:
+                for index in range(local, at):
+                    if _word_char(line[index]) and (
+                            not index
+                            or not _word_char(line[index - 1])):
+                        start = index
+                        break
+            else:
+                start = local
+        domain_end = at + 1
+        while domain_end < len(line) and (
+                _word_char(line[domain_end])
+                or line[domain_end] in ".-"):
+            domain_end += 1
+        end = None
+        if start is not None and start >= pos:
+            # The domain run's last dot that leaves a
+            # letter-only ending of two or more at a word
+            # boundary, as the greedy pattern would take.
+            dot = domain_end
+            while True:
+                dot = line.rfind(".", at + 1, dot)
+                if dot <= at + 1:
+                    break
+                tld_end = dot + 1
+                while tld_end < domain_end \
+                        and line[tld_end].isalpha():
+                    tld_end += 1
+                if tld_end - dot >= 3 and (
+                        tld_end == len(line)
+                        or not _word_char(line[tld_end])):
+                    end = tld_end
+                    break
+        if end is None:
+            search = at + 1
+            continue
+        pieces.append(line[pos:start])
+        pieces.append("[address]")
+        pos = search = end
+    pieces.append(line[pos:])
+    return "".join(pieces)
+
+
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -134,24 +283,19 @@ _KEY_GROUP = r"(?:(?=[A-Za-z0-9]{0,7}\d)[A-Za-z0-9]{3,8}|(?-i:[A-Z]{3,8}))"
 # a candidate is taken whole or left whole, never split
 # into value and tail at every boundary when a row's
 # assertion fails, so a long run in an untrusted field
-# costs one scan, not a retry at every split. The
-# key-first row caps its space spelling at sixteen
-# groups -- more than any value its check accepts, and
-# the run in front of a longer spelling is taken with
-# it in _take_licence_keys -- so its failing assertion
-# retries only a bounded span at each group instead of
-# rescanning the whole run from every group.
-_KEY_GROUPED = (
-    r"(?:[A-Za-z0-9]{3,}+(?:[-_][A-Za-z0-9]{3,}+){2,}+|"
-    + _KEY_GROUP + r"(?: " + _KEY_GROUP + r"){2,}+)"
-)
+# costs one scan, not a retry at every split. Every row
+# caps its grouped spelling at sixteen groups -- more
+# than any value its check accepts -- and
+# _take_licence_keys takes the rest of a longer run with
+# the capped match, whole, so a failing attempt retries
+# only a bounded span at each label instead of rescanning
+# the whole run from every label inside it.
 _KEY_GROUPED_CAPPED = (
-    r"(?:[A-Za-z0-9]{3,}+(?:[-_][A-Za-z0-9]{3,}+){2,}+|"
+    r"(?:[A-Za-z0-9]{3,}+(?:[-_][A-Za-z0-9]{3,}+){2,15}+|"
     + _KEY_GROUP + r"(?: " + _KEY_GROUP + r"){2,15}+)"
 )
 _KEY_TAIL = r"((?:[-_]++[A-Za-z0-9]++)++)?"
-_KEY_VALUE = r"(?:" + _KEY_GROUPED + r"|[A-Za-z0-9]{8,40})"
-_KEY_VALUE_CAPPED = r"(?:" + _KEY_GROUPED_CAPPED + r"|[A-Za-z0-9]{8,40})"
+_KEY_VALUE = r"(?:" + _KEY_GROUPED_CAPPED + r"|[A-Za-z0-9]{8,40})"
 _KEY_SEP = r"(?:\s+(?:is\s+)?|\s*[:=]\s*|\s*-\s*)"
 
 
@@ -198,7 +342,7 @@ _LICENCE_KEYS = (
      _key_shape),
     # The key first, its name after it.
     ("key-first",
-     re.compile(r"(?<![A-Za-z0-9_-])()(" + _KEY_VALUE_CAPPED + r")" +
+     re.compile(r"(?<![A-Za-z0-9_-])()(" + _KEY_VALUE + r")" +
                 _KEY_TAIL +
                 r"(?=\s+is\s+(?:your|the)\s+"
                 r"(?:licen[cs]e|product|activation|registration"
@@ -249,27 +393,104 @@ def _take_licence_keys(line: str) -> str:
     uninterrupted token of scrub's key-like length does
     not split that token and leave its prefix and the
     apparent label standing -- the whole token leaves as
-    [redacted], as scrub would have taken it. A space
-    spelling longer than the key-first row's cap is taken
-    with the groups in front of the capped match, whole,
-    never partly."""
+    [redacted], as scrub would have taken it; the length
+    I measure is that uninterrupted token alone, never
+    the spaces and label of the whole match, so a short
+    token in front of a spaced label keeps its premise.
+    A spelling longer than a row's cap is taken with the
+    rest of its run -- the groups after a capped labelled
+    or redeem-it match, the groups in front of a capped
+    key-first match -- whole, never partly, and a label
+    inside that run does not restart the scan over the
+    suffix the first match already covered."""
     for name, pattern, check in _LICENCE_KEYS:
         pieces: list[str] = []
         pos = 0
         for match in pattern.finditer(line):
+            if match.start() < pos:
+                # Inside a longer run an earlier capped
+                # match already took or left whole: its
+                # labels do not rescan the covered suffix.
+                continue
             value, tail, rest = match.group(2), match.group(3), ""
             bare = value.replace(" ", "").replace("-", "")
             bare = bare.replace("_", "")
-            if (name == "bare-grouped" and tail
+            end, dirty = match.end(), False
+            if name in ("labelled", "redeem-it") and " " in value \
+                    and value.count(" ") == 15:
+                # The capped space spelling matched only
+                # the first groups of a longer run: the
+                # groups after it are part of the same
+                # spelling and go with it. A following
+                # token a group would only partly cover
+                # is the boundary the uncapped candidate
+                # would have failed: the run is left as
+                # it stood, covered once, except that a
+                # label inside it whose own value is that
+                # token still gets its match -- I stop
+                # the run in front of the last such label
+                # and take the groups before it, so the
+                # label is read once more, not every
+                # label in the run.
+                last_label = None
+                previous = ("", 0)
+                while True:
+                    following = re.match(r" ([A-Za-z0-9]+)",
+                                         line[end:])
+                    if not following:
+                        break
+                    token = following.group(1)
+                    if re.fullmatch(_KEY_GROUP, token):
+                        if token in ("KEY", "CODE") and \
+                                previous[0] in (
+                                    "LICENCE", "LICENSE",
+                                    "PRODUCT", "SOFTWARE", "CD",
+                                    "GAME", "REDEEM"):
+                            last_label = previous[1]
+                        elif token in ("REDEEM", "USE") or (
+                                token == "WITH"
+                                and previous[0] == "ACTIVATE"):
+                            last_label = end + 1 \
+                                if token != "WITH" \
+                                else previous[1]
+                        previous = (token, end + 1)
+                        end += len(following.group(0))
+                    elif len(token) > 8 and re.match(
+                            _KEY_GROUP, token):
+                        end += len(following.group(0))
+                        dirty = True
+                        break
+                    else:
+                        break
+                if dirty and last_label is not None:
+                    end = last_label - 1
+                    dirty = False
+                if not dirty and end > match.end():
+                    glued = re.match(r"(?:[-_]+[A-Za-z0-9]+)+",
+                                     line[end:])
+                    if glued:
+                        end += len(glued.group(0))
+            whole = line[match.start():end]
+            capped_joined = (
+                name in ("labelled", "redeem-it", "key-first")
+                and " " not in value and tail
+                and value.count("-") + value.count("_") == 15)
+            if dirty or capped_joined:
+                # A joined candidate longer than the cap
+                # is overlong whole, however its first
+                # groups read: left for scrub, which
+                # takes the uninterrupted token whole.
+                replacement = whole
+            elif (name == "bare-grouped" and tail
                     and re.fullmatch(r"(?:-[A-Za-z0-9]{4,6})+", tail)):
-                replacement = match.group(0)
+                replacement = whole
             elif check(value) or (" " in value and len(bare) > 48
                                   and any(c.isdigit() for c in bare)):
                 replacement = match.group(1) + "[key]"
             elif tail or "-" in value or "_" in value:
-                replacement = match.group(0)
+                replacement = whole
             elif not any(c.isdigit() for c in bare):
-                replacement = match.group(0)
+                replacement = whole
             else:
                 while value and not check(value):
                     cut = value.rfind(" ")
@@ -279,20 +500,27 @@ def _take_licence_keys(line: str) -> str:
                     value = value[:cut]
                 replacement = (match.group(1) + "[key]" + rest
                                if value and check(value)
-                               else match.group(0))
+                               else whole)
             pieces.append(line[pos:match.start()])
-            if replacement != match.group(0):
-                # A match glued to the token in front of it:
-                # if the whole uninterrupted token reaches
-                # scrub's key-like length, it leaves whole.
+            if replacement != whole:
+                # A match glued to the token in front of
+                # it: if that uninterrupted token alone
+                # reaches scrub's key-like length, it
+                # leaves whole.
                 start = match.start()
                 while start and ((line[start - 1].isascii()
                                   and line[start - 1].isalnum())
                                  or line[start - 1] in "-_"):
                     start -= 1
+                token_end = match.start()
+                while token_end < len(line) and (
+                        (line[token_end].isascii()
+                         and line[token_end].isalnum())
+                        or line[token_end] in "-_"):
+                    token_end += 1
                 left = line[start:match.start()]
                 if (left and any(c.isalnum() for c in left)
-                        and len(left) + len(match.group(0)) >= 32
+                        and token_end - start >= 32
                         and pieces[-1].endswith(left)):
                     pieces[-1] = pieces[-1][:-len(left)]
                     replacement = "[redacted]" + rest
@@ -301,9 +529,9 @@ def _take_licence_keys(line: str) -> str:
                     # the last groups of a longer run: the
                     # groups in front are part of the same
                     # spelling and go with it.
-                    end = match.start()
-                    while end and line[end - 1] == " ":
-                        group_end = end - 1
+                    front = match.start()
+                    while front and line[front - 1] == " ":
+                        group_end = front - 1
                         group_start = group_end
                         while (group_start
                                and line[group_start - 1].isalnum()):
@@ -312,12 +540,12 @@ def _take_licence_keys(line: str) -> str:
                                 _KEY_GROUP,
                                 line[group_start:group_end]):
                             break
-                        end = group_start
-                    run = line[end:match.start()]
+                        front = group_start
+                    run = line[front:match.start()]
                     if run and pieces[-1].endswith(run):
                         pieces[-1] = pieces[-1][:-len(run)]
             pieces.append(replacement)
-            pos = match.end()
+            pos = end
         pieces.append(line[pos:])
         line = "".join(pieces)
     return line
@@ -350,7 +578,7 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def _plain(value: Any, licence_keys: bool = True) -> str:
+def _plain(value: Any, screening: bool = False) -> str:
     if not isinstance(value, str):
         return ""
     parser = _Text()
@@ -363,13 +591,28 @@ def _plain(value: Any, licence_keys: bool = True) -> str:
     lines = []
     for line in text.split("\n"):
         line = _EMBEDDED.sub("[host]", " ".join(line.split()))
-        line = _EMAIL.sub("[address]", _URL.sub("[url]", line))
-        if licence_keys:
+        if screening:
+            # Scrub's own URL shape, no widening, and no
+            # clip: masking a licence span shortens the
+            # displayed line, so a term past a screening
+            # clip could move inside the displayed text
+            # unscreened, and the widened URL span would
+            # hide its email-shaped prefix from the screen.
+            # The limit is past any expansion scrub's
+            # placeholders can make, so nothing is clipped.
+            line = _take_emails(_take_urls(line, screening=True))
+            line = _take_emails(line, scrub_shape=True)
+            line = scrub(_LONG_TOKEN.sub("[redacted]", line),
+                         3 * len(line) + 10)
+        else:
+            line = _take_emails(_take_urls(line))
             line = _take_licence_keys(line)
-        line = scrub(line, 10_000)
+            line = _take_emails(line, scrub_shape=True)
+            line = scrub(_LONG_TOKEN.sub("[redacted]", line),
+                         10_000)
         lines.append(_MAC.sub("[address]",
                               _IPV6.sub("[host]",
-                                        _EMAIL.sub("[address]", line))))
+                                        _take_emails(line))))
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
@@ -384,13 +627,16 @@ def plain(value: Any) -> str:
 
 
 def _screening_plain(value: Any) -> str:
-    """The text a drop decision is made on: every pass
-    plain() runs except the licence-key table, so taking
-    a key out of the text a reader sees cannot also take
-    out the only term that would have dropped the whole
-    item. The decision is the one the merge base made;
+    """The text a drop decision is made on, whole and
+    unclipped: every pass plain() runs except the
+    licence-key table and the widened URL span, so taking
+    a key or an email-shaped URL prefix out of the text a
+    reader sees cannot also take out the only term that
+    would have dropped the whole item, and masking cannot
+    pull a term past a screening clip into the displayed
+    text. The decision is the one the merge base made;
     only the displayed text is redacted further."""
-    return _plain(value, licence_keys=False)
+    return _plain(value, screening=True)
 
 
 def _clip(text: str, chars: int) -> str:

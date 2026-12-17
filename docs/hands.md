@@ -1401,11 +1401,16 @@ hyphen or an underscore, repeated separators included,
 with it, all leave as `[key]`, from one table in
 `chan/reads.py`, and a label-shaped substring inside one
 uninterrupted token of scrub's key-like length leaves
-with the whole token as `[redacted]`, never split; the
-drop decisions below are made on the text before that
-table runs, so masking a key cannot admit an item the
-screen would have dropped; a URL leaves whole as `[url]` even when
-an email-shaped span runs straight into its scheme, and
+with the whole token as `[redacted]`, never split, the
+token measured on its own and never with the label and
+key after it; the drop decisions below are made on the
+whole text before that table runs, unclipped and with
+scrub's own URL shape, so masking a key cannot admit an
+item the screen would have dropped and cannot pull a
+term past a screening clip into the displayed text; a
+URL leaves whole as `[url]`, destination and all, even
+when an email-shaped span runs straight into its scheme
+or its scheme is a grouped key behind punctuation, and
 an ordinary email still leaves as `[address]`;
 the same words with no key after them, a hyphenated phrase, a date
 and a part number are prose and stay. Every
