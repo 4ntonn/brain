@@ -102,6 +102,74 @@ class PlainTextTest(Scratch):
         self.assertEqual(reads.plain("aa:bb-cc:dd-ee:ff"),
                          "aa:bb-cc:dd-ee:ff")
 
+    def test_licence_keys_are_taken_out_from_one_table(self):
+        # I take a software licence key out whole from one table:
+        # behind its name, grouped or ungrouped, named after
+        # itself, in the redeem-it phrasing, or bare in its
+        # grouped spelling. A lookalike -- the same words with
+        # no key after them, a hyphenated phrase, a date, a
+        # part number -- stays standing. The examples are
+        # built, not anyone's real keys.
+        for text, expected in (
+            ('my licence key is VK7JG-NPHTM-C97JM-9MPGT-3V66T ok', 'my licence key is [key] ok'),
+            ('license key: AAAA1-BBBB2-CCCC3', 'license key: [key]'),
+            ('product key AAAA1-BBBB2-CCCC3-DDDD4 please', 'product key [key] please'),
+            ('activation code: ABC123-DEF456-GHI789', 'activation code: [key]'),
+            ('registration key = AB12-CDE345-FG678', 'registration key = [key]'),
+            ('subscription key AAAA1 BBBB2 CCCC3 done', 'subscription key [key] done'),
+            ('cd key: AAAA1-BBBB2-CCCC3', 'cd key: [key]'),
+            ('game key AAAA1-BBBB2-CCCC3', 'game key [key]'),
+            ('software key: AAAA1-BBBB2-CCCC3', 'software key: [key]'),
+            ('redeem code AAAA1-BBBB2-CCCC3', 'redeem code [key]'),
+            ('redemption code: AAAA1-BBBB2-CCCC3', 'redemption code: [key]'),
+            ('licence code AAAA1-BBBB2-CCCC3', 'licence code [key]'),
+            ('license key ABC123XYZ9 ok', 'license key [key] ok'),
+            ('"license_key": "AAAA1BBBB2CCCC3"', '"license_key": "[key]"'),
+            ('licenseKey=AAAA1BBBB2CCCC3', 'licenseKey=[key]'),
+            ('"product_key": "AAAA1-BBBB2-CCCC3"', '"product_key": "[key]"'),
+            ('activation key 1234-5678-9012', 'activation key [key]'),
+            ('product key is AAAA1BBBB2CCCC3DDDD4', 'product key is [key]'),
+            ('AAAA1-BBBB2-CCCC3 is your product key', '[key] is your product key'),
+            ('VK7JG-NPHTM-C97JM-9MPGT-3V66T is the licence key', '[key] is the licence key'),
+            ('redeem AAAA1-BBBB2-CCCC3 now', 'redeem [key] now'),
+            ('redeem this code AAAA1-BBBB2-CCCC3', 'redeem this code [key]'),
+            ('activate with AAAA1-BBBB2-CCCC3 please', 'activate with [key] please'),
+            ('use the product key AAAA1-BBBB2-CCCC3', 'use the product key [key]'),
+            ('VK7JG-NPHTM-C97JM-9MPGT-3V66T', '[key]'),
+            ('free AAAA1-BBBB2-CCCC3 here', 'free [key] here'),
+            ('AAAA1-BBBB2-CCCC3-DDDD4-EEEE5-FFFF6', '[key]'),
+            ('abc12-def34-ghi56', '[key]'),
+            ('key is AAAA1-BBBB2-CCCC3.', 'key is [key].'),
+            ('(AAAA1-BBBB2-CCCC3)', '([key])'),
+            ('mail AAAA1-BBBB2-CCCC3@example.com ok', 'mail [address] ok'),
+            ('see https://example.com/redeem/AAAA1-BBBB2-CCCC3 ok', 'see [url] ok'),
+            ('the licence key expired yesterday', 'the licence key expired yesterday'),
+            ('my product key is missing', 'my product key is missing'),
+            ('activation key required to continue', 'activation key required to continue'),
+            ('product key features are listed here', 'product key features are listed here'),
+            ('license key management is boring', 'license key management is boring'),
+            ('the key to the city is gold', 'the key to the city is gold'),
+            ('a well-known fact-checker said so', 'a well-known fact-checker said so'),
+            ('state-of-the-art design wins', 'state-of-the-art design wins'),
+            ('meet on 2026-12-17 at noon', 'meet on 2026-12-17 at noon'),
+            ('version 1.2.3 is out', 'version 1.2.3 is out'),
+            ('my mac is aa:bb:cc:dd:ee:ff ok', 'my mac is [address] ok'),
+            ('mac AA-BB-CC-DD-EE-FF here', 'mac [address] here'),
+            ('part ABC-1234-XYZ9 fits', 'part ABC-1234-XYZ9 fits'),
+            ('isbn 978-3-16-148410-0 listed', 'isbn 978-3-16-148410-0 listed'),
+            ('call 555-123-4567 today', 'call 555-123-4567 today'),
+            ('the score was 1234-5678-9012 points', 'the score was 1234-5678-9012 points'),
+            ('HELLO-WORLD-AGAIN friend', 'HELLO-WORLD-AGAIN friend'),
+            ('room 4829 is free', 'room 4829 is free'),
+            ('my licence is renewed', 'my licence is renewed'),
+            ('product keys are not shared', 'product keys are not shared'),
+            ('use the key to open it', 'use the key to open it'),
+            ('redeem the coupon today', 'redeem the coupon today'),
+            ('license key ABC123 ok', 'license key ABC123 ok'),
+            ('AAAA1-BBBB2-CCCC3-DDDD4-EEEE5-FFFF6-GGGG7', '[redacted]'),
+        ):
+            self.assertEqual(reads.plain(text), expected, text)
+
 
 class BoardFenceTest(Scratch):
     def test_only_safe_boards_are_read_whatever_is_asked(self):

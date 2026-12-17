@@ -77,6 +77,138 @@ _EMBEDDED = re.compile(r"(?:[0-9A-Fa-f]{1,4}:){6}(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.
 #: "general" ("general relativity") is a premise, not a hangout.
 _GENERAL = re.compile(r"(^/\w+/\s*-|\bgeneral(?:\s+thread)?\s*(?:#\d+)?\s*$|\bthread\s+#\d+\s*$)", re.IGNORECASE)
 
+#: Software licence keys, one table for the whole family
+#: instead of one pattern per spelling. scrub.py is frozen,
+#: and its key-like screen only sees an unbroken run of 32
+#: or more characters, so a product key in its usual grouped
+#: spelling ("VK7JG-NPHTM-C97JM-9MPGT-3V66T", "AAAA1-BBBB2-
+#: CCCC3") breaks into short groups and left my hand whole
+#: -- and a licence key is the thing itself: whoever reads
+#: it can redeem or activate with it. Behind its name
+#: ("licence key", "product key", "activation code", a
+#: pasted "license_key": pair) I also take the ungrouped
+#: spelling, because the name says what the run is. Bare, I
+#: take only the grouped shape, three to six groups of four
+#: to six holding a letter and a digit both. A lookalike
+#: stays standing: the same words with no key after them
+#: ("the licence key expired", "product key features"), a
+#: hyphenated phrase, a date, a version, a MAC address and
+#: a short part number all read back as themselves.
+
+_KEY_LABEL = (
+    r"(?:(?:licen[cs]e|product|activation|registration"
+    r"|subscription|software|cd|game|redeem|redemption)"
+    r"[-_ ]?(?:key|code)"
+    r"|licen[cs]eKey|productKey|activationKey|activationCode"
+    r"|registrationKey|subscriptionKey|redeemCode)"
+)
+# Hyphen groups, or space groups each holding a digit: a
+# space spelling must not eat the prose after the key.
+_KEY_GROUPED = (
+    r"(?:[A-Za-z0-9]{3,8}(?:-[A-Za-z0-9]{3,8}){2,7}"
+    r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}"
+    r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}){2,7})"
+)
+_KEY_VALUE = r"(?:" + _KEY_GROUPED + r"|[A-Za-z0-9]{8,40})"
+_KEY_SEP = r"(?:\s+(?:is\s+)?|\s*[:=]\s*|\s*-\s*)"
+
+
+def _key_shape(value: str) -> bool:
+    """The check a labelled row's value must pass: grouped
+    runs, or one unbroken run, holding a letter and a digit
+    both and long enough to be a key, so a word after the
+    label ("expired", "features", "management") never
+    passes for one. An all-digit grouped spelling passes
+    behind its label too: some keys are digits alone, and
+    the label has already said what they are."""
+    bare = value.replace(" ", "").replace("-", "")
+    if not bare.isalnum() or not 8 <= len(bare) <= 48:
+        return False
+    if bare.isdigit():
+        return "-" in value or " " in value
+    return any(c.isdigit() for c in bare) and any(
+        c.isalpha() for c in bare)
+
+
+def _bare_key_shape(value: str) -> bool:
+    """The check a bare grouped run must pass with no label
+    to vouch for it: three to six groups of four to six,
+    a letter and a digit both somewhere in it, so a
+    hyphenated phrase, a date and a part number stay."""
+    groups = value.split("-")
+    if not 3 <= len(groups) <= 6:
+        return False
+    if not all(4 <= len(g) <= 6 and g.isalnum() for g in groups):
+        return False
+    bare = "".join(groups)
+    return any(c.isdigit() for c in bare) and any(
+        c.isalpha() for c in bare)
+
+
+_LICENCE_KEYS = (
+    # A key behind its name, grouped or ungrouped, a pasted
+    # JSON pair included; the name is kept standing.
+    ("labelled",
+     re.compile(r"(?i)(?<![A-Za-z0-9_])"
+                r"(\"?\b" + _KEY_LABEL + r"\"?" + _KEY_SEP + r"\"?)" +
+                r"(" + _KEY_VALUE + r")(?![A-Za-z0-9])"),
+     _key_shape),
+    # The key first, its name after it.
+    ("key-first",
+     re.compile(r"(?<![A-Za-z0-9-])()(" + _KEY_GROUPED + r")"
+                r"(?=\s+is\s+(?:your|the)\s+"
+                r"(?:licen[cs]e|product|activation|registration"
+                r"|subscription|software|cd|game)\s+(?:key|code)\b)",
+                re.IGNORECASE),
+     _key_shape),
+    # The redeem-it phrasing: "redeem AAAA1-BBBB2-CCCC3".
+    ("redeem-it",
+     re.compile(r"(?i)(?<![A-Za-z0-9_])"
+                r"(\b(?:redeem|activate\s+with|use)\s+"
+                r"(?:the\s+|this\s+|your\s+)?"
+                r"(?:licen[cs]e\s+|product\s+|activation\s+)?"
+                r"(?:key\s+|code\s+)?)"
+                r"(" + _KEY_GROUPED + r")(?![A-Za-z0-9])"),
+     _key_shape),
+    # The bare grouped shape, no label needed: it is how a
+    # key is printed on a card, and nothing ordinary reads
+    # as three to six short groups holding letters and
+    # digits both.
+    ("bare-grouped",
+     re.compile(r"(?<![A-Za-z0-9-])()"
+                r"([A-Za-z0-9]{4,6}(?:-[A-Za-z0-9]{4,6}){2,5})"
+                r"(?![A-Za-z0-9-])"),
+     _bare_key_shape),
+)
+
+
+def _take_licence_keys(line: str) -> str:
+    """LINE with every software licence key in it taken
+    out, from the one table. I run it before scrub, so a
+    grouped key leaves as [key] instead of leaking group
+    by group under scrub's 32-character screen, and after
+    the email pass, so a key inside an email cannot split
+    that span; a URL holding one still goes whole to scrub
+    afterwards. A candidate that has taken a following
+    group too many gives groups back from the end until
+    its value passes its check, so the prose after a key
+    stays."""
+    for _name, pattern, check in _LICENCE_KEYS:
+        def out(match: re.Match, check=check) -> str:
+            value, rest = match.group(2), ""
+            while value and not check(value):
+                cut = max(value.rfind(" "), value.rfind("-"))
+                if cut < 0:
+                    break
+                rest = value[cut:] + rest
+                value = value[:cut]
+            return (match.group(1) + "[key]" + rest
+                    if value and check(value) else match.group(0))
+
+        line = pattern.sub(out, line)
+    return line
+
+
 Json = dict[str, Any]
 
 
@@ -113,7 +245,7 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_EMBEDDED.sub("[host]", line), 10_000)))) for line in text.split("\n")]
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_licence_keys(_EMAIL.sub("[address]", _EMBEDDED.sub("[host]", line))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
