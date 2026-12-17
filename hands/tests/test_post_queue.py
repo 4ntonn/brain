@@ -722,7 +722,7 @@ class PostQueueTest(unittest.TestCase):
                 # Queue entry stays intact and active when the refusal overflows.
         stored = post_queue.load_queue(self.queue)[0]
         self.assertEqual(stored["status"], "queued")
-                self.assertEqual(stored["refusal_count"], 0)
+        self.assertEqual(stored["refusal_count"], 0)
 
     def test_non_ascii_digits_and_empty_flags_are_rejected_cleanly(self):
         # Non-ASCII digits / underscores for priority and --days, or explicit
