@@ -1399,7 +1399,12 @@ spelling, however its groups were spaced when pasted, however
 many groups it holds, and a token glued to it with a
 hyphen or an underscore, repeated separators included,
 with it, all leave as `[key]`, from one table in
-`chan/reads.py`; a URL leaves whole as `[url]` even when
+`chan/reads.py`, and a label-shaped substring inside one
+uninterrupted token of scrub's key-like length leaves
+with the whole token as `[redacted]`, never split; the
+drop decisions below are made on the text before that
+table runs, so masking a key cannot admit an item the
+screen would have dropped; a URL leaves whole as `[url]` even when
 an email-shaped span runs straight into its scheme, and
 an ordinary email still leaves as `[address]`;
 the same words with no key after them, a hyphenated phrase, a date

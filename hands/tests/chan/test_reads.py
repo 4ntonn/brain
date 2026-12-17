@@ -214,6 +214,19 @@ class PlainTextTest(Scratch):
             ('subscription key AAAA1 BBBB2 CCCC3--suffix done', 'subscription key [key] done'),
             ('license key ABC123XYZ9--suffix ok', 'license key [key] ok'),
             ('free AAAA1-BBBB2-CCCC3- here', 'free [key]- here'),
+            # A label-shaped substring inside one uninterrupted
+            # token of scrub's key-like length must not split
+            # the token and leave its prefix and the apparent
+            # label standing: the whole token leaves as
+            # [redacted], as scrub would have taken it.
+            ('free AAAA1BBBB2-license-key-AAAA1-BBBB2-CCCC3 here', 'free [redacted] here'),
+            ('abc-license-key-AAAA1-BBBB2-CCCC3', '[redacted]'),
+            ('free AAAA1BBBB2-redeem-AAAA1-BBBB2-CCCC3 here', 'free [redacted] here'),
+            # A space spelling longer than the key-first row's
+            # bounded match is taken with the groups in front
+            # of it, whole, never partly.
+            (' '.join(['AAAA1'] * 17) + ' is your product key', '[key] is your product key'),
+            (' '.join(['AAAA1'] * 20) + ' is your product key', '[key] is your product key'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
@@ -303,6 +316,19 @@ class CatalogTest(Scratch):
         self.assertEqual(got["dropped"]["screened"], 1)
         self.assertNotIn("nazi", json.dumps(got))
 
+    def test_masking_a_key_never_hides_a_slur_from_the_premise_screen(self):
+        # I decide the drop on the text before my licence-key
+        # table runs: a slur sitting inside a grouped span
+        # that leaves as [key] still drops the whole premise,
+        # and the same premise without it stands, masked.
+        self.catalog("x",
+                     op(1, com="the moon base AAAA1-nazi-BBBB2 is hiding under the ice tonight"),
+                     op(2, com="the moon base AAAA1-BBBB2-CCCC3 is hiding under the ice tonight"))
+        got = reads.catalog("x", 10)
+        self.assertEqual([t["no"] for t in got["threads"]], [2])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertIn("[key]", got["threads"][0]["premise"])
+
     def test_a_profane_or_sexual_premise_is_now_a_premise(self):
         # 2026-11-22: premises were screened by the whole lexicon at its
         # strictest, and the studio's sparks came through thin. Only a slur
@@ -364,6 +390,22 @@ class ThreadTest(Scratch):
         got = reads.thread("x", 7, 20)
         self.assertEqual([p["no"] for p in got["posts"]], [7, 8, 11])
         self.assertEqual(got["dropped"], {"screened": 1, "empty": 1, "pinned": 0, "general": 0})
+
+    def test_masking_a_key_never_hides_a_term_from_the_guard(self):
+        # I decide the drop on the text before my licence-key
+        # table runs: a term inside a grouped span that leaves
+        # as [key] still drops the whole post, and the same
+        # post without it stands, masked.
+        self.thread("x", 7,
+                    op(7, com="my fridge hums in morse code at night"),
+                    {"no": 8, "resto": 7, "time": int(T0),
+                     "com": "what a AAAA1-retard-BBBB2 theory that is"},
+                    {"no": 9, "resto": 7, "time": int(T0),
+                     "com": "what a AAAA1-BBBB2-CCCC3 theory that is"})
+        got = reads.thread("x", 7, 20)
+        self.assertEqual([p["no"] for p in got["posts"]], [7, 9])
+        self.assertEqual(got["dropped"]["screened"], 1)
+        self.assertIn("[key]", got["posts"][1]["text"])
 
     def test_only_this_threads_numbered_posts_leave_the_hand(self):
         # The catalog already refuses a bool or out-of-range thread number;

@@ -50,7 +50,7 @@ POOL = 40
 _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
-_EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+_EMAIL = re.compile(r"(?<![\w.%+-])[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: A scheme-based URL, scrub's own shape with one widening: an
 #: email-shaped span running straight into the scheme delimiter
 #: ("x@janedoe.eth://example.com/...") is part of the URL span.
@@ -62,7 +62,7 @@ _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
 #: replaced first either. An ordinary email has no "://" after
 #: it, so it still falls to _EMAIL below.
 _URL = re.compile(
-    r"\b(?:[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}|[a-z][a-z0-9+.-]*)://\S+",
+    r"(?<![\w.%+-])(?:[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}|[a-z][a-z0-9+.-]*)://\S+",
     re.IGNORECASE)
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
@@ -129,13 +129,29 @@ _KEY_LABEL = (
 # I take it with the key, or leave the whole token for
 # scrub, and never split it and leave its tail standing. A
 # lone trailing hyphen has no token after it, so it stays.
-_KEY_GROUP = r"(?:(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}|(?-i:[A-Z]{3,8}))"
+_KEY_GROUP = r"(?:(?=[A-Za-z0-9]{0,7}\d)[A-Za-z0-9]{3,8}|(?-i:[A-Z]{3,8}))"
+# The grouped spellings and the glued tail are possessive:
+# a candidate is taken whole or left whole, never split
+# into value and tail at every boundary when a row's
+# assertion fails, so a long run in an untrusted field
+# costs one scan, not a retry at every split. The
+# key-first row caps its space spelling at sixteen
+# groups -- more than any value its check accepts, and
+# the run in front of a longer spelling is taken with
+# it in _take_licence_keys -- so its failing assertion
+# retries only a bounded span at each group instead of
+# rescanning the whole run from every group.
 _KEY_GROUPED = (
-    r"(?:[A-Za-z0-9]{3,}(?:[-_][A-Za-z0-9]{3,}){2,}|"
-    + _KEY_GROUP + r"(?: " + _KEY_GROUP + r"){2,})"
+    r"(?:[A-Za-z0-9]{3,}+(?:[-_][A-Za-z0-9]{3,}+){2,}+|"
+    + _KEY_GROUP + r"(?: " + _KEY_GROUP + r"){2,}+)"
 )
-_KEY_TAIL = r"((?:[-_]+[A-Za-z0-9]+)+)?"
+_KEY_GROUPED_CAPPED = (
+    r"(?:[A-Za-z0-9]{3,}+(?:[-_][A-Za-z0-9]{3,}+){2,}+|"
+    + _KEY_GROUP + r"(?: " + _KEY_GROUP + r"){2,15}+)"
+)
+_KEY_TAIL = r"((?:[-_]++[A-Za-z0-9]++)++)?"
 _KEY_VALUE = r"(?:" + _KEY_GROUPED + r"|[A-Za-z0-9]{8,40})"
+_KEY_VALUE_CAPPED = r"(?:" + _KEY_GROUPED_CAPPED + r"|[A-Za-z0-9]{8,40})"
 _KEY_SEP = r"(?:\s+(?:is\s+)?|\s*[:=]\s*|\s*-\s*)"
 
 
@@ -182,7 +198,7 @@ _LICENCE_KEYS = (
      _key_shape),
     # The key first, its name after it.
     ("key-first",
-     re.compile(r"(?<![A-Za-z0-9_-])()(" + _KEY_VALUE + r")" +
+     re.compile(r"(?<![A-Za-z0-9_-])()(" + _KEY_VALUE_CAPPED + r")" +
                 _KEY_TAIL +
                 r"(?=\s+is\s+(?:your|the)\s+"
                 r"(?:licen[cs]e|product|activation|registration"
@@ -228,32 +244,82 @@ def _take_licence_keys(line: str) -> str:
     its last groups restored as trailing prose, and a token
     glued to a key with a hyphen or an underscore, repeated
     separators included, goes with the key instead of
-    standing as its tail."""
+    standing as its tail. The same protection holds on
+    the left: a label-shaped substring inside one
+    uninterrupted token of scrub's key-like length does
+    not split that token and leave its prefix and the
+    apparent label standing -- the whole token leaves as
+    [redacted], as scrub would have taken it. A space
+    spelling longer than the key-first row's cap is taken
+    with the groups in front of the capped match, whole,
+    never partly."""
     for name, pattern, check in _LICENCE_KEYS:
-        def out(match: re.Match, check=check, name=name) -> str:
+        pieces: list[str] = []
+        pos = 0
+        for match in pattern.finditer(line):
             value, tail, rest = match.group(2), match.group(3), ""
             bare = value.replace(" ", "").replace("-", "")
             bare = bare.replace("_", "")
             if (name == "bare-grouped" and tail
                     and re.fullmatch(r"(?:-[A-Za-z0-9]{4,6})+", tail)):
-                return match.group(0)
-            if check(value) or (" " in value and len(bare) > 48
-                                 and any(c.isdigit() for c in bare)):
-                return match.group(1) + "[key]"
-            if tail or "-" in value or "_" in value:
-                return match.group(0)
-            if not any(c.isdigit() for c in bare):
-                return match.group(0)
-            while value and not check(value):
-                cut = value.rfind(" ")
-                if cut < 0:
-                    break
-                rest = value[cut:] + rest
-                value = value[:cut]
-            return (match.group(1) + "[key]" + rest
-                    if value and check(value) else match.group(0))
-
-        line = pattern.sub(out, line)
+                replacement = match.group(0)
+            elif check(value) or (" " in value and len(bare) > 48
+                                  and any(c.isdigit() for c in bare)):
+                replacement = match.group(1) + "[key]"
+            elif tail or "-" in value or "_" in value:
+                replacement = match.group(0)
+            elif not any(c.isdigit() for c in bare):
+                replacement = match.group(0)
+            else:
+                while value and not check(value):
+                    cut = value.rfind(" ")
+                    if cut < 0:
+                        break
+                    rest = value[cut:] + rest
+                    value = value[:cut]
+                replacement = (match.group(1) + "[key]" + rest
+                               if value and check(value)
+                               else match.group(0))
+            pieces.append(line[pos:match.start()])
+            if replacement != match.group(0):
+                # A match glued to the token in front of it:
+                # if the whole uninterrupted token reaches
+                # scrub's key-like length, it leaves whole.
+                start = match.start()
+                while start and ((line[start - 1].isascii()
+                                  and line[start - 1].isalnum())
+                                 or line[start - 1] in "-_"):
+                    start -= 1
+                left = line[start:match.start()]
+                if (left and any(c.isalnum() for c in left)
+                        and len(left) + len(match.group(0)) >= 32
+                        and pieces[-1].endswith(left)):
+                    pieces[-1] = pieces[-1][:-len(left)]
+                    replacement = "[redacted]" + rest
+                elif name == "key-first" and " " in match.group(2):
+                    # The capped space spelling matched only
+                    # the last groups of a longer run: the
+                    # groups in front are part of the same
+                    # spelling and go with it.
+                    end = match.start()
+                    while end and line[end - 1] == " ":
+                        group_end = end - 1
+                        group_start = group_end
+                        while (group_start
+                               and line[group_start - 1].isalnum()):
+                            group_start -= 1
+                        if not re.fullmatch(
+                                _KEY_GROUP,
+                                line[group_start:group_end]):
+                            break
+                        end = group_start
+                    run = line[end:match.start()]
+                    if run and pieces[-1].endswith(run):
+                        pieces[-1] = pieces[-1][:-len(run)]
+            pieces.append(replacement)
+            pos = match.end()
+        pieces.append(line[pos:])
+        line = "".join(pieces)
     return line
 
 
@@ -284,9 +350,7 @@ class _Text(html.parser.HTMLParser):
             self.parts.append(data)
 
 
-def plain(value: Any) -> str:
-    """A comment as plain text: no reply links, no addresses, nothing
-    key-like; lines kept, blank runs folded. "" for a non-string."""
+def _plain(value: Any, licence_keys: bool = True) -> str:
     if not isinstance(value, str):
         return ""
     parser = _Text()
@@ -296,12 +360,37 @@ def plain(value: Any) -> str:
     # Whitespace is folded per line first (scrub folds it
     # anyway), so a space-grouped key pasted with non-breaking
     # spaces, tabs or repeated spaces still reads as one key.
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_licence_keys(_EMAIL.sub("[address]", _URL.sub("[url]", _EMBEDDED.sub("[host]", " ".join(line.split()))))), 10_000)))) for line in text.split("\n")]
+    lines = []
+    for line in text.split("\n"):
+        line = _EMBEDDED.sub("[host]", " ".join(line.split()))
+        line = _EMAIL.sub("[address]", _URL.sub("[url]", line))
+        if licence_keys:
+            line = _take_licence_keys(line)
+        line = scrub(line, 10_000)
+        lines.append(_MAC.sub("[address]",
+                              _IPV6.sub("[host]",
+                                        _EMAIL.sub("[address]", line))))
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):
             out.append(line)
     return "\n".join(out).strip()
+
+
+def plain(value: Any) -> str:
+    """A comment as plain text: no reply links, no addresses, nothing
+    key-like; lines kept, blank runs folded. "" for a non-string."""
+    return _plain(value)
+
+
+def _screening_plain(value: Any) -> str:
+    """The text a drop decision is made on: every pass
+    plain() runs except the licence-key table, so taking
+    a key out of the text a reader sees cannot also take
+    out the only term that would have dropped the whole
+    item. The decision is the one the merge base made;
+    only the displayed text is redacted further."""
+    return _plain(value, licence_keys=False)
 
 
 def _clip(text: str, chars: int) -> str:
@@ -366,12 +455,18 @@ def _age_hours(at: Any) -> float | None:
     return age if math.isfinite(age) else None
 
 
-def premise(thread: Mapping[str, Any]) -> str:
-    """A thread's subject and its first post, on one line, clipped."""
-    subject = plain(thread.get("sub"))
-    body = " / ".join(line for line in plain(thread.get("com")).split("\n") if line)
+def premise(thread: Mapping[str, Any], screening: bool = False) -> str:
+    """A thread's subject and its first post, on one line, clipped.
+    The screening reading is unclipped and unredacted by the
+    licence-key table: masking shortens the text, so a clip of
+    the masked text can pull in source the clipped screening
+    text never held, and a term inside a masked span must
+    still drop the whole premise."""
+    read = _screening_plain if screening else plain
+    subject = read(thread.get("sub"))
+    body = " / ".join(line for line in read(thread.get("com")).split("\n") if line)
     text = f"{subject}: {body}" if subject and body else subject or body
-    return _clip(text, PREMISE_CHARS)
+    return text if screening else _clip(text, PREMISE_CHARS)
 
 
 class Dropped:
@@ -391,14 +486,14 @@ def _shape(board: str, thread: Mapping[str, Any], dropped: Dropped) -> Json | No
     if thread.get("sticky") or thread.get("closed"):
         dropped.pinned += 1
         return None
-    if _GENERAL.search(plain(thread.get("sub"))):
+    if _GENERAL.search(_screening_plain(thread.get("sub"))):
         dropped.general += 1
         return None
     text = premise(thread)
     if len(text) < PREMISE_MIN:
         dropped.empty += 1
         return None
-    if hateful(text):
+    if hateful(premise(thread, screening=True)):
         dropped.screened += 1
         return None
     replies = thread.get("replies")
@@ -453,7 +548,13 @@ def thread(board: Any, no: Any, max_posts: int, api: RestApi | None = None) -> J
         if not text and not subject:
             dropped.empty += 1
             continue
-        if not clean(f"{subject}\n{text}"):
+        # The guard decides on the screening reading, whole
+        # and unredacted by the licence-key table, so a term
+        # inside a masked span still drops the post and a
+        # term the masking pulled into the clip is decided
+        # on too; only the displayed text is redacted.
+        if not clean(f"{_screening_plain(post.get('sub'))}\n"
+                     f"{_screening_plain(post.get('com'))}"):
             dropped.screened += 1
             continue
         entry: Json = {"no": post_no, "op": resto == 0}
