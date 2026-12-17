@@ -51,6 +51,11 @@ _REPLY_LINK = re.compile(r">>>?/?[a-z0-9]*/?\d+")
 #: An email address: scrub takes URLs, IP addresses and key-like strings,
 #: but an email is an address too and must not leave the hand.
 _EMAIL = re.compile(r"\b[\w.%+-]+@[\w.-]+\.[^\W\d_]{2,}\b")
+#: A scheme-based URL, scrub's own shape: I take it whole before
+#: the licence-key table, so a custom scheme that itself reads as
+#: a grouped key cannot be replaced first and leave the rest of
+#: the URL standing for scrub to miss.
+_URL = re.compile(r"\b[a-z][a-z0-9+.-]*://\S+", re.IGNORECASE)
 #: A MAC address: six hex pairs on one separator. scrub and _IPV6 both miss
 #: it (no "::", not eight groups), so a poster's hardware address left the
 #: hand verbatim. A clock (three groups) never matches.
@@ -103,9 +108,12 @@ _KEY_LABEL = (
     r"|registrationKey|subscriptionKey|redeemCode)"
 )
 # Hyphen groups, or space groups each holding a digit: a
-# space spelling must not eat the prose after the key.
+# space spelling must not eat the prose after the key. The
+# hyphen spelling takes the whole hyphen-joined run, however
+# many groups it holds, so an overlong candidate is judged
+# whole instead of leaving its last groups standing.
 _KEY_GROUPED = (
-    r"(?:[A-Za-z0-9]{3,8}(?:-[A-Za-z0-9]{3,8}){2,7}"
+    r"(?:[A-Za-z0-9]{3,}(?:-[A-Za-z0-9]{3,}){2,}"
     r"|(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}"
     r"(?: (?=[A-Za-z0-9]*\d)[A-Za-z0-9]{3,8}){2,7})"
 )
@@ -151,7 +159,7 @@ _LICENCE_KEYS = (
     ("labelled",
      re.compile(r"(?i)(?<![A-Za-z0-9_])"
                 r"(\"?\b" + _KEY_LABEL + r"\"?" + _KEY_SEP + r"\"?)" +
-                r"(" + _KEY_VALUE + r")(?![A-Za-z0-9])"),
+                r"(" + _KEY_VALUE + r")(?![A-Za-z0-9]|-[A-Za-z0-9])"),
      _key_shape),
     # The key first, its name after it.
     ("key-first",
@@ -168,7 +176,7 @@ _LICENCE_KEYS = (
                 r"(?:the\s+|this\s+|your\s+)?"
                 r"(?:licen[cs]e\s+|product\s+|activation\s+)?"
                 r"(?:key\s+|code\s+)?)"
-                r"(" + _KEY_GROUPED + r")(?![A-Za-z0-9])"),
+                r"(" + _KEY_GROUPED + r")(?![A-Za-z0-9]|-[A-Za-z0-9])"),
      _key_shape),
     # The bare grouped shape, no label needed: it is how a
     # key is printed on a card, and nothing ordinary reads
@@ -187,17 +195,20 @@ def _take_licence_keys(line: str) -> str:
     out, from the one table. I run it before scrub, so a
     grouped key leaves as [key] instead of leaking group
     by group under scrub's 32-character screen, and after
-    the email pass, so a key inside an email cannot split
-    that span; a URL holding one still goes whole to scrub
-    afterwards. A candidate that has taken a following
-    group too many gives groups back from the end until
-    its value passes its check, so the prose after a key
-    stays."""
+    the email and URL passes, so a key inside either cannot
+    split that span. A space-spelled candidate that has
+    taken a following group too many gives groups back from
+    the end until its value passes its check, so the prose
+    after a key stays; a hyphen-joined candidate that fails
+    its check is left whole for scrub, never partly taken
+    with its last groups restored as trailing prose."""
     for _name, pattern, check in _LICENCE_KEYS:
         def out(match: re.Match, check=check) -> str:
             value, rest = match.group(2), ""
+            if "-" in value and not check(value):
+                return match.group(0)
             while value and not check(value):
-                cut = max(value.rfind(" "), value.rfind("-"))
+                cut = value.rfind(" ")
                 if cut < 0:
                     break
                 rest = value[cut:] + rest
@@ -245,7 +256,10 @@ def plain(value: Any) -> str:
     parser.feed(value)
     parser.close()
     text = _REPLY_LINK.sub("", "".join(parser.parts))
-    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_licence_keys(_EMAIL.sub("[address]", _EMBEDDED.sub("[host]", line))), 10_000)))) for line in text.split("\n")]
+    # Whitespace is folded per line first (scrub folds it
+    # anyway), so a space-grouped key pasted with non-breaking
+    # spaces, tabs or repeated spaces still reads as one key.
+    lines = [_MAC.sub("[address]", _IPV6.sub("[host]", _EMAIL.sub("[address]", scrub(_take_licence_keys(_URL.sub("[url]", _EMAIL.sub("[address]", _EMBEDDED.sub("[host]", " ".join(line.split()))))), 10_000)))) for line in text.split("\n")]
     out: list[str] = []
     for line in lines:
         if line or (out and out[-1]):

@@ -167,6 +167,17 @@ class PlainTextTest(Scratch):
             ('redeem the coupon today', 'redeem the coupon today'),
             ('license key ABC123 ok', 'license key ABC123 ok'),
             ('AAAA1-BBBB2-CCCC3-DDDD4-EEEE5-FFFF6-GGGG7', '[redacted]'),
+            ('subscription key AAAA1\u00a0BBBB2\u00a0CCCC3 done', 'subscription key [key] done'),
+            ('subscription key AAAA1\tBBBB2\tCCCC3 done', 'subscription key [key] done'),
+            ('subscription key AAAA1  BBBB2   CCCC3 done', 'subscription key [key] done'),
+            ('license key AAAA1-BBBB2-CCCC3-DDDD4-EEEE5-FFFF6-GGGG7-HHHH8-IIII9', 'license key [key]'),
+            ('redeem AAAA1-BBBB2-CCCC3-DDDD4-EEEE5-FFFF6-GGGG7-HHHH8-IIII9 now', 'redeem [key] now'),
+            ('license key AAAA1111-BBBB2222-CCCC3333-DDDD4444-EEEE5555-FFFF6666-GGGG7777 ok', 'license key [redacted] ok'),
+            ('AAAA1111-BBBB2222-CCCC3333-DDDD4444-EEEE5555-FFFF6666-GGGG7777 is your product key', '[redacted] is your product key'),
+            ('redeem AAAA1111-BBBB2222-CCCC3333-DDDD4444-EEEE5555-FFFF6666-GGGG7777 now', 'redeem [redacted] now'),
+            ('see abcd1-efgh2-ijkl3://example.com/path?token=abc ok', 'see [url] ok'),
+            ('license key AAAA1-BBBB2-CCCC3- ok', 'license key [key]- ok'),
+            ('license key AAAA1-BBBB2-CCCC3-wellknown', 'license key [key]'),
         ):
             self.assertEqual(reads.plain(text), expected, text)
 
